@@ -917,6 +917,22 @@ function createWindow() {
   mainWindow.loadFile(RENDERER);
 }
 
+// Right-click cut / copy / paste in text boxes and copy on selected text, in every window and dashboard view.
+app.on('web-contents-created', (_event, contents) => {
+  contents.on('context-menu', (_menuEvent, params) => {
+    const can = params.editFlags || {}, items = [];
+    if (params.isEditable) {
+      items.push({ label: 'قص', role: 'cut', enabled: Boolean(can.canCut) }, { label: 'نسخ', role: 'copy', enabled: Boolean(can.canCopy) },
+        { label: 'لصق', role: 'paste', enabled: Boolean(can.canPaste) }, { type: 'separator' }, { label: 'تحديد الكل', role: 'selectAll' });
+    } else if (params.selectionText && params.selectionText.trim()) {
+      items.push({ label: 'نسخ', role: 'copy' });
+    }
+    if (!items.length) return;
+    const owner = BrowserWindow.fromWebContents(contents) || BrowserWindow.getFocusedWindow() || undefined;
+    Menu.buildFromTemplate(items).popup(owner ? { window: owner } : {});
+  });
+});
+
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => callback(false));
