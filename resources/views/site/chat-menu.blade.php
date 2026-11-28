@@ -140,6 +140,20 @@ function showCheckout(){
     if(f[0]==='customer_phone'){inp.inputMode='tel';inp.dir='ltr';inp.placeholder='01xxxxxxxxx';}
     try{var saved=localStorage.getItem('chatmenu.'+f[0]);if(saved&&f[0]!=='notes')inp.value=saved;}catch(e){}
     form.appendChild(lab);form.appendChild(inp);});
+  // Exact delivery point from the phone's GPS: the branch then gets the right location and delivery fee.
+  var loc=el('button','loc',state.loc?'✓ اتحدد موقعك على الخريطة':'📍 حدد موقعي على الخريطة');loc.type='button';
+  loc.style.cssText='width:100%;margin-top:10px;padding:12px;border-radius:12px;border:1px dashed #e46f10;background:transparent;color:#e46f10;font:inherit;font-weight:700';
+  var locNote=el('p','hint',state.loc?'':'يساعد المندوب يوصلك أسرع وبيحسب التوصيل صح.');
+  loc.addEventListener('click',function(){
+    if(!navigator.geolocation){locNote.textContent='الموبايل مش بيدعم تحديد الموقع، اكتب العنوان بالتفصيل.';return;}
+    loc.disabled=true;loc.textContent='جاري تحديد موقعك…';
+    navigator.geolocation.getCurrentPosition(function(p){
+      state.loc={latitude:Math.round(p.coords.latitude*1e7)/1e7,longitude:Math.round(p.coords.longitude*1e7)/1e7};
+      loc.disabled=false;loc.textContent='✓ اتحدد موقعك على الخريطة';locNote.textContent='';
+    },function(){loc.disabled=false;loc.textContent='📍 حدد موقعي على الخريطة';locNote.textContent='معرفناش نحدد موقعك. اسمح بالوصول للموقع وجرّب تاني، أو اكتب العنوان بالتفصيل.';},
+    {enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+  });
+  form.appendChild(loc);form.appendChild(locNote);
   var err=el('p','err');form.appendChild(err);var send=el('button','cta','تأكيد وإرسال الطلب');send.type='submit';send.style.width='100%';send.style.marginTop='6px';form.appendChild(send);
   form.addEventListener('submit',function(ev){ev.preventDefault();err.textContent='';
     var v={};['customer_name','customer_phone','area','address','notes'].forEach(function(n){v[n]=form.elements[n].value.trim();});
@@ -147,6 +161,7 @@ function showCheckout(){
     if(v.area.length<2)return err.textContent='اكتب المنطقة.';if(v.address.length<8)return err.textContent='اكتب العنوان بالتفصيل.';
     try{['customer_name','customer_phone','area','address'].forEach(function(n){localStorage.setItem('chatmenu.'+n,v[n]);});}catch(e){}
     send.disabled=true;send.textContent='جاري الإرسال…';
+    if(state.loc){v.latitude=state.loc.latitude;v.longitude=state.loc.longitude;}
     v.branch=state.branch.id;v.items=lines().map(function(l){return {product_id:l.p.id,option_id:l.opt,quantity:String(l.qty)};});
     request(boot.submit,{method:'POST',body:JSON.stringify(v)}).then(function(){done();}).catch(function(e){err.textContent=e.message;send.disabled=false;send.textContent='تأكيد وإرسال الطلب';});});
   app.appendChild(form);

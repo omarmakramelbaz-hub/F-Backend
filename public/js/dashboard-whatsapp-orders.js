@@ -2,7 +2,7 @@
     'use strict';
     if (window.DashboardSPA && !window.DashboardSPA.isCurrentPage()) return;
     // The dashboard never reloads between pages: a newer copy replaces an older one already mounted.
-    var VERSION = 2, previous = window.DashboardWhatsAppOrders;
+    var VERSION = 3, previous = window.DashboardWhatsAppOrders;
     if (previous && previous.version >= VERSION) { previous.mount(); return; }
     if (previous) {
         previous.destroy();
@@ -179,8 +179,9 @@
                     change: function (lat, lng) { if (!locationLocked()) setPin(lat, lng); }
                 });
                 locationPicker.resize(); controls();
-                // An analyzed address is placed on the map at once; the employee still checks the pin and confirms it.
-                if (autoLocate && ready && !validPin()) { autoLocate = false; searchAddress(true); }
+                // An analyzed address is searched at once; the employee picks the right suggestion (map search is often
+                // only approximate for Egyptian streets, so no suggestion is pinned on its own).
+                if (autoLocate && ready && !validPin()) { autoLocate = false; searchAddress(); }
             }).catch(function (error) { failure(error, current); });
         }
         function loadCustomers() {
@@ -208,7 +209,7 @@
                 });
             }).catch(function (error) { failure(error, current); });
         }
-        function searchAddress(auto) {
+        function searchAddress() {
             if (locationLocked() || !fields.branch.value || fields.address.value.trim().length < 2) return;
             var query = fields.address.value.trim().slice(0, 240), branch = fields.branch.value;
             var current = generation, selection = conversation, version = locationVersion, pickerAtStart = locationPicker;
@@ -232,7 +233,6 @@
                         }).catch(function (error) { failure(error, current); });
                     }); addressResults.appendChild(button);
                 });
-                if (auto === true && results.length && !validPin()) addressResults.firstChild.click();
             }).catch(function (error) { failure(error, current); });
         }
         function quoteDelivery() {
@@ -374,6 +374,11 @@
             fields.latitude.value = reviewed.latitude === undefined || reviewed.latitude === null ? '' : String(reviewed.latitude);
             fields.longitude.value = reviewed.longitude === undefined || reviewed.longitude === null ? '' : String(reviewed.longitude);
             fields.location_confirmed.checked = reviewed.location_confirmed === true;
+            // A menu order may carry the customer's GPS point: it becomes the pin, which the employee still confirms.
+            var sent = value.data && value.data.customer || {};
+            if (!fields.latitude.value && typeof sent.latitude === 'number' && typeof sent.longitude === 'number') {
+                fields.latitude.value = String(sent.latitude); fields.longitude.value = String(sent.longitude);
+            }
             autoLocate = Boolean(value.data && fields.address.value.trim() && !fields.latitude.value);
             var source = Array.isArray(reviewed.items) && reviewed.items.length ? reviewed.items : value.data && value.data.items || [];
             source.slice(0, 60).forEach(function (item) { addRow(item); });

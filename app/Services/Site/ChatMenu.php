@@ -97,6 +97,7 @@ class ChatMenu extends WebStorefront
             'branch' => 'required|integer|min:1', 'customer_name' => 'required|string|min:2|max:80',
             'customer_phone' => ['required', 'string', 'regex:/^01[0125][0-9]{8}$/D'],
             'address' => 'required|string|min:8|max:250', 'area' => 'required|string|min:2|max:80', 'notes' => 'nullable|string|max:200',
+            'latitude' => 'nullable|required_with:longitude|numeric|between:21.5,32', 'longitude' => 'nullable|required_with:latitude|numeric|between:24.5,37.5',
             'items' => 'required|array|min:1|max:20', 'items.*.product_id' => 'required|integer|min:1',
             'items.*.option_id' => 'nullable|string|max:80', 'items.*.quantity' => 'required|numeric|min:0.25|max:99',
         ], ['customer_phone.regex' => 'اكتب رقم موبايل مصري صحيح من ١١ رقم.'])->validate();
@@ -157,7 +158,9 @@ class ChatMenu extends WebStorefront
         // The exact order is kept beside its text, so the employee's analysis fills the same products and branch.
         $order = ['branch_id' => (int) $branch->id, 'branch_name' => $this->clean((string) $branch->name),
             'customer' => ['name' => $this->clean($v['customer_name']), 'phone' => $v['customer_phone'], 'address' => $this->clean($v['address']),
-                'area' => $this->clean($v['area']), 'notes' => $notes === '' ? null : $notes],
+                'area' => $this->clean($v['area']), 'notes' => $notes === '' ? null : $notes,
+                'latitude' => isset($v['latitude']) ? round((float) $v['latitude'], 7) : null,
+                'longitude' => isset($v['longitude']) ? round((float) $v['longitude'], 7) : null],
             'items' => $orderItems, 'total' => $this->number(round($total / 100, 2))];
         DB::table('chat_menu_links')->where('id', $link->id)->update(['summary' => Crypt::encryptString(json_encode(['text' => $text, 'order' => $order],
             JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)), 'updated_at' => now()]);
