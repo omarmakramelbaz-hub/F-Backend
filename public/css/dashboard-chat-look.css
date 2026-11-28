@@ -143,3 +143,6 @@
 .chat-menu-chip { display: block; margin-top: 6px; padding: 7px 10px; border-top: 1px solid rgba(0,0,0,.08); text-align: center; color: #0a7cff; font-weight: 600; font-size: 13px; }
 [data-chat-skin="whatsapp"] .chat-menu-chip { color: #00a884; }
 .dark-mode .chat-menu-chip, [data-theme="dark"] .chat-menu-chip { border-top-color: rgba(255,255,255,.12); }
+.chat-order-actions .chat-links-button { text-decoration: none; }
+.chat-order-actions .chat-links-button:hover { text-decoration: none; color: #d96a0c; }
+@media (max-width: 720px) { .chat-order-actions { flex-wrap: wrap; } }

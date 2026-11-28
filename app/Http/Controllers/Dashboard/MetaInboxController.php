@@ -81,7 +81,7 @@ class MetaInboxController extends Controller
                     $dto = $hidden ? null : $this->decrypt($message->content);
                     $previews[(int) $message->conversation_id] = [
                         'text' => $hidden ? $this->hiddenText() : $this->displayText($dto, 160),
-                        'type' => $hidden ? 'system' : $this->messageType($message->type),
+                        'type' => $hidden ? 'system' : $this->shownType((string) $message->type, $dto),
                         'direction' => $message->direction === 'outbound' ? 'outbound' : 'inbound',
                         'unavailable' => !$hidden && $dto === null, 'hidden' => $hidden,
                     ];
@@ -144,7 +144,7 @@ class MetaInboxController extends Controller
                     'id' => (int) $row->id,
                     'projection_key' => is_string($row->message_key) && preg_match('/\A[a-f0-9]{64}\z/', $row->message_key) ? $row->message_key : null,
                     'direction' => $row->direction === 'outbound' ? 'outbound' : 'inbound',
-                    'type' => $hidden ? 'system' : $this->messageType($row->type),
+                    'type' => $hidden ? 'system' : $this->shownType((string) $row->type, $dto),
                     'text' => $hidden ? $this->hiddenText() : $this->displayText($dto, 20000),
                     'cart' => $this->displayCart($dto),
                     'media' => $hidden ? [] : $media->descriptors($thread, $row, $dto),
@@ -286,6 +286,23 @@ class MetaInboxController extends Controller
         return is_string($value) && $value !== '' ? mb_substr($value, 0, $limit) : null;
     }
 
+    /** A card (Messenger/Instagram template, e.g. «إرسال المنيو») shows as its title and subtitle, like a text message. */
+    private function templateText(?array $dto, int $limit): ?string
+    {
+        $attachment = $dto['content']['message']['meta']['attachments'][0] ?? null;
+        if (!is_array($attachment) || ($attachment['type'] ?? null) !== 'template' || !is_array($attachment['payload'] ?? null)) return null;
+        $payload = $attachment['payload'];
+        $element = $payload['elements'][0] ?? $payload['generic']['elements'][0] ?? null;
+        if (!is_array($element)) return $this->safeText($payload['text'] ?? null, $limit);
+        $text = trim(implode("\n", array_filter([$element['title'] ?? null, $element['subtitle'] ?? null], 'is_string')));
+        return $this->safeText($text === '' ? null : $text, $limit);
+    }
+
+    private function shownType(string $type, ?array $dto): string
+    {
+        return $type === 'document' && $this->templateText($dto, 300) !== null ? 'text' : $this->messageType($type);
+    }
+
     private function displayText(?array $dto, int $limit): ?string
     {
         if ($dto === null) return null;
@@ -294,6 +311,8 @@ class MetaInboxController extends Controller
         $type = $dto['type'] ?? null;
         $message = $dto['content']['message'] ?? null;
         if (!is_array($message)) return null;
+        $card = $this->templateText($dto, $limit);
+        if ($card !== null) return $card;
         // Display a small, explicit text selection from attachments; never expose the raw DTO.
         if (in_array($type, ['image', 'video', 'document'], true)) {
             return $this->safeText($message[$type]['caption'] ?? null, $limit);

@@ -777,6 +777,8 @@ $(document).on('click', '.btn-close', function () {
 @include('admin.pos_service.receiver')
 <script src="{{ asset('dashboard/js/dashboard-inbox.js') }}?v={{ filemtime(public_path('dashboard/js/dashboard-inbox.js')) }}"></script>
 <script src="{{ asset('dashboard/js/dashboard-support-chat.js') }}?v={{ filemtime(public_path('dashboard/js/dashboard-support-chat.js')) }}"></script>
+<style>.msg-alert-badge{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 7px;margin-inline-start:8px;border-radius:12px;background:#e53935;color:#fff;font-size:13px;font-weight:800;line-height:1;box-shadow:0 0 0 2px rgba(229,57,53,.25);animation:msg-alert-pulse 1.6s ease-in-out infinite}.msg-alert-badge[hidden]{display:none}@keyframes msg-alert-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}</style>
+<script src="{{ asset('js/dashboard-message-alert.js') }}?v={{ filemtime(public_path('js/dashboard-message-alert.js')) }}"></script>
 </body>
 
 </html>

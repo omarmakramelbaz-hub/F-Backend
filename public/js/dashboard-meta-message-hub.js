@@ -1,7 +1,14 @@
 (function () {
     'use strict';
     if (window.DashboardSPA && !window.DashboardSPA.isCurrentPage()) return;
-    if (window.DashboardMetaMessageHub) { window.DashboardMetaMessageHub.mount(); return; }
+    // The dashboard never reloads between pages: a newer copy replaces an older one already mounted.
+    var VERSION = 2, previous = window.DashboardMetaMessageHub;
+    if (previous && previous.version >= VERSION) { previous.mount(); return; }
+    if (previous) {
+        previous.destroy();
+        document.removeEventListener('dashboard:before-unload', previous.destroy);
+        document.removeEventListener('dashboard:page-mounted', previous.mount);
+    }
     var active = null;
     function mount() {
         var host = document.getElementById('meta-message-hub');
@@ -101,6 +108,25 @@
         function privateReset(event) {
             if ((event.detail || {}).reason === 'denied') { denied = true; sources.clear(); reset(); }
         }
+        function hasMore() {
+            return Array.from(sources.entries()).some(function (entry) {
+                return entry[1].has_more && (!channel || (channel === 'whatsapp') === (entry[0] === 'whatsapp'));
+            });
+        }
+        function loadOlder() {
+            if (busy || closed || denied || !hasMore()) return;
+            busy = true; more.disabled = true;
+            Promise.all(Array.from(sources.entries()).filter(function(entry) {
+                return entry[1].has_more && (!channel || (channel === 'whatsapp') === (entry[0] === 'whatsapp'));
+            }).map(function(entry) { var module = engine(entry[0]); return module && module.loadMore ? module.loadMore() : Promise.resolve(); }))
+                .finally(function() { busy = false; if (!closed) { more.disabled = false; nearEnd(); } });
+        }
+        // Reaching the end of the list loads older conversations, as the separate inboxes already do.
+        var scroller = list.closest('.wa-inbox-thread-scroll') || list.parentElement;
+        function nearEnd() {
+            if (!scroller || document.hidden) return;
+            if (scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 200) loadOlder();
+        }
         function click(event) {
             if (closed || denied) return;
             var tab = event.target.closest('[data-hub-channel]');
@@ -109,23 +135,19 @@
                 updateTabs(); render(); return; }
             var thread = event.target.closest('[data-hub-thread]');
             if (thread && host.contains(thread)) { select(thread.dataset.hubThread); return; }
-            if (event.target.closest('[data-hub-more]') && !busy) {
-                busy = true; more.disabled = true;
-                Promise.all(Array.from(sources.entries()).filter(function(entry) {
-                    return entry[1].has_more && (!channel || (channel === 'whatsapp') === (entry[0] === 'whatsapp'));
-                }).map(function(entry) { var module = engine(entry[0]); return module && module.loadMore ? module.loadMore() : Promise.resolve(); }))
-                    .finally(function() { busy = false; if (!closed) more.disabled = false; });
-            }
+            if (event.target.closest('[data-hub-more]')) loadOlder();
             if (event.target.closest('[data-hub-refresh]')) panes.forEach(function(pane) {
                 var button = pane.querySelector('[data-wa-refresh]'); if (button) button.click();
             });
         }
         host.addEventListener('click',click); document.addEventListener('meta-hub:threads',snapshot);
+        if (scroller) scroller.addEventListener('scroll', nearEnd, {passive: true});
         document.addEventListener('meta-hub:conversation-reset',conversationReset);
         document.addEventListener('meta:private-reset',privateReset); document.addEventListener('whatsapp:private-reset',privateReset);
         var session = {host:host,destroy:function() {
             if (closed) return; closed = true;
             host.removeEventListener('click',click); document.removeEventListener('meta-hub:threads',snapshot);
+            if (scroller) scroller.removeEventListener('scroll', nearEnd);
             document.removeEventListener('meta-hub:conversation-reset',conversationReset);
             document.removeEventListener('meta:private-reset',privateReset); document.removeEventListener('whatsapp:private-reset',privateReset);
             sources.clear(); selected = null; list.textContent = ''; count.textContent = ''; unread.textContent = ''; unread.hidden = true;
@@ -137,6 +159,6 @@
         if (window.DashboardSPA && window.DashboardSPA.onCleanup) window.DashboardSPA.onCleanup(function() { if (active === session) destroy(); else session.destroy(); });
     }
     function destroy() { if (active) active.destroy(); active = null; }
-    window.DashboardMetaMessageHub = {mount:mount,destroy:destroy};
+    window.DashboardMetaMessageHub = {version:VERSION,mount:mount,destroy:destroy};
     document.addEventListener('dashboard:before-unload',destroy); document.addEventListener('dashboard:page-mounted',mount); mount();
 }());

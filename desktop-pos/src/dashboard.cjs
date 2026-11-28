@@ -53,6 +53,7 @@ module.exports = function dashboard({ origin, offline, offlineWindow, quitting, 
         window.maximize();
         const contents = window.webContents;
         owned.add(contents.id);
+        editMenu(contents);
         contents.on('will-navigate', navigate);
         contents.on('will-redirect', navigate);
         contents.setWindowOpenHandler(({ url }) => {
@@ -68,6 +69,7 @@ module.exports = function dashboard({ origin, offline, offlineWindow, quitting, 
         contents.on('did-create-window', child => {
           const childId = child.webContents.id;
           owned.add(childId);
+          editMenu(child.webContents);
           child.on('closed', () => owned.delete(childId));
           child.webContents.on('will-navigate', navigate);
           child.webContents.on('will-redirect', navigate);
@@ -116,6 +118,19 @@ module.exports = function dashboard({ origin, offline, offlineWindow, quitting, 
     if (policy.sameOrigin(url, origin)) return;
     event.preventDefault();
     if (policy.externalURL(url)) shell.openExternal(url);
+  }
+  // Right-click copy / paste in the dashboard's text boxes and on selected text (Electron has no menu of its own).
+  function editMenu(target) {
+    target.on('context-menu', (_event, params) => {
+      const can = params.editFlags || {}, items = [];
+      if (params.isEditable) {
+        items.push({ label: 'قص', role: 'cut', enabled: can.canCut }, { label: 'نسخ', role: 'copy', enabled: can.canCopy },
+          { label: 'لصق', role: 'paste', enabled: can.canPaste }, { type: 'separator' }, { label: 'تحديد الكل', role: 'selectAll' });
+      } else if (params.selectionText && params.selectionText.trim()) {
+        items.push({ label: 'نسخ', role: 'copy' });
+      }
+      if (items.length) Menu.buildFromTemplate(items).popup({ window: BrowserWindow.fromWebContents(target) || undefined });
+    });
   }
   function focused() { return BrowserWindow.getFocusedWindow() || window || offlineWindow(); }
   Menu.setApplicationMenu(Menu.buildFromTemplate([
