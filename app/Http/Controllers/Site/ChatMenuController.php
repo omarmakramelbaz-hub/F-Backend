@@ -46,6 +46,15 @@ class ChatMenuController extends Controller
         });
     }
 
+    /** Dashboard: «جميع الإستفسارات» sends the links-page button to the open conversation. */
+    public function links(Request $request, ChatMenu $menu)
+    {
+        return $this->json(function () use ($request, $menu) {
+            $v = $request->validate(['channel' => 'required|in:whatsapp,meta', 'conversation' => 'required|integer|min:1']);
+            return $menu->sendLinks(auth('admin')->user(), $v['channel'], (int) $v['conversation']);
+        });
+    }
+
     private function json(callable $work)
     {
         try {

@@ -3,7 +3,7 @@
     // «Analyze and send the order to the branch» beside the reply box: opens this chat's order drawer
     // and runs its analysis, so the employee only reviews the filled order and presses send.
     // The dashboard never reloads between pages: a newer copy replaces an older one already listening.
-    var VERSION = 4, previous = window.DashboardChatOrderButton;
+    var VERSION = 5, previous = window.DashboardChatOrderButton;
     if (previous && previous.version >= VERSION) return;
     if (previous) {
         if (previous.click) document.removeEventListener('click', previous.click);
@@ -61,22 +61,25 @@
                 'X-CSRF-TOKEN': token ? token.content : ''},
             body: JSON.stringify({channel: meta ? 'meta' : 'whatsapp', conversation: conversation})})
             .then(function (response) { return response.json().catch(function () { return {}; }).then(function (data) {
-                if (!response.ok || data.success !== true) throw new Error(data.message || 'معرفناش نبعت المنيو، جرّب تاني.');
+                if (!response.ok || data.success !== true) throw new Error(data.message || 'معرفناش نبعت الرسالة، جرّب تاني.');
                 return data;
             }); })
-            .then(function (data) { say(data.message || 'اتبعت المنيو للعميل ✓'); })
+            .then(function (data) { say(data.message || 'اتبعت للعميل ✓'); })
             .catch(function (error) { say(error.message); })
             .finally(function () { button.disabled = false; });
     }
     // The chat stores the menu message as its text; draw the «اطلب من المنيو» button the customer sees under it.
-    var MENU_TITLE = 'منيو فسخانستا 🐟', scheduled = false;
+    var CHIPS = {'منيو فسخانستا 🐟': '🛒 اطلب من المنيو', 'روابط فسخانستا 🐟': '🔗 كل الروابط'}, scheduled = false;
     function markMenus() {
         scheduled = false;
         document.querySelectorAll('.wa-inbox-message-text').forEach(function (text) {
-            if (text.dataset.chatMenuMarked || (text.textContent || '').trim().indexOf(MENU_TITLE) !== 0) return;
+            if (text.dataset.chatMenuMarked) return;
+            var body = (text.textContent || '').trim(), label = null;
+            Object.keys(CHIPS).forEach(function (title) { if (body.indexOf(title) === 0) label = CHIPS[title]; });
+            if (!label) return;
             text.dataset.chatMenuMarked = '1';
             var chip = document.createElement('span');
-            chip.className = 'chat-menu-chip'; chip.textContent = '🛒 اطلب من المنيو';
+            chip.className = 'chat-menu-chip'; chip.textContent = label;
             text.insertAdjacentElement('afterend', chip);
         });
     }

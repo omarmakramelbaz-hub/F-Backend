@@ -49,6 +49,28 @@ class ChatMenu extends WebStorefront
         return ['success' => true, 'message' => 'اتبعت المنيو للعميل ✓'];
     }
 
+    /** «جميع الإستفسارات»: a message with a button to the links page (payment, branch locations, website, app, social). */
+    public function sendLinks($actor, string $channel, int $conversation): array
+    {
+        abort_unless(in_array($channel, ['whatsapp', 'meta'], true), 422);
+        $actor = $channel === 'whatsapp' ? app(WhatsAppInboxAccess::class)->actor($actor) : app(MetaInboxAccess::class)->actor($actor);
+        $state = $this->replies($channel)->state($actor, $conversation);
+        abort_unless(($state['available'] ?? false) === true, 409, 'REPLIES_UNAVAILABLE');
+        abort_unless(($state['can_reply'] ?? false) === true && $state['latest_inbound_id'], 409, 'مهلة الرد على العميل ده انتهت (٢٤ ساعة من آخر رسالة ليه).');
+        $url = url('/links.html'); $title = 'روابط فسخانستا 🐟'; $button = '🔗 كل الروابط';
+        if ($channel === 'whatsapp') {
+            $text = $title."\n💳 الدفع بإنستا باي أو فودافون كاش\n📍 لوكيشن الفروع\n🌐 الموقع وتطبيق فسخانستا\n📱 تابعنا على السوشيال ميديا";
+            $sent = app(WhatsAppReplyService::class)->sendButton($actor, $conversation, ['client_request_id' => (string) Str::uuid(),
+                'expected_inbound_id' => (int) $state['latest_inbound_id'], 'text' => $text], $button, $url);
+            abort_unless(($sent['success'] ?? false) === true, 502, 'واتساب مقبلش الرسالة، جرّب تاني.');
+        } else {
+            app(MetaReplyService::class)->sendMenuCard($actor, $conversation, ['title' => $title,
+                'subtitle' => 'إنستا باي وفودافون كاش، لوكيشن الفروع، الموقع والتطبيق والسوشيال.', 'button' => $button, 'url' => $url,
+                'image' => url('/dashboard/branding/fasakhansta-logo-transparent.png')]);
+        }
+        return ['success' => true, 'message' => 'اتبعت الروابط للعميل ✓'];
+    }
+
     public function link(string $token): object
     {
         abort_unless($this->ready() && preg_match('/\A[A-Za-z0-9]{40}\z/', $token), 404);

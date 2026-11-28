@@ -11,4 +11,5 @@ Route::post('/m/{token}', [ChatMenuController::class, 'submit'])->middleware('th
 
 Route::group(['prefix' => 'admin/chat-menu', 'middleware' => ['lang', 'IsAdmin']], function () {
     Route::post('/link', [ChatMenuController::class, 'link'])->middleware('throttle:30,1')->name('chat-menu.link');
+    Route::post('/links', [ChatMenuController::class, 'links'])->middleware('throttle:30,1')->name('chat-menu.links');
 });
