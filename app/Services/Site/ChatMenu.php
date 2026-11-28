@@ -97,10 +97,12 @@ class ChatMenu extends WebStorefront
             'branch' => 'required|integer|min:1', 'customer_name' => 'required|string|min:2|max:80',
             'customer_phone' => ['required', 'string', 'regex:/^01[0125][0-9]{8}$/D'],
             'address' => 'required|string|min:8|max:250', 'area' => 'required|string|min:2|max:80', 'notes' => 'nullable|string|max:200',
-            'latitude' => 'nullable|required_with:longitude|numeric|between:21.5,32', 'longitude' => 'nullable|required_with:latitude|numeric|between:24.5,37.5',
+            'latitude' => 'required|numeric|between:21.5,32', 'longitude' => 'required|numeric|between:24.5,37.5',
             'items' => 'required|array|min:1|max:20', 'items.*.product_id' => 'required|integer|min:1',
             'items.*.option_id' => 'nullable|string|max:80', 'items.*.quantity' => 'required|numeric|min:0.25|max:99',
-        ], ['customer_phone.regex' => 'اكتب رقم موبايل مصري صحيح من ١١ رقم.'])->validate();
+        ], ['customer_phone.regex' => 'اكتب رقم موبايل مصري صحيح من ١١ رقم.',
+            'latitude.required' => 'حدد موقعك على الخريطة الأول.', 'longitude.required' => 'حدد موقعك على الخريطة الأول.',
+            'latitude.between' => 'الموقع ده برّه مصر، حدد موقعك تاني.', 'longitude.between' => 'الموقع ده برّه مصر، حدد موقعك تاني.'])->validate();
         [$branch, $actor] = $this->branch((int) $v['branch']);
         $products = [];
         foreach ($this->listing((int) $v['branch'], $actor) as $item) $products[(int) $item['id']] = $item;

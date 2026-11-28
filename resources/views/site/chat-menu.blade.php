@@ -143,7 +143,7 @@ function showCheckout(){
   // Exact delivery point from the phone's GPS: the branch then gets the right location and delivery fee.
   var loc=el('button','loc',state.loc?'✓ اتحدد موقعك على الخريطة':'📍 حدد موقعي على الخريطة');loc.type='button';
   loc.style.cssText='width:100%;margin-top:10px;padding:12px;border-radius:12px;border:1px dashed #e46f10;background:transparent;color:#e46f10;font:inherit;font-weight:700';
-  var locNote=el('p','hint',state.loc?'':'يساعد المندوب يوصلك أسرع وبيحسب التوصيل صح.');
+  var locNote=el('p','hint',state.loc?'':'لازم تحدد موقعك عشان نقدر نوصلك الطلب ونحسب التوصيل صح.');
   loc.addEventListener('click',function(){
     if(!navigator.geolocation){locNote.textContent='الموبايل مش بيدعم تحديد الموقع، اكتب العنوان بالتفصيل.';return;}
     loc.disabled=true;loc.textContent='جاري تحديد موقعك…';
@@ -159,6 +159,7 @@ function showCheckout(){
     var v={};['customer_name','customer_phone','area','address','notes'].forEach(function(n){v[n]=form.elements[n].value.trim();});
     if(v.customer_name.length<2)return err.textContent='اكتب الاسم.';if(!/^[0-9٠-٩\s-]{11,15}$/.test(v.customer_phone))return err.textContent='اكتب رقم موبايل صحيح من ١١ رقم.';
     if(v.area.length<2)return err.textContent='اكتب المنطقة.';if(v.address.length<8)return err.textContent='اكتب العنوان بالتفصيل.';
+    if(!state.loc){err.textContent='اضغط «📍 حدد موقعي على الخريطة» الأول، الطلب مش هيتبعت من غير موقعك.';loc.scrollIntoView({block:'center',behavior:'smooth'});return;}
     try{['customer_name','customer_phone','area','address'].forEach(function(n){localStorage.setItem('chatmenu.'+n,v[n]);});}catch(e){}
     send.disabled=true;send.textContent='جاري الإرسال…';
     if(state.loc){v.latitude=state.loc.latitude;v.longitude=state.loc.longitude;}
