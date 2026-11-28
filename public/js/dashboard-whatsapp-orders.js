@@ -1,7 +1,14 @@
 (function () {
     'use strict';
     if (window.DashboardSPA && !window.DashboardSPA.isCurrentPage()) return;
-    if (window.DashboardWhatsAppOrders) { window.DashboardWhatsAppOrders.mount(); return; }
+    // The dashboard never reloads between pages: a newer copy replaces an older one already mounted.
+    var VERSION = 2, previous = window.DashboardWhatsAppOrders;
+    if (previous && previous.version >= VERSION) { previous.mount(); return; }
+    if (previous) {
+        previous.destroy();
+        document.removeEventListener('dashboard:before-unload', previous.destroy);
+        document.removeEventListener('dashboard:page-mounted', previous.mount);
+    }
     var active = new Map();
     var sources = [
         {host: 'whatsapp-inbox', bootstrap: 'whatsapp-orders-bootstrap', events: 'whatsapp', inbox: 'DashboardWhatsAppInbox'},
@@ -56,7 +63,7 @@
         var catalogBranch = '', catalogPage = 1, catalogLast = 1, catalogSearch = '', catalogRequest = 0;
         var quoteToken = null, busy = '', catalogBusy = false, pending = false;
         var locationPicker = null, deliverySettings = null, locationVersion = 0, mapRequest = 0;
-        var locationBusy = false, localEdited = false, stateTimer = null;
+        var locationBusy = false, localEdited = false, stateTimer = null, autoLocate = false;
 
         function node(tag, className, text) {
             var element = document.createElement(tag);
@@ -172,6 +179,8 @@
                     change: function (lat, lng) { if (!locationLocked()) setPin(lat, lng); }
                 });
                 locationPicker.resize(); controls();
+                // An analyzed address is placed on the map at once; the employee still checks the pin and confirms it.
+                if (autoLocate && ready && !validPin()) { autoLocate = false; searchAddress(true); }
             }).catch(function (error) { failure(error, current); });
         }
         function loadCustomers() {
@@ -199,7 +208,7 @@
                 });
             }).catch(function (error) { failure(error, current); });
         }
-        function searchAddress() {
+        function searchAddress(auto) {
             if (locationLocked() || !fields.branch.value || fields.address.value.trim().length < 2) return;
             var query = fields.address.value.trim().slice(0, 240), branch = fields.branch.value;
             var current = generation, selection = conversation, version = locationVersion, pickerAtStart = locationPicker;
@@ -223,6 +232,7 @@
                         }).catch(function (error) { failure(error, current); });
                     }); addressResults.appendChild(button);
                 });
+                if (auto === true && results.length && !validPin()) addressResults.firstChild.click();
             }).catch(function (error) { failure(error, current); });
         }
         function quoteDelivery() {
@@ -364,10 +374,14 @@
             fields.latitude.value = reviewed.latitude === undefined || reviewed.latitude === null ? '' : String(reviewed.latitude);
             fields.longitude.value = reviewed.longitude === undefined || reviewed.longitude === null ? '' : String(reviewed.longitude);
             fields.location_confirmed.checked = reviewed.location_confirmed === true;
+            autoLocate = Boolean(value.data && fields.address.value.trim() && !fields.latitude.value);
             var source = Array.isArray(reviewed.items) && reviewed.items.length ? reviewed.items : value.data && value.data.items || [];
             source.slice(0, 60).forEach(function (item) { addRow(item); });
             if (!rows.length && !form.hidden) addRow({});
-            note(pending ? meta && meta.mode === 'auto' ? labels.pending_auto : labels.pending : statusText(value) + (value.ticket_id ? ' ' + labels.ticket + ': ' + value.ticket_id : ''));
+            var menuOrder = value.status === 'REVIEW' && value.data && value.data.source === 'chat_menu';
+            note(pending ? meta && meta.mode === 'auto' ? labels.pending_auto : labels.pending
+                : menuOrder ? 'طلب العميل من المنيو جاهز ✓ راجع الدبوس على الخريطة واضغط «تأكيد دبوس العميل»، وبعدها «حساب السعر والتوصيل» ثم «تأكيد وإرسال للفرع».'
+                : statusText(value) + (value.ticket_id ? ' ' + labels.ticket + ': ' + value.ticket_id : ''));
             if (!form.hidden && fields.branch.value) { loadCatalog(false); setupMap(); }
             controls();
         }
@@ -516,7 +530,12 @@
                 if (controllers.has('catalog')) controllers.get('catalog').abort();
                 catalogRequest++;
                 catalogBusy = false; catalog.clear(); catalogBranch = ''; search.value = ''; more.hidden = true;
-                rows.forEach(function (row) { row.productId = ''; row.optionId = ''; row.product.value = ''; row.option.value = ''; productOptions(row); });
+                // Keep the chosen products: the same product in the new branch's list stays selected, others clear.
+                rows.forEach(function (row) {
+                    if (row.product.value) row.productId = row.product.value;
+                    if (row.option.value) row.optionId = row.option.value;
+                    productOptions(row);
+                });
                 loadCatalog(false); setupMap();
             } else {
                 rows.forEach(function (row) {
@@ -571,7 +590,7 @@
         if (selected) choose({detail: {conversation: selected}});
     }
     function destroy() { active.forEach(function (session) { session.destroy(); }); active.clear(); }
-    window.DashboardWhatsAppOrders = {mount: mount, destroy: destroy};
+    window.DashboardWhatsAppOrders = {version: VERSION, mount: mount, destroy: destroy};
     document.addEventListener('dashboard:before-unload', destroy);
     document.addEventListener('dashboard:page-mounted', mount);
     mount();
