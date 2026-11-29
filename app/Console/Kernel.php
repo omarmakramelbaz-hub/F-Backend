@@ -43,6 +43,8 @@ class Kernel extends ConsoleKernel
         // Server load (Hostinger CPU limit): jobs that need no minute precision run every five minutes.
         $schedule->command('crm:customers-sync')->everyFiveMinutes()->withoutOverlapping(5);
         $schedule->command('crm:whatsapp-process')->everyMinute()->withoutOverlapping(5);
+        // «منيو فسخانستا» to customers who just wrote (once a day per chat).
+        $schedule->command('chat-menu:auto-send')->everyMinute()->withoutOverlapping(5);
         $schedule->command('dashboard-push:dispatch')->everyMinute()->withoutOverlapping(2);
         $schedule->command('order-board:advance')->everyMinute()->withoutOverlapping(5);
         $schedule->command('order-payments:reconcile --apply --limit=5')->everyFiveMinutes()->withoutOverlapping(5);
