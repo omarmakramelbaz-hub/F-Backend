@@ -68,7 +68,8 @@ final class LegacyPaymentFailure
             $order = DB::table('orders')->where('id', $orderId)->lockForUpdate()->first();
             if (!$order || $order->status !== null || !in_array($order->type ?? '', ['current', 'schedule', 'shipping'], true)) return false;
             $integration = config('dashboard_payments.integrations.'.($order->payment_type ?? ''));
-            if (!$this->identifier($integration) || (string) $integration !== (string) $object['integration_id']) return false;
+            if (!$this->identifier($integration) || !in_array((string) $object['integration_id'],
+                RestaurantOrderPayment::integrations((string) ($order->payment_type ?? '')), true)) return false;
             $attempts = DB::table('payments')->where('order_id', $orderId)->orderByDesc('id')->lockForUpdate()->get();
             $payment = $attempts->firstWhere('id', $paymentId);
             if (!$payment || (int) $payment->user_id !== (int) $order->user_id

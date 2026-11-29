@@ -101,7 +101,7 @@ class RestaurantOrderPayment
         return ['payment_id' => (int) $payment->id, 'order_id' => (int) $order->id, 'user_id' => (int) $order->user_id,
             'resturant_id' => (int) $order->resturant_id, 'payment_method' => $order->payment_type,
             'gateway_order_id' => (string) $payment->intention_order_id, 'amount_cents' => $amount,
-            'integration_id' => (string) $integration];
+            'integration_ids' => self::integrations($order->payment_type)];
     }
 
     private function verify(array $transaction, array $facts, ?string $requestedId): string
@@ -111,7 +111,7 @@ class RestaurantOrderPayment
         if (!is_array($transaction['order'] ?? null)
             || (string) ($transaction['order']['id'] ?? '') !== $facts['gateway_order_id']
             || ($transaction['currency'] ?? '') !== 'EGP'
-            || (string) ($transaction['integration_id'] ?? '') !== $facts['integration_id']
+            || !in_array((string) ($transaction['integration_id'] ?? ''), $facts['integration_ids'], true)
             || !$this->identifier($transaction['amount_cents'] ?? null)
             || (string) $transaction['amount_cents'] !== (string) $facts['amount_cents']) $this->fail('GATEWAY_ATTRIBUTES_MISMATCH');
         if (config('wallet_topups.live') !== true || !$this->truth($transaction['is_live'] ?? null)
@@ -125,6 +125,17 @@ class RestaurantOrderPayment
         }
         if (isset($transaction['refunded_amount_cents']) && !in_array($transaction['refunded_amount_cents'], [0, '0'], true)) $this->fail('PAYMENT_NOT_SETTLED');
         return (string) $id;
+    }
+
+    /** The payment method's own Paymob integration first, then the ones Paymob may pay it through (Apple Pay). */
+    public static function integrations(string $method): array
+    {
+        $ids = array_merge([config('dashboard_payments.integrations.' . $method)],
+            (array) config('dashboard_payments.alternatives.' . $method, []));
+        $valid = array_filter($ids, function ($id) {
+            return (is_int($id) || is_string($id)) && (bool) preg_match('/\A[1-9][0-9]{0,18}\z/', (string) $id);
+        });
+        return array_values(array_unique(array_map('strval', $valid)));
     }
 
     private function uniqueGatewayOrder(string $gatewayOrder, int $paymentId): void
