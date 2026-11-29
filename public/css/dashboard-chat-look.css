@@ -140,9 +140,9 @@
 @media (max-width: 720px) { .chat-order-actions { grid-column: 1 / -1; grid-row: 1; } .chat-order-meta [data-wa-reply-count] { grid-row: 2; } }
 @media (max-width: 520px) { .chat-order-actions .chat-order-button { padding: 6px 10px; } .chat-order-actions .chat-order-button span { font-size: 12px; } }
 /* The «اطلب من المنيو» button under a sent menu message, as WhatsApp shows it to the customer. */
-.chat-menu-chip { display: block; margin-top: 6px; padding: 7px 10px; border-top: 1px solid rgba(0,0,0,.08); text-align: center; color: #0a7cff; font-weight: 600; font-size: 13px; }
-[data-chat-skin="whatsapp"] .chat-menu-chip { color: #00a884; }
-.dark-mode .chat-menu-chip, [data-theme="dark"] .chat-menu-chip { border-top-color: rgba(255,255,255,.12); }
+.chat-menu-chip { display: block; margin: 8px 0 2px; padding: 9px 12px; border: 0; border-radius: 10px; background: #25d366; text-align: center; color: #fff; font-weight: 700; font-size: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+[data-chat-skin="whatsapp"] .chat-menu-chip { background: #00a884; color: #fff; }
+.dark-mode .chat-menu-chip, [data-theme="dark"] .chat-menu-chip { color: #fff; }
 .chat-order-actions .chat-links-button { text-decoration: none; }
 .chat-order-actions .chat-links-button:hover { text-decoration: none; color: #d96a0c; }
 @media (max-width: 720px) { .chat-order-actions { flex-wrap: wrap; } }

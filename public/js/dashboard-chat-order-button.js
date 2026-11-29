@@ -3,7 +3,7 @@
     // «Analyze and send the order to the branch» beside the reply box: opens this chat's order drawer
     // and runs its analysis, so the employee only reviews the filled order and presses send.
     // The dashboard never reloads between pages: a newer copy replaces an older one already listening.
-    var VERSION = 5, previous = window.DashboardChatOrderButton;
+    var VERSION = 6, previous = window.DashboardChatOrderButton;
     if (previous && previous.version >= VERSION) return;
     if (previous) {
         if (previous.click) document.removeEventListener('click', previous.click);
@@ -69,7 +69,8 @@
             .finally(function () { button.disabled = false; });
     }
     // The chat stores the menu message as its text; draw the «اطلب من المنيو» button the customer sees under it.
-    var CHIPS = {'منيو فسخانستا 🐟': '🛒 اطلب من المنيو', 'روابط فسخانستا 🐟': '🔗 كل الروابط'}, scheduled = false;
+    var CHIPS = {'منيو فسخانستا 🐟': 'اطلب من المنيو', 'روابط فسخانستا 🐟': 'جميع المعلومات',
+        'أهلًا بحضرتك في فسخانستا 🐟': 'جميع المعلومات'}, scheduled = false;
     function markMenus() {
         scheduled = false;
         document.querySelectorAll('.wa-inbox-message-text').forEach(function (text) {

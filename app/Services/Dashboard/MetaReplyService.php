@@ -132,9 +132,18 @@ class MetaReplyService
         if (is_string($card['image']??null)&&str_starts_with($card['image'],'https://')) $element['image_url']=$card['image'];
         $payload=['recipient'=>['id'=>$snapshot['recipient']],'message'=>['attachment'=>['type'=>'template',
             'payload'=>['template_type'=>'generic','elements'=>[$element]]]]];
-        if ($thread->waba_id==='messenger') $payload['messaging_type']='RESPONSE';
-        $response=$this->call($account,$payload); $body=json_decode($response['body'],true);
-        abort_unless($response['status']===200&&is_array($body)&&!isset($body['error'])&&is_string($body['message_id']??null),502,'META_REJECTED');
+        $sent=function(array $payload)use($thread,$account){
+            if ($thread->waba_id==='messenger') $payload['messaging_type']='RESPONSE';
+            $response=$this->call($account,$payload); $body=json_decode($response['body'],true);
+            return $response['status']===200&&is_array($body)&&!isset($body['error'])&&is_string($body['message_id']??null);
+        };
+        // Longer text (hours, delivery time) goes as a button message; the card's subtitle holds only 80 characters.
+        if (is_string($card['text']??null)&&trim($card['text'])!==''&&$sent(['recipient'=>['id'=>$snapshot['recipient']],
+            'message'=>['attachment'=>['type'=>'template','payload'=>['template_type'=>'button','text'=>mb_substr(trim($card['text']),0,640),
+            'buttons'=>[['type'=>'web_url','url'=>$card['url'],'title'=>mb_substr((string)$card['button'],0,20),'webview_height_ratio'=>'tall']]]]]])) {
+            return ['success'=>true];
+        }
+        abort_unless($sent($payload),502,'META_REJECTED');
         return ['success'=>true];
     }
 

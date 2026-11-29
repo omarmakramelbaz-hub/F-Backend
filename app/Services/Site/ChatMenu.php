@@ -35,15 +35,17 @@ class ChatMenu extends WebStorefront
             'expires_at' => now()->addHours(self::TTL_HOURS), 'created_at' => now(), 'updated_at' => now()]);
         $url = route('chat-menu.show', $token);
         // The customer sees a button, not a raw link; it opens the menu over the chat.
-        $title = 'منيو فسخانستا 🐟'; $subtitle = 'اختار أصنافك والكميات بنفسك، وبعد التأكيد هيوصلك ملخص الطلب هنا في الشات.';
-        $button = '🛒 اطلب من المنيو';
+        $title = 'منيو فسخانستا 🐟'; $subtitle = 'اختار الأصناف والكميات وأكّد بياناتك، والأوردر هيكون عندك خلال 60 : 90 دقيقة.';
+        $hours = 'مع العلم إن مواعيد العمل من 10 ص حتى 1 ليلًا، ومواعيد التوصيل من 12 ظهرًا حتى 12:30 ليلًا.';
+        $button = 'اطلب من المنيو';
         abort_unless(($state['can_reply'] ?? false) === true && $state['latest_inbound_id'], 409, 'مهلة الرد على العميل ده انتهت (٢٤ ساعة من آخر رسالة ليه).');
         if ($channel === 'whatsapp') {
             $sent = app(WhatsAppReplyService::class)->sendButton($actor, $conversation, ['client_request_id' => (string) Str::uuid(),
-                'expected_inbound_id' => (int) $state['latest_inbound_id'], 'text' => $title."\n".$subtitle], $button, $url);
+                'expected_inbound_id' => (int) $state['latest_inbound_id'], 'text' => $title."\n".$subtitle."\n\n".$hours], $button, $url);
             abort_unless(($sent['success'] ?? false) === true, 502, 'واتساب مقبلش رسالة المنيو، جرّب تاني.');
         } else {
             app(MetaReplyService::class)->sendMenuCard($actor, $conversation, ['title' => $title, 'subtitle' => $subtitle,
+                'text' => $title."\n".$subtitle."\n\n".$hours,
                 'button' => $button, 'url' => $url, 'image' => url('/dashboard/branding/fasakhansta-logo-transparent.png')]);
         }
         return ['success' => true, 'message' => 'اتبعت المنيو للعميل ✓'];
@@ -57,15 +59,14 @@ class ChatMenu extends WebStorefront
         $state = $this->replies($channel)->state($actor, $conversation);
         abort_unless(($state['available'] ?? false) === true, 409, 'REPLIES_UNAVAILABLE');
         abort_unless(($state['can_reply'] ?? false) === true && $state['latest_inbound_id'], 409, 'مهلة الرد على العميل ده انتهت (٢٤ ساعة من آخر رسالة ليه).');
-        $url = url('/links.html'); $title = 'روابط فسخانستا 🐟'; $button = '🔗 كل الروابط';
+        $url = url('/links.html'); $title = 'أهلًا بحضرتك في فسخانستا 🐟'; $button = 'جميع المعلومات'; $text = $title;
         if ($channel === 'whatsapp') {
-            $text = $title."\n💳 الدفع بإنستا باي أو فودافون كاش\n📍 لوكيشن الفروع\n🌐 الموقع وتطبيق فسخانستا\n📱 تابعنا على السوشيال ميديا";
             $sent = app(WhatsAppReplyService::class)->sendButton($actor, $conversation, ['client_request_id' => (string) Str::uuid(),
                 'expected_inbound_id' => (int) $state['latest_inbound_id'], 'text' => $text], $button, $url);
             abort_unless(($sent['success'] ?? false) === true, 502, 'واتساب مقبلش الرسالة، جرّب تاني.');
         } else {
             app(MetaReplyService::class)->sendMenuCard($actor, $conversation, ['title' => $title,
-                'subtitle' => 'إنستا باي وفودافون كاش، لوكيشن الفروع، الموقع والتطبيق والسوشيال.', 'button' => $button, 'url' => $url,
+                'subtitle' => 'الدفع، لوكيشن الفروع، الموقع والتطبيق والسوشيال ميديا.', 'button' => $button, 'url' => $url,
                 'image' => url('/dashboard/branding/fasakhansta-logo-transparent.png')]);
         }
         return ['success' => true, 'message' => 'اتبعت الروابط للعميل ✓'];
