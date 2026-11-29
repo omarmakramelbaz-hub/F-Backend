@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Schema;
  */
 class ChatMenuAutoSend extends Command
 {
-    protected $signature = 'chat-menu:auto-send {--limit=20 : Chats to handle per run (1-50)}';
+    protected $signature = 'chat-menu:auto-send {--limit=5 : Chats to handle per run (1-50)} {--dry-run : List the chats without sending}';
     protected $description = 'Send the menu message to customers who just wrote and had no menu today.';
 
     private const TABLES = ['whatsapp' => ['whatsapp_inbox_conversations', 'whatsapp_inbox_messages'],
@@ -31,6 +31,7 @@ class ChatMenuAutoSend extends Command
         foreach (self::TABLES as $channel => [$conversations, $messages]) {
             if (!Schema::hasTable($conversations) || !Schema::hasTable($messages)) continue;
             foreach ($this->candidates($channel, $messages, $limit) as $conversation) {
+                if ($this->option('dry-run')) { $this->line($channel.' '.$conversation); continue; }
                 try {
                     $menu->create($actor, $channel, (int) $conversation);
                     $metrics['sent']++;
@@ -48,20 +49,23 @@ class ChatMenuAutoSend extends Command
     /** Chats whose latest message is a customer's, written in the last 10 minutes, with no menu today and no reply from us lately. */
     private function candidates(string $channel, string $messages, int $limit): array
     {
-        // Message rows are stamped in UTC; only the newest rows are looked at (primary key range, no full scan).
+        // sent_at is when the customer really wrote (UTC). created_at is only when the row was stored, and old
+        // history re-imported today has a fresh created_at: it must never count as a new message.
         $since = now('UTC')->subMinutes(10)->format('Y-m-d H:i:s');
         $floor = max(0, (int) DB::table($messages)->max('id') - 2000);
-        $latest = DB::table($messages)->where('id', '>', $floor)->where('created_at', '>=', $since)
-            ->selectRaw('conversation_id, MAX(id) AS last_id')->groupBy('conversation_id')->limit(200)->get();
+        $latest = DB::table($messages)->where('id', '>', $floor)->where('sent_at', '>=', $since)
+            ->where('direction', 'inbound')->distinct()->limit(200)->pluck('conversation_id');
         $ids = [];
-        foreach ($latest as $row) {
-            $last = DB::table($messages)->where('id', $row->last_id)->first(['direction']);
-            if (!$last || $last->direction !== 'inbound') continue;
+        foreach ($latest as $conversation) {
+            $row = (object) ['conversation_id' => $conversation];
+            $last = DB::table($messages)->where('conversation_id', $conversation)->orderByDesc('sent_at')->orderByDesc('id')
+                ->first(['direction', 'sent_at']);
+            if (!$last || $last->direction !== 'inbound' || $last->sent_at < $since) continue;
             $menuToday = DB::table('chat_menu_links')->where('channel', $channel)->where('conversation_id', $row->conversation_id)
                 ->where('created_at', '>=', now()->subHours(24))->exists();
             if ($menuToday) continue;
             $talking = DB::table($messages)->where('conversation_id', $row->conversation_id)->where('direction', 'outbound')
-                ->where('created_at', '>=', now('UTC')->subHours(3)->format('Y-m-d H:i:s'))->exists();
+                ->where('sent_at', '>=', now('UTC')->subHours(3)->format('Y-m-d H:i:s'))->exists();
             if ($talking) continue;
             $ids[] = (int) $row->conversation_id;
             if (count($ids) >= $limit) break;

@@ -293,7 +293,8 @@ class MetaInboxController extends Controller
         if (!is_array($attachment) || ($attachment['type'] ?? null) !== 'template' || !is_array($attachment['payload'] ?? null)) return null;
         $payload = $attachment['payload'];
         $element = $payload['elements'][0] ?? $payload['generic']['elements'][0] ?? null;
-        if (!is_array($element)) return $this->safeText($payload['text'] ?? $payload['button']['text'] ?? null, $limit);
+        // A button message's echo keeps its text in the attachment's title.
+        if (!is_array($element)) return $this->safeText($payload['text'] ?? $payload['button']['text'] ?? $attachment['title'] ?? null, $limit);
         $text = trim(implode("\n", array_filter([$element['title'] ?? null, $element['subtitle'] ?? null], 'is_string')));
         return $this->safeText($text === '' ? null : $text, $limit);
     }
