@@ -1,7 +1,7 @@
 (function () {
     'use strict';
-    // New customer messages: a tone on every dashboard page (the messages page too), and a big red count on
-    // «رسائل ميتا» in the sidebar while the employee is elsewhere. Opening the messages page clears the count.
+    // New customer messages while the employee is on another dashboard page: a tone and a big red count on
+    // «رسائل ميتا» in the sidebar. The messages page itself stays silent and clears the count.
     // Times are the server's own message times, never this PC's clock (a fast clock silenced the tone).
     var VERSION = 2, previous = window.DashboardMessageAlert;
     if (previous && previous.version >= VERSION) return;
@@ -73,7 +73,8 @@
                 var at = Date.parse(thread.last_message_at || '');
                 if (at > seen && thread.preview && thread.preview.direction === 'inbound') { fresh++; newestInbound = Math.max(newestInbound, at); }
             });
-            if (newestInbound > rang) { rang = newestInbound; write(RANG, rang); chime(); }
+            // On the messages page the chats are in front of the employee: no tone there.
+            if (newestInbound > rang) { rang = newestInbound; write(RANG, rang); if (!onMessagesPage()) chime(); }
             if (onMessagesPage()) { seen = Math.max(seen, newest); write(SEEN, seen); show(0); }
             else show(fresh);
         }).finally(function () { busy = false; });
