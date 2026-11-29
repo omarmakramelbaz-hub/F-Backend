@@ -10,6 +10,10 @@ class WhatsAppInboxReadState
 {
     private const TABLE = 'whatsapp_inbox_reads';
     private const THREAD_LIMIT = 1000;
+    // actor 0 is no person: its marker is how far the chat was answered (from the dashboard, the phone app or Business
+    // Suite, whose replies arrive as outbound echoes). An answered message is read for everyone. See inbox:mark-answered.
+    public const ANSWERED = 0;
+    private const UNSEEN = 'm.id > GREATEST(COALESCE(r.seen_message_id, 0), COALESCE(a.seen_message_id, 0))';
     private $authorizer;
 
     public function __construct(?callable $authorizer = null) { $this->authorizer = $authorizer; }
@@ -34,9 +38,11 @@ class WhatsAppInboxReadState
             ->join('whatsapp_inbox_conversations as c', 'c.id', '=', 'm.conversation_id')
             ->leftJoin(self::TABLE . ' as r', function ($join) use ($actor) {
                 $join->on('r.conversation_id', '=', 'm.conversation_id')->where('r.actor_id', '=', $actor->id);
+            })->leftJoin(self::TABLE . ' as a', function ($join) {
+                $join->on('a.conversation_id', '=', 'm.conversation_id')->where('a.actor_id', '=', self::ANSWERED);
             })
             ->where('c.waba_id', WhatsAppInboxAccess::WABA_ID)->where('c.phone_number_id', WhatsAppInboxAccess::PHONE_ID)
-            ->where('m.direction', 'inbound')->whereRaw('m.id > COALESCE(r.seen_message_id, 0)');
+            ->where('m.direction', 'inbound')->whereRaw(self::UNSEEN);
         $total = (int) (clone $unread)->count();
         $visible = $this->visible(clone $unread, (int) $actor->id);
         $conversationTotal = (int) $visible->distinct()->count('m.conversation_id');
@@ -54,10 +60,12 @@ class WhatsAppInboxReadState
         $rows = $this->visible(DB::table('whatsapp_inbox_messages as m'), (int) $actor->id)
             ->leftJoin(self::TABLE . ' as r', function ($join) use ($actor) {
                 $join->on('r.conversation_id', '=', 'm.conversation_id')->where('r.actor_id', '=', $actor->id);
+            })->leftJoin(self::TABLE . ' as a', function ($join) {
+                $join->on('a.conversation_id', '=', 'm.conversation_id')->where('a.actor_id', '=', self::ANSWERED);
             })
             ->whereIn('m.conversation_id', $selected)->where('m.direction', 'inbound')
             ->select('m.conversation_id')
-            ->selectRaw('SUM(CASE WHEN m.id > COALESCE(r.seen_message_id, 0) THEN 1 ELSE 0 END) AS unread_count')
+            ->selectRaw('SUM(CASE WHEN ' . self::UNSEEN . ' THEN 1 ELSE 0 END) AS unread_count')
             ->selectRaw('MAX(m.id) AS latest_inbound_id')->groupBy('m.conversation_id')->get()->keyBy('conversation_id');
         $items = [];
         foreach ($selected as $id) {

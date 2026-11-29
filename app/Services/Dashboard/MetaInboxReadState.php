@@ -10,6 +10,10 @@ class MetaInboxReadState
 {
     private const TABLE = 'meta_inbox_reads';
     private const THREAD_LIMIT = 1000;
+    // actor 0 is no person: its marker is how far the chat was answered (from the dashboard, the phone app or Business
+    // Suite, whose replies arrive as outbound echoes). An answered message is read for everyone. See inbox:mark-answered.
+    public const ANSWERED = 0;
+    private const UNSEEN = 'm.id > GREATEST(COALESCE(r.seen_message_id, 0), COALESCE(a.seen_message_id, 0))';
 
     public function available(): bool
     {
@@ -31,8 +35,10 @@ class MetaInboxReadState
             ->join('meta_inbox_conversations as c', 'c.id', '=', 'm.conversation_id')
             ->leftJoin(self::TABLE . ' as r', function ($join) use ($actor) {
                 $join->on('r.conversation_id', '=', 'm.conversation_id')->where('r.actor_id', '=', $actor->id);
+            })->leftJoin(self::TABLE . ' as a', function ($join) {
+                $join->on('a.conversation_id', '=', 'm.conversation_id')->where('a.actor_id', '=', self::ANSWERED);
             })
-            ->where('m.direction', 'inbound')->whereRaw('m.id > COALESCE(r.seen_message_id, 0)')->count();
+            ->where('m.direction', 'inbound')->whereRaw(self::UNSEEN)->count();
         $query = $this->threads();
         if ($ids !== null) $query->whereIn('id', $ids);
         $limit = $ids === null ? self::THREAD_LIMIT : 100;
@@ -46,10 +52,12 @@ class MetaInboxReadState
         $rows = DB::table('meta_inbox_messages as m')
             ->leftJoin(self::TABLE . ' as r', function ($join) use ($actor) {
                 $join->on('r.conversation_id', '=', 'm.conversation_id')->where('r.actor_id', '=', $actor->id);
+            })->leftJoin(self::TABLE . ' as a', function ($join) {
+                $join->on('a.conversation_id', '=', 'm.conversation_id')->where('a.actor_id', '=', self::ANSWERED);
             })
             ->whereIn('m.conversation_id', $selected)->where('m.direction', 'inbound')
             ->select('m.conversation_id')
-            ->selectRaw('SUM(CASE WHEN m.id > COALESCE(r.seen_message_id, 0) THEN 1 ELSE 0 END) AS unread_count')
+            ->selectRaw('SUM(CASE WHEN ' . self::UNSEEN . ' THEN 1 ELSE 0 END) AS unread_count')
             ->selectRaw('MAX(m.id) AS latest_inbound_id')->groupBy('m.conversation_id')->get()->keyBy('conversation_id');
         $items = [];
         foreach ($selected as $id) {
