@@ -35,11 +35,19 @@ class CustomerMessageEvents
 
         DB::transaction(function () use ($message) {
             $profile = $this->profile($message);
-            if ($profile === null) return;
+            $user = WhatsAppReplyService::bsuid($message['peer_user_id'] ?? null);
+            $text = $message['text'] ?? null;
+            if ($profile === null) {
+                // A username hides the number: the contact is kept by its WhatsApp user ID so campaigns still reach it.
+                if ($user !== null && !is_string($message['peer_phone'] ?? null))
+                    (new WhatsAppUserContacts())->capture($user, $message['customer_name'] ?? null,
+                        self::isOptOut(is_string($text) ? $text : null), $this->timestamp($message['sent_at'] ?? null) ? $message['sent_at'] : null);
+                return;
+            }
             // WhatsApp contact is not evidence of a completed delivery purchase.
             $customer = (new WhatsAppCustomerDirectory($this->directory))->capture($profile);
             if (!$customer) return;
-            $text = $message['text'] ?? null;
+            if ($user !== null) (new WhatsAppUserContacts())->link($user, (int) $customer->id);
             if (self::isOptOut(is_string($text) ? $text : null)) {
                 $this->directory->consent((int)$customer->id, false, false, 'whatsapp-inbound:opt-out');
                 return;
@@ -99,7 +107,7 @@ class CustomerMessageEvents
                 ->where('provider_message_id', $status['message_id'])->lockForUpdate()->get();
             foreach ($deliveries as $delivery) {
                 $recipient = $status['recipient_phone'] ?? null;
-                if (is_string($recipient) && Schema::hasTable('crm_customers')) {
+                if (is_string($recipient) && $delivery->customer_id !== null && Schema::hasTable('crm_customers')) {
                     $phone = DB::table('crm_customers')->where('id', $delivery->customer_id)->value('phone');
                     if (CustomerDirectory::normalizePhone($recipient) !== $phone) continue;
                 }
@@ -127,7 +135,8 @@ class CustomerMessageEvents
             if (!$receipt) return;
             $deliveries = DB::table('crm_whatsapp_deliveries')->where('provider_message_id', $messageId)->lockForUpdate()->get();
             foreach ($deliveries as $delivery) {
-                if ($receipt->recipient_hash !== null) {
+                // A delivery sent by WhatsApp user ID (no customer_id) has no phone to compare.
+                if ($receipt->recipient_hash !== null && $delivery->customer_id !== null) {
                     $phone = DB::table('crm_customers')->where('id', $delivery->customer_id)->value('phone');
                     if (!is_string($phone) || !hash_equals($receipt->recipient_hash, hash('sha256', $phone))) continue;
                 }

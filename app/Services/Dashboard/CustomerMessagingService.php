@@ -42,8 +42,10 @@ class CustomerMessagingService
             'feedback_setup' => $this->feedbackSetupUnavailable($this->connectionReason()),
             'marketing_setup' => $this->marketingSetupUnavailable($this->connectionReason())];
         if (!$this->tables()) return $out;
-        $out['total_count'] = DB::table('crm_customers')->count();
-        $out['eligible_count'] = $this->eligible('marketing')->count();
+        $contacts = WhatsAppUserContacts::ready();
+        $out['total_count'] = DB::table('crm_customers')->count()
+            + ($contacts ? DB::table(WhatsAppUserContacts::TABLE)->whereNull('customer_id')->count() : 0);
+        $out['eligible_count'] = $this->eligible('marketing')->count() + ($contacts ? WhatsAppUserContacts::eligible('marketing')->count() : 0);
         $out['feedback_eligible_count'] = $this->eligible('service')->count();
         foreach (DB::table('crm_whatsapp_campaigns')->orderByDesc('id')->limit(20)->get() as $campaign) {
             $counts = DB::table('crm_whatsapp_deliveries')->where('campaign_id', $campaign->id)
@@ -224,7 +226,9 @@ class CustomerMessagingService
             $old = DB::table('crm_whatsapp_campaigns')->where('request_hash', $requestHash)->lockForUpdate()->first();
             if ($old) return $this->campaignReplay($old, $payloadHash);
             $max = max(1, min(50000, (int) ($this->cfg()['campaign_max_recipients'] ?? 50000)));
-            $count = $this->eligible('marketing')->count();
+            // WhatsApp customers who hide their number (username) are reached by their user ID.
+            $contacts = WhatsAppUserContacts::ready();
+            $count = $this->eligible('marketing')->count() + ($contacts ? WhatsAppUserContacts::eligible('marketing')->count() : 0);
             if ($count < 1) throw new HttpException(422, 'NO_CONSENTED_CUSTOMERS');
             if ($count > $max) throw new HttpException(422, 'CAMPAIGN_RECIPIENT_LIMIT');
             $stamp = $this->stamp();
@@ -245,6 +249,17 @@ class CustomerMessagingService
                 }
                 if ($rows) DB::table('crm_whatsapp_deliveries')->insert($rows);
             } while (count($customers) === 500);
+            $last = 0;
+            if ($contacts) do {
+                $users = WhatsAppUserContacts::eligible('marketing')->where('id', '>', $last)->orderBy('id')->limit(500)->get(['id']);
+                $rows = [];
+                foreach ($users as $user) {
+                    $last = (int) $user->id; if (++$total > $max) throw new HttpException(422, 'CAMPAIGN_RECIPIENT_LIMIT');
+                    $rows[] = ['kind' => 'campaign', 'customer_id' => null, 'user_contact_id' => $last, 'purchase_id' => null,
+                        'campaign_id' => $id, 'state' => 'queued', 'attempts' => 0, 'created_at' => $stamp, 'updated_at' => $stamp];
+                }
+                if ($rows) DB::table('crm_whatsapp_deliveries')->insert($rows);
+            } while (count($users) === 500);
             DB::table('crm_whatsapp_campaigns')->where('id', $id)->update(['recipient_count' => $total]);
             return ['success' => true, 'campaign_id' => (int) $id, 'recipient_count' => $total, 'state' => 'queued', 'replayed' => false];
         }, 3);
@@ -325,11 +340,16 @@ class CustomerMessagingService
             $gate = DB::table('crm_whatsapp_dispatch_gate')->where('id', 1)->lockForUpdate()->first();
             $row = DB::table('crm_whatsapp_deliveries')->where('id', $id)->lockForUpdate()->first();
             if ($this->reason() !== null || !$gate || !$row || $row->state !== 'queued' || ($row->next_attempt_at && $row->next_attempt_at > $this->stamp())) return null;
-            $customer = DB::table('crm_customers')->where('id', $row->customer_id)->lockForUpdate()->first();
+            // A campaign row targets either a phone customer or a WhatsApp user ID contact (number hidden by a username).
+            $byUser = $row->customer_id === null;
+            if ($byUser && ($row->kind !== 'campaign' || empty($row->user_contact_id))) { $this->finish($row, 'skipped', 'INVALID_PHONE'); return ['skip' => true]; }
+            $customer = $byUser ? DB::table(WhatsAppUserContacts::TABLE)->where('id', $row->user_contact_id)->lockForUpdate()->first()
+                : DB::table('crm_customers')->where('id', $row->customer_id)->lockForUpdate()->first();
             $consent = $row->kind === 'feedback' ? 'service' : 'marketing';
             if (!$this->consented($customer, $consent)) { $this->finish($row, 'skipped', 'CONSENT_REQUIRED'); return ['skip' => true]; }
-            $phone = ltrim((string) $customer->phone, '+');
-            if (!preg_match('/\A[1-9][0-9]{7,14}\z/', $phone)) { $this->finish($row, 'skipped', 'INVALID_PHONE'); return ['skip' => true]; }
+            if ($byUser && $customer->customer_id !== null) { $this->finish($row, 'skipped', 'CONTACT_HAS_PHONE'); return ['skip' => true]; }
+            $phone = $byUser ? (string) WhatsAppReplyService::bsuid($customer->user_id) : ltrim((string) $customer->phone, '+');
+            if ($byUser ? $phone === '' : !preg_match('/\A[1-9][0-9]{7,14}\z/', $phone)) { $this->finish($row, 'skipped', 'INVALID_PHONE'); return ['skip' => true]; }
             if ($row->kind === 'feedback') {
                 $purchase = DB::table('crm_purchases')->where('id', $row->purchase_id)->lockForUpdate()->first();
                 $expiry = max(24, min(720, (int) ($this->cfg()['feedback_expiry_hours'] ?? 168)));
@@ -344,7 +364,7 @@ class CustomerMessagingService
                     $this->finish($row, 'skipped', 'CAMPAIGN_EXPIRED'); return ['skip' => true];
                 }
                 $cooldown = max(1, min(168, (int) ($this->cfg()['marketing_cooldown_hours'] ?? 24)));
-                $recent = DB::table('crm_whatsapp_deliveries')->where('customer_id', $customer->id)->where('kind', 'campaign')
+                $recent = DB::table('crm_whatsapp_deliveries')->where($byUser ? 'user_contact_id' : 'customer_id', $customer->id)->where('kind', 'campaign')
                     ->whereIn('state', ['accepted', 'unknown'])->where('send_started_at', '>', $this->now()->subHours($cooldown)->format('Y-m-d H:i:s'))
                     ->orderByDesc('send_started_at')->first(['send_started_at']);
                 if ($recent) {
@@ -364,16 +384,17 @@ class CustomerMessagingService
                 'attempts' => (int) $row->attempts + 1, 'send_started_at' => $this->stamp(),
                 'last_error' => 'DELIVERY_UNCONFIRMED', 'updated_at' => $this->stamp()]);
             $this->purchaseState($row, 'unknown');
-            return ['phone' => $phone, 'customer_id' => (int) $customer->id, 'consent' => $consent];
+            return ['phone' => $phone, 'customer_id' => (int) $customer->id, 'consent' => $consent, 'by_user' => $byUser];
         }, 3);
         if ($claim === null) return 'deferred';
         if (isset($claim['skip'])) return 'skipped';
         // Final guard after the durable claim; no network request has happened yet.
         if ($this->reason() !== null) return $this->stop($id, 'skipped', 'SENDER_DISABLED', null, 'unknown');
-        if (!$this->consented(DB::table('crm_customers')->where('id', $claim['customer_id'])->first(), $claim['consent'])) {
+        if (!$this->consented(DB::table($claim['by_user'] ? WhatsAppUserContacts::TABLE : 'crm_customers')
+            ->where('id', $claim['customer_id'])->first(), $claim['consent'])) {
             return $this->stop($id, 'skipped', 'CONSENT_REQUIRED', null, 'unknown');
         }
-        $payload = ['messaging_product' => 'whatsapp', 'to' => $claim['phone'], 'type' => 'template',
+        $payload = ['messaging_product' => 'whatsapp', ($claim['by_user'] ? 'recipient' : 'to') => $claim['phone'], 'type' => 'template',
             'template' => ['name' => $template['name'], 'language' => ['code' => $template['language']]]];
         if ($params) $payload['template']['components'] = [['type' => 'body', 'parameters' => array_map(
             static function ($text) { return ['type' => 'text', 'text' => (string) $text]; }, $params)]];
@@ -386,7 +407,8 @@ class CustomerMessagingService
             && preg_match('/\Awamid\.[A-Za-z0-9_+\/=.-]{1,500}\z/', $message)) {
             if (isset($body['contacts']) && (!is_array($body['contacts']) || count($body['contacts']) !== 1
                 || ($body['contacts'][0]['input'] ?? null) !== $claim['phone']
-                || ($body['contacts'][0]['wa_id'] ?? null) !== $claim['phone'])) return 'unknown';
+                // Sent by user ID, Meta answers with input and user_id (no wa_id).
+                || ($body['contacts'][0][$claim['by_user'] ? 'user_id' : 'wa_id'] ?? null) !== $claim['phone'])) return 'unknown';
             return $this->stop($id, 'accepted', null, $message, 'unknown');
         }
         // A structured rate-limit rejection confirms no accepted message, unlike 5xx/timeouts.
