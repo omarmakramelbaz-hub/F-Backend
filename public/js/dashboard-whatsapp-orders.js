@@ -2,7 +2,7 @@
     'use strict';
     if (window.DashboardSPA && !window.DashboardSPA.isCurrentPage()) return;
     // The dashboard never reloads between pages: a newer copy replaces an older one already mounted.
-    var VERSION = 3, previous = window.DashboardWhatsAppOrders;
+    var VERSION = 4, previous = window.DashboardWhatsAppOrders;
     if (previous && previous.version >= VERSION) { previous.mount(); return; }
     if (previous) {
         previous.destroy();
@@ -53,6 +53,7 @@
         var mapElement = panel.querySelector('[data-wa-order-map]');
         var locationStatus = panel.querySelector('[data-wa-order-location-status]');
         var confirmPin = panel.querySelector('[data-wa-order-confirm-pin]');
+        var confirmPinLabel = confirmPin.textContent;
         var distance = panel.querySelector('[data-wa-order-distance]');
         ['customer_name', 'customer_phone', 'address', 'area', 'delivery_notes', 'branch',
             'latitude', 'longitude', 'location_confirmed'].forEach(function (name) {
@@ -113,7 +114,12 @@
             picker.disabled = Boolean(busy);
             customerLookup.disabled = !reviewing || Boolean(busy) || !fields.branch.value || !fields.customer_phone.value.trim();
             addressSearch.disabled = !reviewing || Boolean(busy) || !fields.branch.value || !fields.address.value.trim();
-            confirmPin.disabled = !reviewing || Boolean(busy) || locationBusy || !validPin();
+            // Confirmed pin: the green button turns white and says so; moving the pin brings the green button back.
+            var pinConfirmed = fields.location_confirmed.checked && validPin();
+            confirmPin.disabled = !reviewing || Boolean(busy) || locationBusy || !validPin() || pinConfirmed;
+            confirmPin.textContent = pinConfirmed ? '✓ تم تأكيد اللوكيشن' : confirmPinLabel;
+            confirmPin.style.cssText = pinConfirmed
+                ? 'background:#fff;color:#0f9d58;border:1.5px solid #0f9d58;opacity:1;cursor:default;box-shadow:none' : '';
             Object.keys(fields).forEach(function (name) { fields[name].disabled = !reviewing || Boolean(busy); });
             rows.forEach(function (row) {
                 row.product.disabled = !reviewing || Boolean(busy) || !fields.branch.value || catalogBusy;

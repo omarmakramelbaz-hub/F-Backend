@@ -141,16 +141,22 @@ function showCheckout(){
     try{var saved=localStorage.getItem('chatmenu.'+f[0]);if(saved&&f[0]!=='notes')inp.value=saved;}catch(e){}
     form.appendChild(lab);form.appendChild(inp);});
   // Exact delivery point from the phone's GPS: the branch then gets the right location and delivery fee.
-  var loc=el('button','loc',state.loc?'✓ اتحدد موقعك على الخريطة':'📍 حدد موقعي على الخريطة');loc.type='button';
-  loc.style.cssText='width:100%;margin-top:10px;padding:12px;border-radius:12px;border:1px dashed #e46f10;background:transparent;color:#e46f10;font:inherit;font-weight:700';
+  var loc=el('button','loc','');loc.type='button';
+  // Orange until the location is taken, then white with «تم تأكيد اللوكيشن».
+  function locLook(){
+    loc.textContent=state.loc?'✓ تم تأكيد اللوكيشن':'📍 حدد موقعي على الخريطة';
+    loc.style.cssText='width:100%;margin-top:10px;padding:12px;border-radius:12px;font:inherit;font-weight:700;border:1.5px solid '
+      +(state.loc?'#0f9d58;background:#fff;color:#0f9d58':'#e46f10;background:#e46f10;color:#fff');
+  }
+  locLook();
   var locNote=el('p','hint',state.loc?'':'لازم تحدد موقعك عشان نقدر نوصلك الطلب ونحسب التوصيل صح.');
   loc.addEventListener('click',function(){
     if(!navigator.geolocation){locNote.textContent='الموبايل مش بيدعم تحديد الموقع، اكتب العنوان بالتفصيل.';return;}
     loc.disabled=true;loc.textContent='جاري تحديد موقعك…';
     navigator.geolocation.getCurrentPosition(function(p){
       state.loc={latitude:Math.round(p.coords.latitude*1e7)/1e7,longitude:Math.round(p.coords.longitude*1e7)/1e7};
-      loc.disabled=false;loc.textContent='✓ اتحدد موقعك على الخريطة';locNote.textContent='';
-    },function(){loc.disabled=false;loc.textContent='📍 حدد موقعي على الخريطة';locNote.textContent='معرفناش نحدد موقعك. اسمح بالوصول للموقع وجرّب تاني، أو اكتب العنوان بالتفصيل.';},
+      loc.disabled=false;locLook();locNote.textContent='';
+    },function(){loc.disabled=false;locLook();locNote.textContent='معرفناش نحدد موقعك. اسمح بالوصول للموقع وجرّب تاني، أو اكتب العنوان بالتفصيل.';},
     {enableHighAccuracy:true,timeout:15000,maximumAge:60000});
   });
   form.appendChild(loc);form.appendChild(locNote);
