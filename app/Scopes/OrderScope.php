@@ -37,6 +37,15 @@ class OrderScope implements Scope
                 ->value('id');
             $restaurantIds = $restaurantId ? [$restaurantId] : [];
         }
+        // Shubra prepares and delivers the stores' orders (the orders board shows them to its accounts): the same
+        // accounts must be able to act on those orders, or «تسليم للمندوب» answers «not found».
+        $restaurantIds = collect($restaurantIds)->map(fn ($id) => (int) $id)->all();
+        $shubra = \App\Services\Dashboard\FasakhanstaStoreFulfillment::RESTAURANT_ID;
+        if (in_array($shubra, $restaurantIds, true)) {
+            $stores = \App\Support\RequestFacts::remember('fasakhansta.shubra-stores',
+                fn () => \App\Services\Dashboard\FasakhanstaStoreFulfillment::sourceRestaurantIdsForBranch($shubra));
+            $restaurantIds = array_values(array_unique(array_merge($restaurantIds, array_map('intval', $stores))));
+        }
 
         // Keep both conditions ANDed with requested IDs/statuses. Wallet and
         // courier orders must not bypass branch ownership.
