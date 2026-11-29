@@ -3,7 +3,7 @@
     // «Analyze and send the order to the branch» beside the reply box: opens this chat's order drawer
     // and runs its analysis, so the employee only reviews the filled order and presses send.
     // The dashboard never reloads between pages: a newer copy replaces an older one already listening.
-    var VERSION = 7, previous = window.DashboardChatOrderButton;
+    var VERSION = 8, previous = window.DashboardChatOrderButton;
     if (previous && previous.version >= VERSION) return;
     if (previous) {
         if (previous.click) document.removeEventListener('click', previous.click);
@@ -55,7 +55,7 @@
         function say(text) { if (status) { status.hidden = false; status.textContent = text; } else button.title = text; }
         if (!conversation) return;
         var token = document.querySelector('meta[name="csrf-token"]');
-        button.disabled = true;
+        button.disabled = true; say('⏳ جاري الإرسال…');
         fetch(button.getAttribute('data-chat-menu-url'), {method: 'POST', credentials: 'same-origin',
             headers: {'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest',
                 'X-CSRF-TOKEN': token ? token.content : ''},
@@ -66,10 +66,11 @@
             }); })
             .then(function (data) {
                 say(data.message || 'اتبعت للعميل ✓');
-                // Show the sent message at once instead of on the chat's next refresh; once more shortly after for its echo.
+                // The platform's copy of the sent message lands 1-3 seconds after it accepts it: refresh the chat
+                // right away and a few more times so the message shows the moment it lands, not on the next poll.
                 var panel = button.closest('#meta-social-inbox') || document;
                 function refresh() { var control = panel.querySelector('[data-wa-refresh]'); if (control && !control.disabled) control.click(); }
-                refresh(); setTimeout(refresh, 3000);
+                [0, 1000, 2000, 3000, 4500, 6500].forEach(function (wait) { setTimeout(refresh, wait); });
             })
             .catch(function (error) { say(error.message); })
             .finally(function () { button.disabled = false; });
