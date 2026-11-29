@@ -6,7 +6,7 @@
 //   - any time after 30 untouched minutes.
 // The program closes, installs silently and opens again by itself. It also installs when the program is closed.
 
-const CHECK_EVERY = 60 * 60 * 1000;
+const CHECK_EVERY = 10 * 60 * 1000;
 const LOOK_EVERY = 30 * 1000;
 
 /** The hour (0-23) in Cairo at `date`. */
