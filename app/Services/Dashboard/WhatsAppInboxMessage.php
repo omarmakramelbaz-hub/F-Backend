@@ -344,7 +344,10 @@ class WhatsAppInboxMessage
                 || !hash_equals((string) $row->remote_message_key, hash('sha256', 'whatsapp-reply-message-v1:'
                     . WhatsAppInboxAccess::WABA_ID . ':' . WhatsAppInboxAccess::PHONE_ID . ':' . $native))
                 || !in_array($row->kind, ['text', 'audio', 'image', 'video', 'document'], true)
-                || !is_string($audit['recipient'] ?? null) || !preg_match('/\A[1-9][0-9]{7,14}\z/', $audit['recipient'])) throw new \RuntimeException();
+                || !is_string($audit['recipient'] ?? null) || !preg_match('/\A[1-9][0-9]{7,14}\z/', $audit['recipient'])
+                    && WhatsAppReplyService::bsuid($audit['recipient']) === null) throw new \RuntimeException();
+            // A reply sent by user ID (the customer hides the number) has no phone.
+            $peerPhone = WhatsAppReplyService::bsuid($audit['recipient']) === null ? $audit['recipient'] : null;
             $text = $row->kind === 'text' ? ($audit['text'] ?? null) : ($audit['caption'] ?? null);
             if ($text !== null && (!is_string($text) || !mb_check_encoding($text, 'UTF-8') || mb_strlen($text) > 4096)) throw new \RuntimeException();
             $raw = ['id' => $native, 'type' => $row->kind];
@@ -368,7 +371,7 @@ class WhatsAppInboxMessage
             }
             return ['id' => $reply, 'conversation_id' => $conversation, 'native_id' => $native, 'direction' => 'outbound',
                 'kind' => $row->kind, 'text' => $text, 'raw' => $raw, 'sent_at' => $row->completed_at,
-                'peer_phone' => $audit['recipient'], 'native_message_key' => $this->replyNativeKey($row), 'source_kind' => 'reply',
+                'peer_phone' => $peerPhone, 'native_message_key' => $this->replyNativeKey($row), 'source_kind' => 'reply',
                 'fingerprint' => hash('sha256', $row->payload_hash . ':' . $native . $attachmentFingerprint)];
         } catch (\Throwable $error) { throw new HttpException(422); }
     }

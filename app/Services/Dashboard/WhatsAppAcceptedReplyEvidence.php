@@ -197,7 +197,7 @@ class WhatsAppAcceptedReplyEvidence
         if (!is_string($id) || !preg_match('/\Awamid\.[A-Za-z0-9_+\/=.-]{1,500}\z/', $id)
             || !is_string($text) || trim($text) === '' || !mb_check_encoding($text, 'UTF-8') || mb_strlen($text, 'UTF-8') > 4096
             || preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', $text)
-            || !is_string($phone) || !preg_match('/\A[1-9][0-9]{7,14}\z/', $phone)
+            || !is_string($phone) || !preg_match('/\A[1-9][0-9]{7,14}\z/', $phone) && WhatsAppReplyService::bsuid($phone) === null
             || !is_string($audit['client_request_id'] ?? null)
             || !preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i', $audit['client_request_id'])
             || ($audit['voice_sha256'] ?? null) !== null || ($audit['attachment'] ?? null) !== null
@@ -223,6 +223,12 @@ class WhatsAppAcceptedReplyEvidence
         $native = (new WhatsAppInboxMessage())->projected($thread, $inbound);
         $dto = $this->decode($inbound->content, 8388608);
         $identity = $dto['peer_identity'] ?? null; $user = $dto['peer_user_id'] ?? null;
+        // A reply sent by user ID (the customer hides the number) went to the inbound message's user ID and has no phone.
+        $recipient = $phone;
+        if (WhatsAppReplyService::bsuid($recipient) !== null) {
+            if ($recipient !== $user) throw new RuntimeException('INVALID_ACCEPTED_REPLY');
+            $phone = null;
+        }
         if ($native['peer_phone'] !== $phone || !is_string($identity)) throw new RuntimeException('INVALID_ACCEPTED_REPLY');
         $customer = $this->decode($thread->customer, 65536);
         if (($customer['phone'] ?? null) !== null && $customer['phone'] !== $phone

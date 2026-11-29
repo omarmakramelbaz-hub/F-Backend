@@ -341,7 +341,7 @@ class WhatsAppReplyService
                     return $this->result('UNKNOWN',false,$id,'DELIVERY_UNKNOWN');
             }
             $payload = ['messaging_product' => 'whatsapp', 'recipient_type' => 'individual',
-                'to' => $snapshot['recipient'], 'type' => $request['kind']];
+                (self::bsuid($snapshot['recipient']) !== null ? 'recipient' : 'to') => $snapshot['recipient'], 'type' => $request['kind']];
             $uploadState = 'CLAIMED';
             if ($prepared !== null) {
                 $attachment = isset($request['attachment']);
@@ -483,8 +483,11 @@ class WhatsAppReplyService
             $scope = self::WABA . ':' . self::PHONE . ':';
             if (!is_array($raw) || !is_string($dto['message_id'] ?? null) || strlen($dto['message_id']) > 512
                 || ($raw['id'] ?? null) !== $dto['message_id'] || $identity === null
-                || ($dto['peer_identity'] ?? null) !== $identity || $phone === null
-                || $this->phone($raw['from'] ?? null) !== $phone
+                || ($dto['peer_identity'] ?? null) !== $identity
+                // A customer with a WhatsApp username may hide the number: then Meta sends no «from» and we reply to
+                // their business-scoped user ID (from_user_id) instead.
+                || ($phone !== null ? $this->phone($raw['from'] ?? null) !== $phone
+                    : (array_key_exists('from', $raw) || self::bsuid($user) === null || ($raw['from_user_id'] ?? null) !== $user))
                 || (isset($raw['from_user_id']) && $raw['from_user_id'] !== $user)
                 || ($dto['direction'] ?? null) !== 'inbound' || ($dto['type'] ?? null) !== $row->type
                 || ($dto['sent_at'] ?? null) !== $row->sent_at || ($dto['source'] ?? null) !== $row->source
@@ -498,7 +501,7 @@ class WhatsAppReplyService
             $now = $this->now()->getTimestamp();
             if ($time->getTimestamp() > $now) return $result;
             $result['expires'] = gmdate('Y-m-d\TH:i:s\Z', $time->getTimestamp() + 86400);
-            $result['recipient'] = $phone;
+            $result['recipient'] = $phone ?? $user;
             $result['reason'] = $now >= $time->getTimestamp() + 86400 ? 'WINDOW_CLOSED' : null;
             return $result;
         } catch (\Throwable $error) { return $result; }
@@ -556,11 +559,19 @@ class WhatsAppReplyService
         $id = $body['messages'][0]['id'] ?? null;
         if (!is_string($id) || !preg_match('/\Awamid\.[A-Za-z0-9_+\/=.-]{1,500}\z/', $id)) return null;
         if (isset($body['contacts'])) {
-            if (!is_array($body['contacts']) || count($body['contacts']) !== 1
-                || $this->phone($body['contacts'][0]['input'] ?? null) !== $recipient
-                || $this->phone($body['contacts'][0]['wa_id'] ?? null) !== $recipient) return null;
+            if (!is_array($body['contacts']) || count($body['contacts']) !== 1 || !is_array($body['contacts'][0])) return null;
+            $contact = $body['contacts'][0];
+            // Sent by user ID, Meta answers with input and user_id (no wa_id).
+            if (self::bsuid($recipient) !== null ? (($contact['input'] ?? null) !== $recipient || ($contact['user_id'] ?? null) !== $recipient)
+                : ($this->phone($contact['input'] ?? null) !== $recipient || $this->phone($contact['wa_id'] ?? null) !== $recipient)) return null;
         }
         return $id;
+    }
+
+    /** A WhatsApp business-scoped user ID: country code, a dot, then letters/digits (e.g. EG.1234567890123456). */
+    public static function bsuid($value): ?string
+    {
+        return is_string($value) && preg_match('/\A[A-Z]{2}\.[A-Za-z0-9]{1,128}\z/', $value) ? $value : null;
     }
 
     private function call(string $resource, array $payload, bool $multipart): array
