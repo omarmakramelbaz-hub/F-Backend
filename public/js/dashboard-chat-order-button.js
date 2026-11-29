@@ -3,7 +3,7 @@
     // «Analyze and send the order to the branch» beside the reply box: opens this chat's order drawer
     // and runs its analysis, so the employee only reviews the filled order and presses send.
     // The dashboard never reloads between pages: a newer copy replaces an older one already listening.
-    var VERSION = 6, previous = window.DashboardChatOrderButton;
+    var VERSION = 7, previous = window.DashboardChatOrderButton;
     if (previous && previous.version >= VERSION) return;
     if (previous) {
         if (previous.click) document.removeEventListener('click', previous.click);
@@ -64,7 +64,13 @@
                 if (!response.ok || data.success !== true) throw new Error(data.message || 'معرفناش نبعت الرسالة، جرّب تاني.');
                 return data;
             }); })
-            .then(function (data) { say(data.message || 'اتبعت للعميل ✓'); })
+            .then(function (data) {
+                say(data.message || 'اتبعت للعميل ✓');
+                // Show the sent message at once instead of on the chat's next refresh; once more shortly after for its echo.
+                var panel = button.closest('#meta-social-inbox') || document;
+                function refresh() { var control = panel.querySelector('[data-wa-refresh]'); if (control && !control.disabled) control.click(); }
+                refresh(); setTimeout(refresh, 3000);
+            })
             .catch(function (error) { say(error.message); })
             .finally(function () { button.disabled = false; });
     }
