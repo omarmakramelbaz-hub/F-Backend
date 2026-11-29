@@ -580,7 +580,7 @@
                 if (thread.channel && thread.channel !== 'whatsapp') body.appendChild(node('span', 'wa-inbox-channel-label', (thread.channel === 'instagram' ? 'Instagram' : 'Messenger') + ' · ' + (thread.account_label || '')));
                 var unread = unreadMap.get(Number(thread.id)) || 0;
                 if (unread > 0) {
-                    var badge = node('span', 'wa-inbox-unread', '1');
+                    var badge = node('span', 'wa-inbox-unread', unread > 99 ? '99+' : String(unread));
                     badge.setAttribute('aria-label', label('unread_conversation', 'Unread conversation', 'محادثة غير مقروءة'));
                     heading.appendChild(badge);
                 }

@@ -1,53 +1,58 @@
 (function () {
     'use strict';
-    // New customer messages while the employee is on another dashboard page: a big red count on «رسائل ميتا»
-    // in the sidebar and a short tone. Opening the messages page clears it. Loaded once by the layout.
-    if (window.DashboardMessageAlert) return;
+    // New customer messages: a tone on every dashboard page (the messages page too), and a big red count on
+    // «رسائل ميتا» in the sidebar while the employee is elsewhere. Opening the messages page clears the count.
+    // Times are the server's own message times, never this PC's clock (a fast clock silenced the tone).
+    var VERSION = 2, previous = window.DashboardMessageAlert;
+    if (previous && previous.version >= VERSION) return;
+    if (previous && previous.stop) previous.stop();
     var badge = document.querySelector('[data-msg-alert]');
-    if (!badge) return;
     var SOURCES = ['/admin/whatsapp/conversations', '/admin/meta/conversations'];
-    var KEY = 'dashboard.messageAlert.seen', INTERVAL = 20000;
-    var lastAlerted = 0, timer = null, busy = false, audio = null, stopped = false;
+    var SEEN = 'dashboard.messageAlert.seenAt', RANG = 'dashboard.messageAlert.rangAt', INTERVAL = 15000;
+    var timer = null, busy = false, audio = null, stopped = false;
 
-    function now() { return Date.now(); }
-    function read() { try { var v = Number(localStorage.getItem(KEY)); return v > 0 ? v : 0; } catch (e) { return 0; } }
-    function write(value) { try { localStorage.setItem(KEY, String(value)); } catch (e) {} }
-    var seen = read() || now();
-    if (!read()) write(seen);
+    function read(key) { try { var v = Number(localStorage.getItem(key)); return v > 0 ? v : 0; } catch (e) { return 0; } }
+    function write(key, value) { try { localStorage.setItem(key, String(value)); } catch (e) {} }
+    var seen = read(SEEN), rang = read(RANG);
 
     function onMessagesPage() {
         var path = window.location.pathname.replace(/\/+$/, '');
         return /^\/admin\/(meta|whatsapp)(\/|$)/.test(path) && !/^\/admin\/meta\/comments/.test(path);
     }
     function show(count) {
+        if (!badge) return;
         badge.textContent = count > 99 ? '99+' : String(count);
         badge.hidden = count < 1;
     }
-    // A short two-note chime, made in the page (no sound file to download).
+    function context() {
+        audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+        if (audio.state === 'suspended') audio.resume();
+        return audio;
+    }
+    // A short, clear three-note tone made in the page (no sound file to download).
     function chime() {
         try {
-            audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-            if (audio.state === 'suspended') audio.resume();
-            var start = audio.currentTime + 0.02;
-            [[880, 0], [1320, 0.12]].forEach(function (note) {
-                var osc = audio.createOscillator(), gain = audio.createGain();
-                osc.type = 'sine'; osc.frequency.value = note[0];
-                gain.gain.setValueAtTime(0.0001, start + note[1]);
-                gain.gain.exponentialRampToValueAtTime(0.35, start + note[1] + 0.02);
-                gain.gain.exponentialRampToValueAtTime(0.0001, start + note[1] + 0.22);
-                osc.connect(gain); gain.connect(audio.destination);
-                osc.start(start + note[1]); osc.stop(start + note[1] + 0.25);
+            var ctx = context(), start = ctx.currentTime + 0.03;
+            [[1046.5, 0], [1568, 0.12], [1318.5, 0.26]].forEach(function (note) {
+                var osc = ctx.createOscillator(), gain = ctx.createGain(), at = start + note[1];
+                osc.type = 'triangle'; osc.frequency.value = note[0];
+                gain.gain.setValueAtTime(0.0001, at);
+                gain.gain.exponentialRampToValueAtTime(0.7, at + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.28);
+                osc.connect(gain); gain.connect(ctx.destination);
+                osc.start(at); osc.stop(at + 0.3);
             });
         } catch (e) {}
     }
-    function unlock() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch (e) {} }
-    document.addEventListener('click', unlock, {passive: true});
+    // Browsers allow sound only after the page was clicked once; any click or key unlocks it.
+    function unlock() { try { context(); } catch (e) {} }
+    document.addEventListener('pointerdown', unlock, {passive: true});
     document.addEventListener('keydown', unlock, {passive: true});
 
     function fetchThreads(url) {
-        return fetch(url, {credentials: 'same-origin', headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}})
+        return fetch(url, {credentials: 'same-origin', cache: 'no-store', headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}})
             .then(function (response) {
-                if (response.status === 401 || response.status === 403 || response.status === 404) { stopped = true; return []; }
+                if (response.status === 401 || response.status === 403) { stopped = true; return []; }
                 return response.ok ? response.json().then(function (data) { return data.conversations || []; }) : [];
             }).catch(function () { return []; });
     }
@@ -58,24 +63,29 @@
             var threads = [].concat.apply([], lists), newest = 0, fresh = 0, newestInbound = 0;
             threads.forEach(function (thread) {
                 var at = Date.parse(thread.last_message_at || '');
-                if (!at) return;
-                newest = Math.max(newest, at);
-                if (thread.preview && thread.preview.direction === 'inbound' && at > seen) {
-                    fresh++; newestInbound = Math.max(newestInbound, at);
-                }
+                if (at) newest = Math.max(newest, at);
             });
-            if (onMessagesPage()) {
-                seen = Math.max(seen, newest, now() - 1000); write(seen); show(0); lastAlerted = seen; return;
-            }
-            seen = Math.max(seen, read());
-            show(fresh);
-            if (newestInbound > Math.max(lastAlerted, seen)) { lastAlerted = newestInbound; chime(); }
+            if (!newest) return;
+            // First run on this PC: what is already there is not new.
+            if (!seen) { seen = newest; rang = newest; write(SEEN, seen); write(RANG, rang); show(0); return; }
+            seen = Math.max(seen, read(SEEN)); rang = Math.max(rang, read(RANG));
+            threads.forEach(function (thread) {
+                var at = Date.parse(thread.last_message_at || '');
+                if (at > seen && thread.preview && thread.preview.direction === 'inbound') { fresh++; newestInbound = Math.max(newestInbound, at); }
+            });
+            if (newestInbound > rang) { rang = newestInbound; write(RANG, rang); chime(); }
+            if (onMessagesPage()) { seen = Math.max(seen, newest); write(SEEN, seen); show(0); }
+            else show(fresh);
         }).finally(function () { busy = false; });
     }
     function schedule() { clearTimeout(timer); timer = setTimeout(function () { poll(); schedule(); }, INTERVAL); }
+    function onPage() { if (onMessagesPage()) show(0); poll(); }
     // Page changes inside the dashboard (no reload): re-check at once.
-    document.addEventListener('dashboard:page-mounted', function () { if (onMessagesPage()) show(0); poll(); });
+    document.addEventListener('dashboard:page-mounted', onPage);
     window.addEventListener('focus', poll);
-    window.DashboardMessageAlert = {poll: poll};
+    window.DashboardMessageAlert = {version: VERSION, poll: poll, chime: chime, stop: function () {
+        stopped = true; clearTimeout(timer);
+        document.removeEventListener('dashboard:page-mounted', onPage); window.removeEventListener('focus', poll);
+    }};
     poll(); schedule();
 }());
