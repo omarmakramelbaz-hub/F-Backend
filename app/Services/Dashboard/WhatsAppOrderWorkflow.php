@@ -515,7 +515,12 @@ class WhatsAppOrderWorkflow
             // cached results above remain readable for independently scheduled dispatch.
             $analysisAuthority=$automatic&&$this->controlInstalled()?$this->requireAnalysisHours($conversation):null;
             $attempts = $receiptRefresh?max(1,(int)$scan->attempts):((int)$scan->claimed_ceiling === $ceiling ? (int)$scan->attempts+1 : 1);
-            abort_if($attempts > 3 && !$force, 409, 'ANALYSIS_RETRY_LIMIT');
+            // A menu-page order is read back from its stored order (no AI), so the employee's analysis is never
+            // locked out by tries spent earlier on the same messages.
+            $menuSubmitted=!$automatic&&$attempts>3&&Schema::hasTable('chat_menu_links')&&DB::table('chat_menu_links')
+                ->where('channel',$this->table('whatsapp_inbox_messages')==='whatsapp_inbox_messages'?'whatsapp':'meta')
+                ->where('conversation_id',$conversation)->whereNotNull('submitted_at')->exists();
+            abort_if($attempts > 3 && !$force && !$menuSubmitted, 409, 'ANALYSIS_RETRY_LIMIT');
             $nonce = bin2hex(random_bytes(32));
             DB::table(static::SCANS)->where('conversation_id', $conversation)->update(['claimed_ceiling'=>$ceiling, 'claim_nonce'=>$nonce,
                 'lease_until'=>now('UTC')->addSeconds(180), 'attempts'=>min(3,$attempts), 'next_attempt_at'=>null, 'updated_at'=>now('UTC')]);
