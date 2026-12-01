@@ -39,8 +39,19 @@ class TakeawayAccess
 
     public function branches($actor): array
     {
-        if (! is_object($actor) || empty($actor->id)) return $this->readBranches($actor);
-        return RequestFacts::remember('takeaway.branches:'.$actor->id, fn () => $this->readBranches($actor));
+        if (! is_object($actor) || empty($actor->id)) return $this->pinFirst($this->readBranches($actor));
+        return RequestFacts::remember('takeaway.branches:'.$actor->id, fn () => $this->pinFirst($this->readBranches($actor)));
+    }
+
+    // Branches named in config('takeaway.pinned_branches') lead the list, in that order; the rest keep theirs.
+    private function pinFirst(array $branches): array
+    {
+        $rank = array_flip(array_values(array_filter((array) config('takeaway.pinned_branches', []), 'is_string')));
+        if (! $rank) return $branches;
+        $pinned = fn ($branch) => isset($rank[$branch['value'] ?? '']);
+        $first = array_values(array_filter($branches, $pinned));
+        usort($first, fn ($a, $b) => $rank[$a['value']] <=> $rank[$b['value']]);
+        return array_merge($first, array_values(array_filter($branches, fn ($branch) => ! $pinned($branch))));
     }
 
     private function readBranches($actor): array
