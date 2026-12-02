@@ -166,3 +166,14 @@
 .op-sheet-void-button{border:1px solid #f1c2c9!important;background:#fff!important;color:#c42636!important;border-radius:7px!important;padding:5px 12px!important;font-size:12px!important;font-weight:700;white-space:nowrap;cursor:pointer}
 .op-sheet-void-button:hover{background:#fff1f3!important}
 .op-sheet-empty{padding:18px;text-align:center;color:#7a8799;margin:0}
+/* «رواتب الشهر»: view switch and the month's read-only salary sheet. */
+.op-view-switch{display:inline-flex;border:1px solid #d5deea;border-radius:7px;overflow:hidden;background:#fff}
+.op-view-switch button{border:0!important;border-radius:0!important;background:transparent!important;color:#41536b!important;padding:6px 12px;font-weight:700;cursor:pointer}
+.op-view-switch button+button{border-inline-start:1px solid #d5deea!important}
+.op-view-switch button.is-active{background:#175abb!important;color:#fff!important}
+#branch-operations .op-month-sheet table{min-width:980px}
+#branch-operations .op-month-sheet td{font-variant-numeric:tabular-nums;white-space:nowrap}
+#branch-operations .op-month-sheet .op-row-net.is-negative{background:#fff1f3;border-color:#f3c2c9;color:#c42636}
+#branch-operations .op-month-sheet .op-sheet-status{display:inline-block;padding:3px 9px;font-size:11px}
+#branch-operations .op-month-sheet tfoot td{background:#f1f5fa;font-weight:700}
+#branch-operations .op-month-sheet tfoot td.op-net-total{color:#175abb;background:#f1f6ff}

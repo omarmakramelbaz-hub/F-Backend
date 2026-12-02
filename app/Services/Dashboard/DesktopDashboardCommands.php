@@ -58,7 +58,7 @@ class DesktopDashboardCommands
             'employees.attendance-rules'=>[BranchPayroll::class,'saveAttendanceRules'],
             'employees.entry'=>[BranchPayroll::class,'entry'],'employees.wallet'=>[BranchPayroll::class,'wallet'],
             'employees.daily-notes'=>[BranchPayroll::class,'dailyNotes'],'employees.void-entry'=>[BranchPayroll::class,'voidEntry'],
-            'employees.pay'=>[BranchPayroll::class,'pay'],
+            'employees.pay'=>[BranchPayroll::class,'pay'],'employees.reopen'=>[BranchPayroll::class,'reopen'],
             'branch-stock.minimum-save'=>[BranchStockMinimums::class,'save'],
             'branch-stock.basic-apply'=>[BranchBasicRecipes::class,'apply'],
             'branch-stock.recipe-save'=>[BranchInventory::class,'saveRecipe'],'branch-expenses.categorySave'=>[ExpenseCategories::class,'save'],
