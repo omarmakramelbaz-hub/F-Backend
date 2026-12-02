@@ -5,11 +5,11 @@ namespace App\Console\Commands;
 use App\Services\Site\ChatMenuDispatch;
 use Illuminate\Console\Command;
 
-/** «إرسال المنيو»: send approved menu orders to their branch with no employee (see ChatMenuDispatch). */
+/** «إرسال المنيو»: send menu orders to their branch with no employee as soon as the customer confirms (see ChatMenuDispatch). */
 class ChatMenuDispatchOrders extends Command
 {
     protected $signature = 'chat-menu:dispatch-orders {--limit=30 : Menu orders to check per run (1-100)}';
-    protected $description = 'Send menu-page orders the customer approved («موافق على الطلب») to the branch automatically.';
+    protected $description = 'Send menu-page orders to the branch automatically once the customer confirms on the page.';
 
     public function handle(ChatMenuDispatch $dispatch)
     {

@@ -9,9 +9,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * «منيو فسخانستا» goes to a customer by itself as soon as they write (even «السلام عليكم»):
- * once a day per chat, only for a fresh customer message (last 10 minutes) that is the chat's latest,
- * and never while an employee is talking to that customer (a reply from us in the last 3 hours).
+ * «منيو فسخانستا» goes to a customer by itself as soon as they write any text (even «السلام عليكم»):
+ * only for a fresh customer text (last 10 minutes) that is the chat's latest, and only when the chat has been
+ * quiet on our side for the gap (default 2 hours): no menu link and no reply from us in that time. So a customer
+ * who ordered gets the menu again when they write 2 hours after the order's confirmation.
  */
 class ChatMenuAutoSend extends Command
 {
@@ -46,9 +47,10 @@ class ChatMenuAutoSend extends Command
         return $metrics['errors'] > 0 ? 1 : 0;
     }
 
-    /** Chats whose latest message is a customer's, written in the last 10 minutes, with no menu today and no reply from us lately. */
+    /** Chats whose latest message is a customer's text, written in the last 10 minutes, with no menu and no reply from us within the gap. */
     private function candidates(string $channel, string $messages, int $limit): array
     {
+        $gap = max(10, (int) config('chat_menu.auto_send_gap_minutes', 120));
         // sent_at is when the customer really wrote (UTC). created_at is only when the row was stored, and old
         // history re-imported today has a fresh created_at: it must never count as a new message.
         $since = now('UTC')->subMinutes(10)->format('Y-m-d H:i:s');
@@ -59,13 +61,14 @@ class ChatMenuAutoSend extends Command
         foreach ($latest as $conversation) {
             $row = (object) ['conversation_id' => $conversation];
             $last = DB::table($messages)->where('conversation_id', $conversation)->orderByDesc('sent_at')->orderByDesc('id')
-                ->first(['direction', 'sent_at']);
-            if (!$last || $last->direction !== 'inbound' || $last->sent_at < $since) continue;
-            $menuToday = DB::table('chat_menu_links')->where('channel', $channel)->where('conversation_id', $row->conversation_id)
-                ->where('created_at', '>=', now()->subHours(24))->exists();
-            if ($menuToday) continue;
+                ->first(['direction', 'sent_at', 'type']);
+            if (!$last || $last->direction !== 'inbound' || $last->sent_at < $since || $last->type !== 'text') continue;
+            // Menu links keep the app's (Cairo) time; messages keep UTC.
+            $menuRecently = DB::table('chat_menu_links')->where('channel', $channel)->where('conversation_id', $row->conversation_id)
+                ->where('created_at', '>=', now()->subMinutes($gap))->exists();
+            if ($menuRecently) continue;
             $talking = DB::table($messages)->where('conversation_id', $row->conversation_id)->where('direction', 'outbound')
-                ->where('sent_at', '>=', now('UTC')->subHours(3)->format('Y-m-d H:i:s'))->exists();
+                ->where('sent_at', '>=', now('UTC')->subMinutes($gap)->format('Y-m-d H:i:s'))->exists();
             if ($talking) continue;
             $ids[] = (int) $row->conversation_id;
             if (count($ids) >= $limit) break;
