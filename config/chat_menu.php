@@ -4,6 +4,9 @@
 return [
     // The user that sends the menu message by itself (chat-menu:auto-send).
     'auto_actor_id' => (int) env('CHAT_MENU_AUTO_ACTOR_ID', 1),
+    // The menu goes out by itself again only after this long with no menu link and no reply from us in the chat
+    // (so 2 hours after an order's confirmation, the customer's next text gets the menu).
+    'auto_send_gap_minutes' => (int) env('CHAT_MENU_AUTO_SEND_GAP_MINUTES', 120),
 
     // Automatic sending to the branch (chat-menu:dispatch-orders): after the customer's «موافق على الطلب»,
     // the order goes to the branch with no employee. Anything unsure stays for the employee, as before.
