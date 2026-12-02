@@ -19,7 +19,7 @@ class BranchOperationsController extends Controller
             foreach(['directory-save','consent'] as $name)$urls[$name]=route($module.'.'.$name);
             if(!config('desktop_dashboard.local',false))foreach(['messaging-status','messaging-configure','feedback-template-prepare','marketing-template-prepare','campaign-queue'] as $name)$urls[$name]=route($module.'.'.$name);
         }
-        if($module==='employees')foreach(['attendance','attendance-rules','entry','wallet','daily-notes','void-entry','statement','entries','close','pay','export','identity-image','regulation','remove'] as $name)$urls[$name]=route($module.'.'.$name);
+        if($module==='employees')foreach(['attendance','attendance-rules','entry','wallet','daily-notes','void-entry','statement','entries','close','pay','reopen','export','identity-image','regulation','remove'] as $name)$urls[$name]=route($module.'.'.$name);
         // Photo uploads are not part of the device's offline sync; the device shows where to upload instead.
         if($module==='employees'&&!config('desktop_dashboard.local',false))$urls['identity']=route('employees.identity');
         $urls['recover']=route('branch-operations.recover');$urls['orders']=route('phone-orders.index');
@@ -88,10 +88,13 @@ class BranchOperationsController extends Controller
     public function statement(Request $r,BranchPayroll $s){return response()->json($s->statement($r->all(),$this->actor($r)));}
     public function close(Request $r,BranchPayroll $s){return response()->json($s->close($r->all(),$this->actor($r)));}
     public function pay(Request $r,BranchPayroll $s){return response()->json($s->pay($r->all(),$this->actor($r)));}
+    public function reopen(Request $r,BranchPayroll $s){return response()->json($s->reopen($r->all(),$this->actor($r)));}
     public function recover(Request $r,BranchOperations $s){return response()->json($s->recover($r->all(),auth('admin')->user()));}
     public function export(Request $r,BranchPayroll $s)
     {
         $data=$s->listing($r->all(),$this->actor($r),true);
-        return response()->streamDownload(function()use($data){$out=fopen('php://output','w');fwrite($out,"\xEF\xBB\xBF");fputcsv($out,['الفرع','الاسم','الوظيفة','الشهر','الراتب الأساسي','ساعات الدوام الكامل','ساعات الموظف','الراتب بعد احتساب الساعات','المستحق من الراتب','عدد أيام الاستحقاق','محسوب حتى','المكافآت','الخصومات','خصم نقص الساعات','السلف','الصافي','فودافون كاش','الحالة']);foreach($data['items'] as $e){$s=$e['statement'];$row=[$e['branch'],$e['name'],$e['job_title'],$s['month'],$s['salary'],($s['full_time_minutes']??600)/60,($s['scheduled_minutes']??600)/60,$s['effective_monthly_salary']??$s['salary'],$s['earned_salary'],$s['eligible_days'],$s['accrued_through']??'',$s['bonus'],$s['deduction'],$s['hours_deduction']??'0.00',$s['advance'],$s['net'],$e['wallet_phone']??'',$s['status']];fputcsv($out,array_map(fn($x)=>preg_match('/^[\s]*[=+@\-]/u',(string)$x)?"'".$x:$x,$row));}fclose($out);},'employee-payroll-'.$data['filters']['month'].'.csv',['Content-Type'=>'text/csv; charset=UTF-8','X-Content-Type-Options'=>'nosniff']);
+        return response()->streamDownload(function()use($data){$status=['draft'=>'مفتوح','closed'=>'مقفل — لم يصرف','paid'=>'مصروف'];$out=fopen('php://output','w');fwrite($out,"\xEF\xBB\xBF");fputcsv($out,['الفرع','الاسم','الوظيفة','الشهر','الراتب الأساسي','ساعات الدوام الكامل','ساعات الموظف','الراتب بعد احتساب الساعات','المستحق من الراتب','عدد أيام الاستحقاق','محسوب حتى','المكافآت','الخصومات','خصم نقص الساعات','السلف','الصافي','فودافون كاش','الحالة']);foreach($data['items'] as $e){$s=$e['statement'];$row=[$e['branch'],$e['name'],$e['job_title'],$s['month'],$s['salary'],($s['full_time_minutes']??600)/60,($s['scheduled_minutes']??600)/60,$s['effective_monthly_salary']??$s['salary'],$s['earned_salary'],$s['eligible_days'],$s['accrued_through']??'',$s['bonus'],$s['deduction'],$s['hours_deduction']??'0.00',$s['advance'],$s['net'],$e['wallet_phone']??'',$status[$s['status']]??$s['status']];fputcsv($out,array_map(fn($x)=>preg_match('/^[\s]*[=+@\-]/u',(string)$x)?"'".$x:$x,$row));}
+            // Totals of every exported employee, the same figures as the month's salary sheet on the page.
+            $t=$data['month_summary'];fputcsv($out,['الإجمالي',$t['employees'].' موظف','',$t['month'],$t['salary'],'','','',$t['earned_salary'],'','',$t['bonus'],$t['deduction'],$t['hours_deduction'],$t['advance'],$t['net'],'','مفتوح '.$t['draft'].' · مقفل '.$t['closed'].' · مصروف '.$t['paid']]);fclose($out);},'employee-payroll-'.$data['filters']['month'].'.csv',['Content-Type'=>'text/csv; charset=UTF-8','X-Content-Type-Options'=>'nosniff']);
     }
 }
