@@ -198,4 +198,16 @@ $sheetExport=$s->listing(['branch'=>'f:100','search'=>'Payroll sheet','month'=>'
 check(count($sheetExport['items'])===2&&$sheetExport['month_summary']===$t,'the month export lists the same employees and totals as the month sheet');
 DB::table('branch_employee_entries')->insert(['branch'=>'f:100','employee_id'=>$sheetClosed,'day'=>'2026-10-20','kind'=>'bonus','amount_cents'=>99900,'reason'=>'حركة بعد الإقفال','revision'=>1,'actor_id'=>$owner->id,'created_at'=>now('UTC'),'updated_at'=>now('UTC')]);
 check($s->listing(['branch'=>'f:100','search'=>'Payroll sheet','month'=>'2026-10','view'=>'month'],$manager)['month_summary']['net']==='6300.00','a closed month keeps its snapshot totals on the month sheet');
+// Owner-only reopening of a closed, unpaid month.
+$closedStatement=accrued($sheetClosed);$reopen=['branch'=>'f:100','payroll_id'=>$closedStatement['payroll_id'],'expected_revision'=>1,'reason'=>'تصحيح حضور أكتوبر','idempotency_key'=>attendanceKey()];
+denied(fn()=>$s->reopen($reopen,$manager),403,'only the owner can reopen a closed month');
+$reopened=$s->reopen($reopen,$owner);check($reopened['statement']['status']==='draft'&&$reopened['reopened']['snapshot']['net']==='3300.00'&&$reopened['reopened']['reason']==='تصحيح حضور أكتوبر','reopening returns the month to open and keeps the closed snapshot with its reason');
+check($s->reopen($reopen,$owner)['replayed']===true&&DB::table('branch_payrolls')->where('employee_id',$sheetClosed)->count()===0,'a repeated reopen request is replayed once');
+check(accrued($sheetClosed)['bonus']==='1199.00','the reopened month counts movements recorded after it was closed');
+$s->entry(['branch'=>'f:100','employee_id'=>$sheetClosed,'day'=>'2026-10-25','kind'=>'deduction','amount'=>'99.00','reason'=>'تصحيح بعد إلغاء الإقفال','idempotency_key'=>attendanceKey()],$owner);
+$fixed=accrued($sheetClosed);check($fixed['net']==='4200.00','the reopened month accepts corrections');
+$s->close(['branch'=>'f:100','employee_id'=>$sheetClosed,'month'=>'2026-10','preview_hash'=>$fixed['preview_hash'],'idempotency_key'=>attendanceKey()],$owner);check(accrued($sheetClosed)['status']==='closed','the corrected month closes again');
+$paidStatement=accrued($sheetOpen);$s->close(['branch'=>'f:100','employee_id'=>$sheetOpen,'month'=>'2026-10','preview_hash'=>$paidStatement['preview_hash'],'idempotency_key'=>attendanceKey()],$owner);$paidId=accrued($sheetOpen)['payroll_id'];
+$s->pay(['branch'=>'f:100','payroll_id'=>$paidId,'expected_revision'=>1,'payment_method'=>'cash','payment_confirmed'=>true,'idempotency_key'=>attendanceKey()],$owner);
+denied(fn()=>$s->reopen(['branch'=>'f:100','payroll_id'=>$paidId,'expected_revision'=>2,'reason'=>'محاولة','idempotency_key'=>attendanceKey()],$owner),409,'a paid month cannot be reopened');
 Carbon::setTestNow();echo $count.' attendance checks passed against the original payroll service'.PHP_EOL;

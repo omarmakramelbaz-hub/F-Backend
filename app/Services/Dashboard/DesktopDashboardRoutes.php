@@ -34,7 +34,7 @@ class DesktopDashboardRoutes
         'branch-stock.receive','branch-stock.recipe-save','branch-stock.minimum-save','branch-stock.basic-apply',
         'branch-expenses.save','branch-expenses.review','branch-expenses.categorySave',
         'customers.save','customers.directory-save','customers.consent','delivery-companies.save','employees.save','employees.attendance','employees.entry',
-        'employees.attendance-rules','employees.wallet','employees.daily-notes','employees.void-entry','employees.close','employees.pay',
+        'employees.attendance-rules','employees.wallet','employees.daily-notes','employees.void-entry','employees.close','employees.pay','employees.reopen',
         'branch-shifts.close',
     ];
     public static function journaled(?string $route): bool {return in_array($route,self::WRITES,true)||DesktopDashboardLegacy::handles($route);}

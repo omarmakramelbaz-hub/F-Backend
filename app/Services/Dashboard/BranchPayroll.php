@@ -454,6 +454,24 @@ class BranchPayroll
             return ['statement'=>$this->period($this->employee($row->employee_id,$v['branch']),$row->month)];
         });
     }
+    /**
+     * Owner only: a closed statement that was not paid goes back to open, so its month can be corrected and closed
+     * again. The closed snapshot, who closed it and the reason are kept in the command log of this reopening.
+     */
+    public function reopen(array $values,$actor): array
+    {
+        abort_unless($this->canVoidEntries($actor),403,'إلغاء إقفال الشهر متاح لحساب الأونر فقط.');
+        $v=Validator::make($values,$this->ops->rules()+['payroll_id'=>'required|integer|min:1','reason'=>'required|string|max:500'])->validate();abort_if(trim($v['reason'])==='',422,'اكتب سبب إلغاء الإقفال.');
+        return $this->ops->write('payroll.reopen',$v,$actor,function($branch,$actor)use($v){
+            abort_unless($this->canVoidEntries($actor),403,'إلغاء إقفال الشهر متاح لحساب الأونر فقط.');
+            $row=DB::table('branch_payrolls')->where('branch',$v['branch'])->where('id',$v['payroll_id'])->lockForUpdate()->first();abort_unless($row,404);$this->ops->revision($row,$v);
+            abort_unless($row->status==='closed',409,'تم صرف هذا الكشف؛ لا يمكن إلغاء إقفاله.');
+            DB::table('branch_payrolls')->where('id',$row->id)->delete();
+            return ['reopened'=>['payroll_id'=>(int)$row->id,'employee_id'=>(int)$row->employee_id,'month'=>$row->month,'net_cents'=>(int)$row->net_cents,
+                'closed_at'=>$row->created_at,'closed_by'=>(int)$row->actor_id,'reason'=>trim($v['reason']),'snapshot'=>json_decode($row->snapshot,true)],
+                'statement'=>$this->period($this->employee($row->employee_id,$v['branch']),$row->month)];
+        });
+    }
     public function listing(array $values,$actor,bool $export=false): array
     {
         $actor=$this->ops->access->actor($actor);

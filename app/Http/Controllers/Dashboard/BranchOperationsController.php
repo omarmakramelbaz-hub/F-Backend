@@ -19,7 +19,7 @@ class BranchOperationsController extends Controller
             foreach(['directory-save','consent'] as $name)$urls[$name]=route($module.'.'.$name);
             if(!config('desktop_dashboard.local',false))foreach(['messaging-status','messaging-configure','feedback-template-prepare','marketing-template-prepare','campaign-queue'] as $name)$urls[$name]=route($module.'.'.$name);
         }
-        if($module==='employees')foreach(['attendance','attendance-rules','entry','wallet','daily-notes','void-entry','statement','entries','close','pay','export','identity-image','regulation','remove'] as $name)$urls[$name]=route($module.'.'.$name);
+        if($module==='employees')foreach(['attendance','attendance-rules','entry','wallet','daily-notes','void-entry','statement','entries','close','pay','reopen','export','identity-image','regulation','remove'] as $name)$urls[$name]=route($module.'.'.$name);
         // Photo uploads are not part of the device's offline sync; the device shows where to upload instead.
         if($module==='employees'&&!config('desktop_dashboard.local',false))$urls['identity']=route('employees.identity');
         $urls['recover']=route('branch-operations.recover');$urls['orders']=route('phone-orders.index');
@@ -88,6 +88,7 @@ class BranchOperationsController extends Controller
     public function statement(Request $r,BranchPayroll $s){return response()->json($s->statement($r->all(),$this->actor($r)));}
     public function close(Request $r,BranchPayroll $s){return response()->json($s->close($r->all(),$this->actor($r)));}
     public function pay(Request $r,BranchPayroll $s){return response()->json($s->pay($r->all(),$this->actor($r)));}
+    public function reopen(Request $r,BranchPayroll $s){return response()->json($s->reopen($r->all(),$this->actor($r)));}
     public function recover(Request $r,BranchOperations $s){return response()->json($s->recover($r->all(),auth('admin')->user()));}
     public function export(Request $r,BranchPayroll $s)
     {
