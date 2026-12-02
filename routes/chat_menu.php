@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Route;
 // «إرسال المنيو»: the customer's personal menu link from a WhatsApp/Messenger/Instagram chat.
 Route::get('/m/{token}', [ChatMenuController::class, 'show'])->middleware('throttle:60,1')->name('chat-menu.show');
 Route::get('/m/{token}/menu', [ChatMenuController::class, 'menu'])->middleware('throttle:60,1')->name('chat-menu.menu');
+Route::post('/m/{token}/quote', [ChatMenuController::class, 'quote'])->middleware('throttle:30,1')->name('chat-menu.quote');
 Route::post('/m/{token}', [ChatMenuController::class, 'submit'])->middleware('throttle:6,1')->name('chat-menu.submit');
 
 Route::group(['prefix' => 'admin/chat-menu', 'middleware' => ['lang', 'IsAdmin']], function () {

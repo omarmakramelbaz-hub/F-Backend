@@ -133,8 +133,22 @@ function showCheckout(){
   var form=el('form');form.noValidate=true;
   var ul=el('ul','lines');lines().forEach(function(l){var o=optionsOf(l.p).find(function(x){return x.id===l.opt;});var li=el('li');
     li.appendChild(el('span','',l.p.name+(l.opt&&o?' ('+o.label+')':'')+' × '+num(l.qty)+' '+unit(l.p)));li.appendChild(el('b','',money(l.price*l.qty)));ul.appendChild(li);});
-  form.appendChild(ul);var t=el('div','total');t.appendChild(el('span','','الإجمالي التقريبي'));t.appendChild(el('span','',money(totals().sum)));form.appendChild(t);
-  form.appendChild(el('p','hint','من فرع '+state.branch.name+' · مصاريف التوصيل بتتحدد بعد مراجعة العنوان.'));
+  form.appendChild(ul);var t=el('div','total');t.appendChild(el('span','','إجمالي الأصناف'));t.appendChild(el('span','',money(totals().sum)));form.appendChild(t);
+  // Delivery fee and the final total appear once the location is taken (same rule the branch uses).
+  var fee=el('div','total'),grand=el('div','total');fee.hidden=grand.hidden=true;form.appendChild(fee);form.appendChild(grand);
+  var feeHint=el('p','hint','من '+state.branch.name+' · مصاريف التوصيل بتظهر بعد ما تحدد موقعك.');form.appendChild(feeHint);
+  state.tooFar=false;
+  function quoteDelivery(){
+    if(!state.loc||!boot.quote)return;feeHint.textContent='جاري حساب التوصيل…';
+    request(boot.quote,{method:'POST',body:JSON.stringify({branch:state.branch.id,latitude:state.loc.latitude,longitude:state.loc.longitude})}).then(function(d){
+      state.tooFar=!!d.too_far;fee.textContent='';grand.textContent='';
+      if(!d.known){fee.hidden=grand.hidden=true;feeHint.textContent='من '+state.branch.name+' · مصاريف التوصيل بيحددها الفرع.';return;}
+      if(d.too_far){fee.hidden=grand.hidden=true;feeHint.textContent=d.message;return;}
+      fee.appendChild(el('span','','التوصيل'));fee.appendChild(el('span','',money(Number(d.fee))));
+      grand.appendChild(el('strong','','الإجمالي مع التوصيل'));grand.appendChild(el('strong','',money(totals().sum+Number(d.fee))));
+      fee.hidden=grand.hidden=false;feeHint.textContent='من '+state.branch.name;
+    }).catch(function(){feeHint.textContent='من '+state.branch.name+' · مصاريف التوصيل بيحددها الفرع.';});
+  }
   [['customer_name','الاسم','text','name'],['customer_phone','رقم الموبايل','tel','tel'],['area','المنطقة','text',''],['address','العنوان بالتفصيل (الشارع، رقم العمارة، الدور)','text','street-address'],['notes','ملاحظات (اختياري)','textarea','']].forEach(function(f){
     var lab=el('label','',f[1]);lab.htmlFor='f-'+f[0];var inp=el(f[2]==='textarea'?'textarea':'input');inp.id='f-'+f[0];inp.name=f[0];if(f[2]!=='textarea')inp.type=f[2];if(f[3])inp.autocomplete=f[3];
     if(f[0]==='customer_phone'){inp.inputMode='tel';inp.dir='ltr';inp.placeholder='01xxxxxxxxx';}
@@ -155,17 +169,18 @@ function showCheckout(){
     loc.disabled=true;loc.textContent='جاري تحديد موقعك…';
     navigator.geolocation.getCurrentPosition(function(p){
       state.loc={latitude:Math.round(p.coords.latitude*1e7)/1e7,longitude:Math.round(p.coords.longitude*1e7)/1e7};
-      loc.disabled=false;locLook();locNote.textContent='';
+      loc.disabled=false;locLook();locNote.textContent='';quoteDelivery();
     },function(){loc.disabled=false;locLook();locNote.textContent='معرفناش نحدد موقعك. اسمح بالوصول للموقع وجرّب تاني، أو اكتب العنوان بالتفصيل.';},
     {enableHighAccuracy:true,timeout:15000,maximumAge:60000});
   });
-  form.appendChild(loc);form.appendChild(locNote);
+  form.appendChild(loc);form.appendChild(locNote);quoteDelivery();
   var err=el('p','err');form.appendChild(err);var send=el('button','cta','تأكيد وإرسال الطلب');send.type='submit';send.style.width='100%';send.style.marginTop='6px';form.appendChild(send);
   form.addEventListener('submit',function(ev){ev.preventDefault();err.textContent='';
     var v={};['customer_name','customer_phone','area','address','notes'].forEach(function(n){v[n]=form.elements[n].value.trim();});
     if(v.customer_name.length<2)return err.textContent='اكتب الاسم.';if(!/^[0-9٠-٩\s-]{11,15}$/.test(v.customer_phone))return err.textContent='اكتب رقم موبايل صحيح من ١١ رقم.';
     if(v.area.length<2)return err.textContent='اكتب المنطقة.';if(v.address.length<8)return err.textContent='اكتب العنوان بالتفصيل.';
     if(!state.loc){err.textContent='اضغط «📍 حدد موقعي على الخريطة» الأول، الطلب مش هيتبعت من غير موقعك.';loc.scrollIntoView({block:'center',behavior:'smooth'});return;}
+    if(state.tooFar){err.textContent=feeHint.textContent;return;}
     try{['customer_name','customer_phone','area','address'].forEach(function(n){localStorage.setItem('chatmenu.'+n,v[n]);});}catch(e){}
     send.disabled=true;send.textContent='جاري الإرسال…';
     if(state.loc){v.latitude=state.loc.latitude;v.longitude=state.loc.longitude;}
