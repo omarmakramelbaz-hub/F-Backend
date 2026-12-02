@@ -148,7 +148,7 @@ class WhatsAppOrderWorkflow
             if (($row['speaker']??null)!=='customer') continue;
             $text=is_string($row['text']??null)&&($row['location']??null)===null?$row['text']:null;
             if (!$approved&&self::chatMenuApprovalText($text)) { $approved=true; continue; }
-            if ($approved&&self::chatMenuThanksText($text)) continue;
+            if (self::chatMenuThanksText($text)) continue;
             return ['state'=>'REVIEW','reason'=>$approved?'CUSTOMER_WROTE_AFTER_APPROVAL':'CUSTOMER_REPLIED'];
         }
         return ['state'=>$approved?'APPROVED':'WAITING','ceiling'=>$ceiling];

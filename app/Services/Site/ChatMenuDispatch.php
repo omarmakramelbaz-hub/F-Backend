@@ -70,15 +70,18 @@ class ChatMenuDispatch
         if (Schema::hasTable($drafts) && DB::table($drafts)->where('conversation_id', $conversation)->where('status', 'DISPATCHED')
             ->where('dispatched_at', '>=', $submittedUtc)->exists()) return $this->leave($link, 'EMPLOYEE_SENT', false, 'SKIPPED');
 
+        // The customer confirmed on the menu page, so no «موافق» is needed: the order goes as soon as its summary is in
+        // the chat. A «موافق» or «شكرا» after the summary is fine; anything else the customer wrote (a change, a question)
+        // hands the order to the employee.
         $approval = $workflow->chatMenuApproval($conversation);
-        $age = now()->diffInMinutes($link->submitted_at);
-        if ($approval['state'] === 'WAITING' || $approval['state'] === 'NONE') {
-            if ($age < (int) config('chat_menu.approval_wait_minutes', 180)) return 'waiting';
-            return $this->leave($link, $approval['state'] === 'NONE' ? 'SUMMARY_NOT_IN_CHAT' : 'NO_APPROVAL', false);
+        if ($approval['state'] === 'NONE') {
+            if (now()->diffInMinutes($link->submitted_at) < (int) config('chat_menu.summary_wait_minutes', 15)) return 'waiting';
+            return $this->leave($link, 'SUMMARY_NOT_IN_CHAT', true);
         }
-        if ($approval['state'] !== 'APPROVED') return $this->leave($link, $approval['reason'] ?? 'REVIEW_REQUIRED', true);
+        if ($approval['state'] !== 'APPROVED' && $approval['state'] !== 'WAITING')
+            return $this->leave($link, $approval['reason'] ?? 'REVIEW_REQUIRED', true);
 
-        // From here on the customer approved: a problem is handed to the employee, and the customer is told so.
+        // From here on a problem is handed to the employee, and the customer is told so.
         $phoneKey = BranchCustomers::phoneKey((string) ($order['customer']['phone'] ?? ''));
         if ($phoneKey === '') return $this->leave($link, 'INVALID_PHONE', true);
         if (DB::table('chat_menu_links')->where('id', '!=', $link->id)->where('phone_key', $phoneKey)->where('auto_status', 'DISPATCHED')

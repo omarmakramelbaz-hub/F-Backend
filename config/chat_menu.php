@@ -21,6 +21,6 @@ return [
     'max_distance_km' => (float) env('CHAT_MENU_MAX_DISTANCE_KM', 40),
     // A second order on the same phone within this many minutes waits for the employee.
     'duplicate_minutes' => (int) env('CHAT_MENU_DUPLICATE_MINUTES', 120),
-    // No «موافق على الطلب» this long after the summary: left for the employee.
-    'approval_wait_minutes' => (int) env('CHAT_MENU_APPROVAL_WAIT_MINUTES', 180),
+    // The order's summary must reach the chat within this many minutes of the customer's confirmation, or the employee takes it.
+    'summary_wait_minutes' => (int) env('CHAT_MENU_SUMMARY_WAIT_MINUTES', 15),
 ];

@@ -277,6 +277,8 @@ namespace {
     $state=$workflow->chatMenuApproval($c);expectFlow($state['state']==='REVIEW'&&$state['reason']==='CUSTOMER_WROTE_AFTER_APPROVAL','change after approval goes to the employee');
     resetFlow();$c=fixtureThread();insertMessage($c,'menu2','outbound',$summary,10);insertMessage($c,'q2','inbound','التوصيل بكام؟',11);
     $state=$workflow->chatMenuApproval($c);expectFlow($state['state']==='REVIEW'&&$state['reason']==='CUSTOMER_REPLIED','question instead of approval goes to the employee');
+    resetFlow();$c=fixtureThread();insertMessage($c,'menu4','outbound',$summary,10);insertMessage($c,'thx4','inbound','شكرا',11);
+    expectFlow($workflow->chatMenuApproval($c)['state']==='WAITING','thanks without approval does not stop the order');
     resetFlow();$c=fixtureThread();insertMessage($c,'menu3','outbound',$summary,10);insertMessage($c,'pin3','inbound','',11,['lat'=>31.05,'long'=>31.38]);
     expectFlow($workflow->chatMenuApproval($c)['state']==='REVIEW','a new pin instead of approval goes to the employee');
 
