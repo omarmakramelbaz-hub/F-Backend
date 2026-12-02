@@ -149,7 +149,7 @@ class ChatMenuDispatch
         if (!isset($quote['subtotal']) || $cents($quote['subtotal']) !== $cents($order['total'] ?? -1)) return 'PRICE_CHANGED';
         if (($order['delivery_fee'] ?? null) === null) return 'DELIVERY_FEE_UNKNOWN';
         if (!isset($delivery['delivery_fee']) || abs($cents($delivery['delivery_fee']) - $cents($order['delivery_fee'])) > 100) return 'DELIVERY_FEE_CHANGED';
-        if ((float) ($delivery['distance_km'] ?? 0) > (float) config('chat_menu.max_distance_km', 15)) return 'TOO_FAR';
+        if ((float) ($delivery['distance_km'] ?? 0) > (float) config('chat_menu.max_distance_km', 40)) return 'TOO_FAR';
         return null;
     }
 

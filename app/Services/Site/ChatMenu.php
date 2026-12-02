@@ -246,7 +246,7 @@ class ChatMenu extends WebStorefront
             return null; // no branch pin or km price yet: the branch prices it and the order waits for the employee
         }
         $km = (float) ($quote['distance_km'] ?? 0);
-        return ['fee' => (string) $quote['delivery_fee'], 'km' => $km, 'too_far' => $km > (float) config('chat_menu.max_distance_km', 15)];
+        return ['fee' => (string) $quote['delivery_fee'], 'km' => $km, 'too_far' => $km > (float) config('chat_menu.max_distance_km', 40)];
     }
 
     private function tooFarMessage(string $branch): string

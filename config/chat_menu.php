@@ -15,7 +15,7 @@ return [
     // Whose name the ticket carries; empty = the employee who sent the menu link.
     'dispatch_actor_id' => env('CHAT_MENU_DISPATCH_ACTOR_ID') ? (int) env('CHAT_MENU_DISPATCH_ACTOR_ID') : null,
     // The menu page refuses a delivery point farther than this from the chosen branch (straight line).
-    'max_distance_km' => (float) env('CHAT_MENU_MAX_DISTANCE_KM', 15),
+    'max_distance_km' => (float) env('CHAT_MENU_MAX_DISTANCE_KM', 40),
     // A second order on the same phone within this many minutes waits for the employee.
     'duplicate_minutes' => (int) env('CHAT_MENU_DUPLICATE_MINUTES', 120),
     // No «موافق على الطلب» this long after the summary: left for the employee.
