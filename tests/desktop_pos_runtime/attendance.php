@@ -184,4 +184,18 @@ $newDailyRow=mark($rolloverEmployee,'evening','check_in','2026-10-15')['attendan
 clock('2026-10-15 18:00:00');mark($rolloverEmployee,'evening','check_out','2026-10-15');
 check((array)DB::table('branch_employee_days')->where('employee_id',$rolloverEmployee)->where('day','2026-10-14')->first()===$previousDailyRow,'new arrival and departure leave the previous daily record unchanged');
 $historyDaily=$s->listing(['branch'=>'f:100','search'=>'Independent daily punches','day'=>'2026-10-14'],$manager);check($historyDaily['items'][0]['attendance']['checked_out_at']===$previousDailyRow['checked_out_at'],'the previous attendance remains available through the date filter');
+// «رواتب الشهر»: a past month's salary sheet adds up every listed employee, closed ones from their snapshot.
+clock('2026-11-05 10:00:00');$sheetClosed=employee('Payroll sheet closed');$sheetOpen=employee('Payroll sheet open');employee('Payroll sheet November hire','3100.00','2026-11-02');
+$s->entry(['branch'=>'f:100','employee_id'=>$sheetClosed,'day'=>'2026-10-10','kind'=>'bonus','amount'=>'200.00','reason'=>'مكافأة أكتوبر','idempotency_key'=>attendanceKey()],$owner);
+$s->entry(['branch'=>'f:100','employee_id'=>$sheetOpen,'day'=>'2026-10-12','kind'=>'advance','amount'=>'100.00','reason'=>'سلفة أكتوبر','idempotency_key'=>attendanceKey()],$owner);
+$s->close(['branch'=>'f:100','employee_id'=>$sheetClosed,'month'=>'2026-10','preview_hash'=>accrued($sheetClosed)['preview_hash'],'idempotency_key'=>attendanceKey()],$owner);
+$sheet=$s->listing(['branch'=>'f:100','search'=>'Payroll sheet','month'=>'2026-10','view'=>'month'],$manager);$t=$sheet['month_summary'];
+check(count($sheet['items'])===2&&$t['employees']===2&&$sheet['filters']['view']==='month','the month sheet leaves out employees hired after that month');
+check($t['salary']==='6200.00'&&$t['earned_salary']==='6200.00'&&$t['bonus']==='200.00'&&$t['advance']==='100.00'&&$t['deduction']==='0.00'&&$t['net']==='6300.00','the month sheet totals base pay, bonuses, advances and net for the chosen month');
+check($t['closed']===1&&$t['draft']===1&&$t['paid']===0,'the month sheet counts closed and open statements');
+check(count($s->listing(['branch'=>'f:100','search'=>'Payroll sheet','month'=>'2026-10'],$manager)['items'])===3,'the daily view still lists every current employee');
+$sheetExport=$s->listing(['branch'=>'f:100','search'=>'Payroll sheet','month'=>'2026-10'],$manager,true);
+check(count($sheetExport['items'])===2&&$sheetExport['month_summary']===$t,'the month export lists the same employees and totals as the month sheet');
+DB::table('branch_employee_entries')->insert(['branch'=>'f:100','employee_id'=>$sheetClosed,'day'=>'2026-10-20','kind'=>'bonus','amount_cents'=>99900,'reason'=>'حركة بعد الإقفال','revision'=>1,'actor_id'=>$owner->id,'created_at'=>now('UTC'),'updated_at'=>now('UTC')]);
+check($s->listing(['branch'=>'f:100','search'=>'Payroll sheet','month'=>'2026-10','view'=>'month'],$manager)['month_summary']['net']==='6300.00','a closed month keeps its snapshot totals on the month sheet');
 Carbon::setTestNow();echo $count.' attendance checks passed against the original payroll service'.PHP_EOL;
