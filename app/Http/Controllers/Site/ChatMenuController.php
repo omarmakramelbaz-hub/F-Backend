@@ -35,7 +35,7 @@ class ChatMenuController extends Controller
     /** Delivery fee for the customer's pin, shown with the final total before they confirm. */
     public function quote(Request $request, string $token, ChatMenu $menu)
     {
-        return $this->json(fn() => $menu->quote($menu->link($token), $request));
+        return $this->json(fn() => $menu->deliveryQuote($menu->link($token), $request));
     }
 
     public function submit(Request $request, string $token, ChatMenu $menu)

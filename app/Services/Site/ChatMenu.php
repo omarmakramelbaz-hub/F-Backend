@@ -209,7 +209,7 @@ class ChatMenu extends WebStorefront
     }
 
     /** Menu page: delivery fee for the chosen branch and the customer's map pin, before they confirm. */
-    public function quote(object $link, Request $request): array
+    public function deliveryQuote(object $link, Request $request): array
     {
         abort_if($this->expired($link) || $link->submitted_at !== null, 410, 'انتهت صلاحية الرابط.');
         $v = Validator::make($request->all(), ['branch' => 'required|integer|min:1',
