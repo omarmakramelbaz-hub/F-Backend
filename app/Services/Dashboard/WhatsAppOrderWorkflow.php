@@ -57,135 +57,6 @@ class WhatsAppOrderWorkflow
         return $this->analyzeInternal($conversation, $this->actor($actor), $force, false);
     }
 
-    /**
-     * CLI repair for a proved customer receipt stranded behind an exhausted scan.
-     * This never runs a provider, projector, quote, sender or ERP service. The
-     * normal worker independently reviews and dispatches the resulting draft.
-     */
-    public function recoverCustomerReceipt(int $conversation,array $expected): array
-    {
-        $keys=['control_revision','floor','ceiling','snapshot_hash','scan_hash'];
-        abort_unless(PHP_SAPI==='cli',403,'CUSTOMER_RECEIPT_RECOVERY_CLI_ONLY');
-        abort_unless(count($expected)===count($keys)&&array_diff(array_keys($expected),$keys)===[]
-            &&is_int($expected['control_revision']??null)&&$expected['control_revision']>=1
-            &&is_int($expected['floor']??null)&&$expected['floor']>=0
-            &&is_int($expected['ceiling']??null)&&$expected['ceiling']>$expected['floor']
-            &&is_string($expected['snapshot_hash']??null)&&preg_match('/\A[a-f0-9]{64}\z/',$expected['snapshot_hash'])
-            &&is_string($expected['scan_hash']??null)&&preg_match('/\A[a-f0-9]{64}\z/',$expected['scan_hash']),422,'CUSTOMER_RECEIPT_RECOVERY_EXPECTATION_INVALID');
-        $this->ready();
-        abort_unless($this->controlInstalled()&&$this->mode()==='auto'&&$this->customerReceiptEnabled($conversation)
-            &&$this->automationChannel($conversation)==='whatsapp',403,'CUSTOMER_RECEIPT_RECOVERY_MODE_REQUIRED');
-        return DB::transaction(function()use($conversation,$expected) {
-            $this->conversation($conversation,true);
-            $scan=DB::table(static::SCANS)->where('conversation_id',$conversation)->lockForUpdate()->first();
-            abort_unless($scan,409,'CUSTOMER_RECEIPT_RECOVERY_SCAN_MISSING');
-            abort_unless($this->customerReceiptEnabled($conversation),403,'CUSTOMER_RECEIPT_RECOVERY_MODE_REQUIRED');
-            $authority=$this->controlToken($conversation);
-            abort_unless($authority!==null&&$authority['revision']===$expected['control_revision'],409,'AI_CONTROL_CHANGED');
-            abort_unless($this->ceiling($conversation,true)===$expected['ceiling'],409,'STALE_TRANSCRIPT');
-            $snapshot=$this->snapshot($conversation,$expected['floor'],$expected['ceiling'],true);
-            abort_unless(($snapshot['complete']??false)===true
-                &&hash_equals($expected['snapshot_hash'],$snapshot['hash']),409,'STALE_TRANSCRIPT');
-            $proof=WhatsAppCustomerOrderConfirmation::inspect($snapshot['transcript']);
-            abort_unless(($proof['ok']??false)===true&&!WhatsAppOrderExtraction::hasProbe($snapshot['transcript'])
-                &&is_array($proof['data']['textual_location']['point']??null)
-                &&$this->validPoint($proof['data']['textual_location']['point']['lat']??null,
-                    $proof['data']['textual_location']['point']['long']??null)!==null,409,'CUSTOMER_RECEIPT_RECOVERY_PROOF_REQUIRED');
-            $data=$proof['data'];
-            $existing=DB::table(static::DRAFTS)->where('conversation_id',$conversation)
-                ->where('evidence_ceiling',$expected['ceiling'])->lockForUpdate()->get();
-            abort_unless(count($existing)<=1,409,'CUSTOMER_RECEIPT_RECOVERY_DRAFT_CONFLICT');
-            if (count($existing)===1) {
-                $row=$existing[0]; $stored=$this->decode($row->extraction);
-                abort_unless(in_array($row->status,['REVIEW','READY','DISPATCHED'],true)
-                    &&(int)$row->evidence_floor===$expected['floor']&&hash_equals((string)$row->evidence_hash,$expected['snapshot_hash'])
-                    &&is_array($stored)&&hash_equals(PosServiceTicket::fingerprint($stored),PosServiceTicket::fingerprint($data)),
-                    409,'CUSTOMER_RECEIPT_RECOVERY_DRAFT_CONFLICT');
-                return ['success'=>true,'status'=>'ALREADY_RECORDED','draft_id'=>(int)$row->id,
-                    'writes'=>0,'ai_calls'=>0,'message_sends'=>0,'erp_writes'=>0];
-            }
-            abort_unless(hash_equals($expected['scan_hash'],$this->customerReceiptRecoveryScanHash($scan)),
-                409,'CUSTOMER_RECEIPT_RECOVERY_SCAN_CHANGED');
-            abort_if($scan->claim_nonce&&$scan->lease_until>=now('UTC')->format('Y-m-d H:i:s'),409,'ANALYSIS_BUSY');
-            abort_unless((int)$scan->claimed_ceiling===$expected['ceiling']&&(int)$scan->attempts===3
-                &&(int)$scan->analyzed_ceiling<$expected['ceiling'],409,'CUSTOMER_RECEIPT_RECOVERY_NOT_EXHAUSTED');
-            abort_if($scan->next_attempt_at&&$scan->next_attempt_at>now('UTC')->format('Y-m-d H:i:s'),409,'ANALYSIS_BACKOFF');
-            $floor=$this->automaticFloor($conversation,$scan,true);
-            abort_unless($this->customerReceiptFloor($conversation,$floor,$expected['ceiling'])===$expected['floor'],
-                409,'STALE_TRANSCRIPT');
-            $this->requireAnalysisHours($conversation,$authority);
-            $actor=$this->automaticActor($conversation);
-            abort_unless((int)$actor->id===$authority['actor_id'],409,'AI_CONTROL_CHANGED');
-            abort_if($this->pendingCapture(true),409,'CAPTURE_PENDING');
-            abort_unless($this->customerReceiptRecoveryProjectionClear($conversation,$authority['started_at_utc']),
-                409,'ACCEPTED_REPLIES_PENDING');
-            $observed=DB::table($this->table('whatsapp_inbox_messages'))->where('conversation_id',$conversation)->max('created_at');
-            abort_unless(is_string($observed)&&$observed<=$this->settledBefore(),409,'TRANSCRIPT_SETTLING');
-            abort_unless($this->primaryAuthority($conversation,$snapshot)===$authority,409,'AI_CONTROL_BLOCKED');
-            $rows=array_column($snapshot['transcript'],null,'id');
-            foreach ([$data['evidence_receipt']['recap_id'],$data['evidence_receipt']['approval_id']] as $id) {
-                $message=$rows[$id]??null;
-                abort_unless($message&&$message['speaker']==='customer'&&is_string($snapshot['keys'][$id]??null)
-                    &&$message['sent_at']>=$authority['started_at_utc']
-                    &&$message['sent_at']>now('UTC')->subHours(24)->format('Y-m-d H:i:s')
-                    &&$message['sent_at']<=now('UTC')->format('Y-m-d H:i:s')
-                    &&(($snapshot['recovered_at']??null)===null||$message['sent_at']>=$snapshot['recovered_at']),
-                    409,'STALE_TRANSCRIPT');
-            }
-            // Repeat the same native/control proof at the write boundary. Unlike
-            // normal analysis, recovery never calls the accepted-reply projector.
-            abort_unless($this->customerReceiptEnabled($conversation),403,'CUSTOMER_RECEIPT_RECOVERY_MODE_REQUIRED');
-            $this->requireAnalysisHours($conversation,$authority);
-            abort_unless($this->primaryAuthority($conversation,$snapshot)===$authority
-                &&$this->ceiling($conversation,true)===$expected['ceiling']
-                &&hash_equals($expected['snapshot_hash'],$this->snapshot($conversation,$expected['floor'],$expected['ceiling'],true)['hash']),
-                409,'STALE_TRANSCRIPT');
-            abort_if($this->pendingCapture(true),409,'CAPTURE_PENDING');
-            abort_unless($this->customerReceiptRecoveryProjectionClear($conversation,$authority['started_at_utc']),
-                409,'ACCEPTED_REPLIES_PENDING');
-            $id=DB::table(static::DRAFTS)->insertGetId(['conversation_id'=>$conversation,
-                'evidence_floor'=>$expected['floor'],'evidence_ceiling'=>$expected['ceiling'],'evidence_hash'=>$expected['snapshot_hash'],
-                'confirmation_key'=>null,'status'=>'REVIEW','reason'=>'REVIEW_REQUIRED','revision'=>1,
-                'extraction'=>$this->encrypt($data),'sealed_payload'=>null,'customer_command_key'=>$this->uuid(),
-                'ticket_command_key'=>$this->uuid(),'created_at'=>now('UTC'),'updated_at'=>now('UTC')]);
-            // Preserve the exhausted retry audit, claimed ceiling and all floors.
-            DB::table(static::SCANS)->where('conversation_id',$conversation)->update([
-                'analyzed_ceiling'=>$expected['ceiling'],'next_attempt_at'=>null,'updated_at'=>now('UTC')]);
-            return ['success'=>true,'status'=>'RECORDED','draft_id'=>(int)$id,
-                'writes'=>2,'ai_calls'=>0,'message_sends'=>0,'erp_writes'=>0];
-        },3);
-    }
-
-    /** Stable private metadata binding for the reviewed one-conversation recovery. */
-    private function customerReceiptRecoveryScanHash(object $scan): string
-    {
-        $state=[];
-        foreach (['auto_floor','analyzed_ceiling','claimed_ceiling','attempts'] as $key)
-            $state[$key]=($scan->$key??null)===null?null:(int)$scan->$key;
-        foreach (['next_attempt_at','claim_nonce','lease_until','updated_at'] as $key)
-            $state[$key]=($scan->$key??null)===null?null:(string)$scan->$key;
-        return PosServiceTicket::fingerprint($state);
-    }
-
-    /** Pure pending-acceptance check: this repair must not project inbox rows. */
-    private function customerReceiptRecoveryProjectionClear(int $conversation,string $since): bool
-    {
-        if (!Schema::hasTable('whatsapp_reply_requests')) return false;
-        $accepted=DB::table('whatsapp_reply_requests as r')->where('r.conversation_id',$conversation)
-            ->where('r.waba_id',WhatsAppInboxAccess::WABA_ID)->where('r.phone_number_id',WhatsAppInboxAccess::PHONE_ID)
-            ->where('r.state','ACCEPTED')->where('r.kind','text')->where('r.completed_at','>=',$since);
-        if (!Schema::hasTable(WhatsAppInboxMessage::INDEX)) return !$accepted->lockForUpdate()->exists();
-        return !$accepted->leftJoin(WhatsAppInboxMessage::INDEX.' as p',function($join) {
-            $join->on('p.reply_id','=','r.id')->on('p.conversation_id','=','r.conversation_id')
-                ->on('p.waba_id','=','r.waba_id')->on('p.phone_number_id','=','r.phone_number_id')->on('p.kind','=','r.kind');
-        })->where(function($query) {
-            $query->whereNull('p.reply_id')->orWhere('p.valid',false)->orWhereNotExists(function($native) {
-                $native->selectRaw('1')->from('whatsapp_inbox_messages as m')->whereColumn('m.message_key','p.message_key')
-                    ->whereColumn('m.conversation_id','r.conversation_id')->where('m.direction','outbound')->where('m.type','text');
-            });
-        })->lockForUpdate()->exists();
-    }
-
     /** Consumer only: a proven native correction starts a new semantic attempt sequence. */
     public function noteProjectionRevision(int $conversation,int $message): bool
     {
@@ -254,82 +125,57 @@ class WhatsAppOrderWorkflow
         return $this->dispatchInternal($draft, $review, $this->actor($actor), false);
     }
 
-    /** CLI owner choice for one bound receipt; never a stored or global alias. */
-    public function resolveCustomerReceiptChoice(int $draft,array $expected,bool $execute=false): array
+    /**
+     * «إرسال المنيو» automatic sending: where the chat stands after our latest «ملخص الطلب النهائي».
+     * APPROVED = the customer's next message is «موافق على الطلب» (or a plain «موافق»/«تمام») and nothing else
+     * followed except thanks; WAITING = no customer reply yet; REVIEW = anything else (a change, a question,
+     * a new pin, a photo …), which the employee handles; NONE = no summary since the last order sent to a branch.
+     */
+    public function chatMenuApproval(int $conversation): array
     {
-        $keys=['conversation','control_revision','draft_revision','floor','ceiling','snapshot_hash'];
-        abort_unless(PHP_SAPI==='cli',403,'OWNER_CHOICE_CLI_ONLY');
-        abort_unless(count($expected)===count($keys)&&array_diff(array_keys($expected),$keys)===[]
-            &&is_int($expected['conversation']??null)&&$expected['conversation']>0
-            &&is_int($expected['control_revision']??null)&&$expected['control_revision']>0
-            &&is_int($expected['draft_revision']??null)&&$expected['draft_revision']>0
-            &&is_int($expected['floor']??null)&&$expected['floor']>=0
-            &&is_int($expected['ceiling']??null)&&$expected['ceiling']>$expected['floor']
-            &&is_string($expected['snapshot_hash']??null)&&preg_match('/\A[a-f0-9]{64}\z/D',$expected['snapshot_hash']),
-            422,'OWNER_CHOICE_EXPECTATION_INVALID');
-        $this->ready();
-        $choice=['scope'=>'OWNER_ONE_ORDER_ITEM_CHOICE_V1','draft_id'=>$draft,'expected'=>$expected,
-            'item_ordinal'=>5,'product_id'=>2557,'product_name'=>'ساندوتش فسيخ دسوق نبروه مظبوط',
-            'quantity'=>'2','quantity_mode'=>'piece','option_id'=>''];
-        $operation=function()use($draft,$expected,$choice,$execute) {
-            $row=$this->draft($draft,$execute);$conversation=(int)$row->conversation_id;
-            abort_unless($conversation===$expected['conversation']&&(int)$row->evidence_floor===$expected['floor']
-                &&(int)$row->evidence_ceiling===$expected['ceiling']
-                &&hash_equals((string)$row->evidence_hash,$expected['snapshot_hash']),409,'OWNER_CHOICE_SCOPE_CHANGED');
-            $this->conversation($conversation,$execute);
-            if ($row->status==='DISPATCHED') {
-                $sealed=$this->decode($row->sealed_payload);
-                abort_unless(is_array($sealed['owner_item_choice']['choice']??null)
-                    &&hash_equals(PosServiceTicket::fingerprint($choice),PosServiceTicket::fingerprint($sealed['owner_item_choice']['choice']))
-                    &&(int)$row->ticket_id>0&&$row->assigned_branch==='f:363'
-                    &&is_array($sealed['review']['items']??null)&&count($sealed['review']['items'])===5
-                    &&($sealed['review']['branch']??null)==='f:363',409,'OWNER_CHOICE_REPLAY_CHANGED');
-                return ['success'=>true,'status'=>'ALREADY_DISPATCHED','conversation_id'=>$conversation,'draft_id'=>$draft,
-                    'branch'=>'f:363','items'=>array_map(static fn($item)=>array_intersect_key($item,array_flip(['product_id','option_id','quantity','quantity_mode'])),$sealed['review']['items']),
-                    'ticket_id'=>(int)$row->ticket_id,'writes'=>0,'erp_writes'=>0,'ai_calls'=>0,'message_sends'=>0];
-            }
-            abort_unless($this->controlInstalled()&&$this->mode()==='auto'&&$this->customerReceiptEnabled($conversation),
-                403,'OWNER_CHOICE_MODE_REQUIRED');
-            abort_unless((int)$row->revision===$expected['draft_revision']&&in_array($row->status,['REVIEW','READY'],true)
-                &&$row->ticket_id===null,409,'DRAFT_REVISION_CHANGED');
-            $authority=$this->controlToken($conversation);
-            abort_unless($authority!==null&&$authority['revision']===$expected['control_revision'],409,'AI_CONTROL_CHANGED');
-            $actor=$this->automaticActor($conversation);
-            $scanQuery=DB::table(static::SCANS)->where('conversation_id',$conversation);
-            if ($execute) $scanQuery->lockForUpdate();$scan=$scanQuery->first();
-            abort_if($scan&&$scan->claim_nonce&&$scan->lease_until>=now('UTC')->format('Y-m-d H:i:s'),409,'ANALYSIS_BUSY');
-            abort_if($this->pendingCapture($execute),409,'CAPTURE_PENDING');
-            abort_unless($this->ceiling($conversation,$execute)===$expected['ceiling'],409,'STALE_TRANSCRIPT');
-            $snapshot=$this->snapshot($conversation,$expected['floor'],$expected['ceiling'],$execute);
-            abort_unless(($snapshot['complete']??false)===true&&hash_equals($expected['snapshot_hash'],$snapshot['hash']),409,'STALE_TRANSCRIPT');
-            $observed=DB::table($this->table('whatsapp_inbox_messages'))->where('conversation_id',$conversation)->max('created_at');
-            abort_unless(is_string($observed)&&$observed<=$this->settledBefore(),409,'TRANSCRIPT_SETTLING');
-            abort_unless($this->primaryAuthority($conversation,$snapshot)===$authority,409,'AI_CONTROL_BLOCKED');
-            $this->requireDispatchHours($conversation,$authority);
-            $reason=null;$review=$this->automaticReview($row,$actor,$reason,$execute,$choice);
-            abort_unless($review!==null,409,$reason??'OWNER_CHOICE_REVIEW_REQUIRED');
-            $public=['success'=>true,'conversation_id'=>$conversation,'draft_id'=>$draft,'branch'=>$review['branch'],
-                'items'=>array_map(static fn($item)=>array_intersect_key($item,array_flip(['product_id','option_id','quantity','quantity_mode'])),$review['items']),
-                'ai_calls'=>0,'message_sends'=>0];
-            if (!$execute) {
-                abort_unless($this->controlToken($conversation)===$authority
-                    &&$this->ceiling($conversation)===$expected['ceiling']
-                    &&hash_equals($expected['snapshot_hash'],$this->snapshot($conversation,$expected['floor'],$expected['ceiling'])['hash']),409,'STALE_TRANSCRIPT');
-                return $public+['status'=>'READY_TO_DISPATCH','writes'=>0,'erp_writes'=>0];
-            }
-            // Quote, choice audit and automatic dispatch share one transaction.
-            // A failed reproof/quote/stock operation rolls the whole choice back.
-            $quoted=$this->quote($draft,$review,$actor);$row=$this->draft($draft,true);
-            $sealed=$this->decode($row->sealed_payload);
-            abort_unless(is_array($sealed),409,'OWNER_CHOICE_REVIEW_REQUIRED');
-            $sealed['owner_item_choice']=['choice'=>$choice,'actor_id'=>(int)$actor->id,'recorded_at_utc'=>now('UTC')->format('Y-m-d H:i:s')];
-            DB::table(static::DRAFTS)->where('id',$draft)->update(['sealed_payload'=>$this->encrypt($sealed)]);
-            $review=$quoted['draft']['review'];$review['expected_revision']=$quoted['draft']['revision'];
-            $sent=$this->dispatchInternal($draft,$review,$actor,true,$authority,$choice);
-            return $public+['status'=>$sent['replayed']?'ALREADY_DISPATCHED':'DISPATCHED','ticket_id'=>$sent['ticket_id'],
-                'writes'=>$sent['replayed']?0:null,'erp_writes'=>$sent['replayed']?0:null];
-        };
-        return $execute?DB::transaction($operation,3):$operation();
+        $this->ready(); $this->conversation($conversation);
+        $ceiling=$this->ceiling($conversation);
+        $floor=$this->recentWindowFloor($conversation,$this->dispatchedCeiling($conversation),$ceiling);
+        if ($ceiling<=$floor) return ['state'=>'NONE'];
+        $snapshot=$this->snapshot($conversation,$floor,$ceiling);
+        if (($snapshot['complete']??false)!==true) return ['state'=>'REVIEW','reason'=>'CONTEXT_INCOMPLETE'];
+        $transcript=array_values($snapshot['transcript']); $summary=null;
+        foreach ($transcript as $i=>$row) if (($row['speaker']??null)==='business'&&is_string($row['text']??null)
+            &&str_starts_with(trim($row['text']),'ملخص الطلب النهائي:')) $summary=$i;
+        if ($summary===null) return ['state'=>'NONE'];
+        $approved=false;
+        foreach (array_slice($transcript,$summary+1) as $row) {
+            if (($row['speaker']??null)!=='customer') continue;
+            $text=is_string($row['text']??null)&&($row['location']??null)===null?$row['text']:null;
+            if (!$approved&&self::chatMenuApprovalText($text)) { $approved=true; continue; }
+            if ($approved&&self::chatMenuThanksText($text)) continue;
+            return ['state'=>'REVIEW','reason'=>$approved?'CUSTOMER_WROTE_AFTER_APPROVAL':'CUSTOMER_REPLIED'];
+        }
+        return ['state'=>$approved?'APPROVED':'WAITING','ceiling'=>$ceiling];
+    }
+
+    private static function chatMenuNormalize(?string $text): string
+    {
+        $text=(string)$text;
+        $text=preg_replace('/[\x{064B}-\x{0652}\x{0640}]/u','',$text);
+        $text=strtr($text,['أ'=>'ا','إ'=>'ا','آ'=>'ا','ى'=>'ي','ة'=>'ه']);
+        $text=preg_replace('/[\p{P}\p{S}\p{Z}\s]+/u',' ',$text);
+        return trim((string)$text);
+    }
+
+    public static function chatMenuApprovalText(?string $text): bool
+    {
+        if (!is_string($text)||mb_strlen($text,'UTF-8')>80) return false;
+        return preg_match('/\A(?:(?:تمام|اوك|ok) )?(?:انا )?(?:موافق|موافقه)(?: (?:علي|عل) (?:الطلب|الاوردر))?(?: (?:تمام|شكرا))?\z/iu',
+            self::chatMenuNormalize($text))===1
+            || preg_match('/\A(?:تمام|كله تمام|كل شيء تمام|كل شئ تمام)\z/u',self::chatMenuNormalize($text))===1;
+    }
+
+    private static function chatMenuThanksText(?string $text): bool
+    {
+        if (!is_string($text)||mb_strlen($text,'UTF-8')>40) return false;
+        $text=self::chatMenuNormalize($text);
+        return $text===''||preg_match('/\A(?:شكرا|متشكر|متشكرين|تسلم|تسلموا|ربنا يخليك|الف شكر|تمام)(?: (?:جدا|ليك|ليكم|يا [\p{Arabic}]+))*\z/u',$text)===1;
     }
 
     /** CLI only: bounded unanswered native turns, with immutable completed receipts. */
@@ -415,23 +261,9 @@ class WhatsAppOrderWorkflow
                     if ($controlled) $this->deferDispatch((int)$draft->conversation_id);
                     $metrics['review_required']++; continue;
                 }
-                if ($this->mode() !== 'auto') { $metrics['review_required']++; continue; }
-                $reason = null; $review = $this->automaticReview($draft, $actor, $reason);
-                if ($review === null) {
-                    $this->reviewReason($draft, $reason ?? 'REVIEW_REQUIRED');
-                    $this->requestMissingInformation($draft,$actor);
-                    $this->deferDispatch((int)$draft->conversation_id); $metrics['review_required']++; continue;
-                }
-                if ($controlled) {
-                    abort_unless($this->controlToken((int)$thread->id)===$authority,409,'AI_CONTROL_CHANGED');
-                    $this->requireDispatchHours((int)$thread->id,$authority);
-                }
-                $quoted = $this->quote((int)$draft->id, $review, $actor);
-                $review = $quoted['draft']['review']; $review['expected_revision']=$quoted['draft']['revision'];
-                // A business estimate is advisory. The unpaid ticket uses the current ERP catalog
-                // and delivery quote, and dispatch rechecks both fingerprints before any write.
-                $sent = $this->dispatchInternal((int)$draft->id, $review, $this->automaticActor((int)$thread->id), true,$authority);
-                $metrics[$sent['replayed'] ? 'replayed' : 'dispatched']++;
+                // AI-read chats never reach a branch by themselves; an employee reviews every one.
+                // Automatic sending is only for menu-page orders (ChatMenuDispatch).
+                $metrics['review_required']++;
             } catch (\Throwable $error) {
                 if ($error->getMessage()==='DISPATCH_OUTSIDE_HOURS') {
                     $queued=DB::table(static::DRAFTS)->where('conversation_id',$thread->id)->orderByDesc('id')->first();
@@ -639,6 +471,8 @@ class WhatsAppOrderWorkflow
 
     private function dispatchInternal(int $draft, array $review, $actor, bool $automatic,?array $authority=null,?array $ownerChoice=null): array
     {
+        // The old AI automatic sending is removed: only an employee's own dispatch reaches here.
+        abort_if($automatic,403,'AUTO_NOT_CONFIGURED');
         $this->ready(); $v = $this->review($this->storedDeliveryOrigin($this->draft($draft),$review), true);
         return DB::transaction(function () use ($draft, $v, $actor, $automatic,$authority,$ownerChoice) {
             if ($automatic) abort_unless($this->mode()==='auto',403,'AUTO_NOT_CONFIGURED');

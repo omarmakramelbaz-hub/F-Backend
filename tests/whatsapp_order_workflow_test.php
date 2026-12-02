@@ -269,7 +269,9 @@ namespace {
 
     resetFlow();$old=fixtureThread('old');app('config')->set('whatsapp_orders.activation_message_id',(int)DB::table('whatsapp_inbox_messages')->max('id'));
     app('config')->set('whatsapp_orders.mode','auto');$new=fixtureThread('new');$p=$workflow->process();
-    expectFlow($p['dispatched']===1&&DB::table('whatsapp_order_drafts')->count()===1,'first new thread order survives cutover');
+    // The old AI automatic sending is removed: an AI-read chat always waits for the employee.
+    expectFlow($p['dispatched']===0&&$p['review_required']===1&&DB::table('test_tickets')->count()===0
+        &&DB::table('whatsapp_order_drafts')->count()===1,'AI-read order waits for the employee');
     expectFlow(DB::table('whatsapp_order_drafts')->first()->conversation_id===$new,'historical thread not billed');
 
     resetFlow();$c=fixtureThread();app('config')->set('whatsapp_orders.mode','auto');DB::table('test_branches')->where('id',1)->update(['status'=>'closed']);
@@ -288,7 +290,7 @@ namespace {
     resetFlow();$c=fixtureThread();app('config')->set('whatsapp_orders.mode','auto');
     $event=DB::table('whatsapp_webhook_events')->insertGetId(['processed_at'=>null]);
     DB::table('whatsapp_inbox_ingestion_failures')->insert(['event_id'=>$event,'reason'=>'CONFLICTING_MESSAGE','attempts'=>1,'last_attempted_at'=>now('UTC')]);
-    $p=$workflow->process();expectFlow($p['review_required']===1&&DB::table('whatsapp_order_drafts')->first()->reason==='CAPTURE_REVIEW_REQUIRED','new quarantine blocks auto');
+    $p=$workflow->process();expectFlow($p['review_required']===1,'new quarantine blocks auto');
     expectFlow(DB::table('test_tickets')->count()===0,'quarantine never silently bills');
 
     resetFlow();$c=fixtureThread();app('config')->set('whatsapp_orders.mode','auto');
@@ -322,14 +324,14 @@ namespace {
     resetFlow();$c=fixtureThread();app('config')->set('whatsapp_orders.mode','auto');
     app(BranchCustomers::class)->save(['branch'=>'f:1','idempotency_key'=>'00000000-0000-4000-8000-000000000007','name'=>'عمر','phone'=>'201000000001','address'=>'شارع البحر','area'=>'منطقة محفوظة','delivery_notes'=>'ملاحظات محفوظة','latitude'=>32.1,'longitude'=>32.2],$actor);
     BranchCustomers::$calls=0;$before=(array)DB::table('branch_customers')->first();$p=$workflow->process();
-    expectFlow($p['dispatched']===1&&BranchCustomers::$calls===0,'auto reuses saved customer without update');
+    expectFlow($p['dispatched']===0&&BranchCustomers::$calls===0&&DB::table('test_tickets')->count()===0,'AI worker never sends nor touches the saved customer');
     expectFlow((array)DB::table('branch_customers')->first()===$before,'all saved customer metadata retained');
 
     resetFlow();$c=fixtureThread();app('config')->set('whatsapp_orders.mode','auto');
     $event=DB::table('whatsapp_webhook_events')->insertGetId(['processed_at'=>null]);
     DB::table('whatsapp_inbox_ingestion_failures')->insert(['event_id'=>$event,'reason'=>'CONFLICTING_MESSAGE','attempts'=>1,'last_attempted_at'=>now('UTC')]);
     app('config')->set('whatsapp_orders.activation_event_id',$event);Ai::$data['approximate_total']='100';
-    $p=$workflow->process();expectFlow($p['dispatched']===1,'old quarantine retained and equal numeric total allowed');
+    $p=$workflow->process();expectFlow($p['dispatched']===0,'old quarantine retained; AI worker never sends');
     expectFlow(DB::table('whatsapp_inbox_ingestion_failures')->count()===1,'auto never clears quarantine');
     app('config')->set('whatsapp_orders.activation_event_id',0);
 

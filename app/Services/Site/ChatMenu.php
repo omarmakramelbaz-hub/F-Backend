@@ -3,7 +3,7 @@
 namespace App\Services\Site;
 
 use App\Models\User;
-use App\Services\Dashboard\{MetaInboxAccess, MetaReplyService, TakeawayCatalog, WhatsAppInboxAccess, WhatsAppReplyService};
+use App\Services\Dashboard\{BranchCustomers, MetaInboxAccess, MetaReplyService, PhoneDelivery, TakeawayCatalog, WhatsAppInboxAccess, WhatsAppReplyService};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Crypt, DB, Schema, Validator};
 use Illuminate\Support\Str;
@@ -12,7 +12,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 /**
  * «إرسال المنيو»: the employee sends a personal link in the chat; the customer picks products (+/-) and fills the
  * delivery details; the order summary is then sent back into the same chat in the «ملخص الطلب النهائي» form the
- * order analysis already reads, for the employee to review and send to the branch.
+ * order analysis already reads. After the customer's «موافق على الطلب», ChatMenuDispatch sends it to the branch by
+ * itself; anything unsure stays for the employee to review and send, as before.
  */
 class ChatMenu extends WebStorefront
 {
@@ -155,11 +156,19 @@ class ChatMenu extends WebStorefront
                 .($mode === 'weight' ? 'كيلو' : 'قطعة').($label !== null && $label !== '' ? ' | الاختيار: '.$label : '');
         }
         $notes = $this->clean((string) ($v['notes'] ?? ''));
+        $delivery = $this->delivery((int) $branch->id, $actor, (float) $v['latitude'], (float) $v['longitude']);
+        abort_if($delivery !== null && $delivery['too_far'], 422, $this->tooFarMessage((string) $branch->name));
+        $itemsTotal = round($total / 100, 2);
+        $grandTotal = $delivery !== null ? round($itemsTotal + (float) $delivery['fee'], 2) : null;
+        $totals = $delivery !== null
+            ? ['إجمالي الأصناف: '.$this->number($itemsTotal).' جنيه', 'التوصيل: '.$this->number((float) $delivery['fee']).' جنيه',
+                'الإجمالي مع التوصيل: '.$this->number($grandTotal).' جنيه']
+            : ['الإجمالي التقريبي: '.$this->number($itemsTotal).' جنيه', 'التوصيل: يتحدد من الفرع'];
         $text = implode("\n", array_merge(['ملخص الطلب النهائي:',
             'الاسم: '.$this->clean($v['customer_name']), 'رقم الهاتف: '.$v['customer_phone'], 'نوع الطلب: دليفري',
             'الفرع: '.$this->clean((string) $branch->name), 'العنوان: '.$this->clean($v['address']), 'المنطقة: '.$this->clean($v['area']),
             'ملاحظات: '.($notes === '' ? 'لا يوجد' : $notes), 'الأصناف:'], $lines,
-            ['الإجمالي التقريبي: '.$this->number(round($total / 100, 2)).' جنيه', 'للموافقة على هذه البيانات اكتب: موافق على الطلب']));
+            $totals, ['للموافقة على هذه البيانات اكتب: موافق على الطلب']));
         abort_if(mb_strlen($text, 'UTF-8') > self::MAX_TEXT, 422, 'الطلب طويل جدًا، قلل عدد الأصناف أو كمّل الباقي في الشات.');
 
         // Claim once; a failed send releases the claim so the customer can retry.
@@ -189,10 +198,60 @@ class ChatMenu extends WebStorefront
                 'area' => $this->clean($v['area']), 'notes' => $notes === '' ? null : $notes,
                 'latitude' => isset($v['latitude']) ? round((float) $v['latitude'], 7) : null,
                 'longitude' => isset($v['longitude']) ? round((float) $v['longitude'], 7) : null],
-            'items' => $orderItems, 'total' => $this->number(round($total / 100, 2))];
-        DB::table('chat_menu_links')->where('id', $link->id)->update(['summary' => Crypt::encryptString(json_encode(['text' => $text, 'order' => $order],
-            JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)), 'updated_at' => now()]);
-        return ['success' => true, 'total' => $this->number(round($total / 100, 2))];
+            'items' => $orderItems, 'total' => $this->number($itemsTotal),
+            'delivery_fee' => $delivery !== null ? $this->number((float) $delivery['fee']) : null,
+            'grand_total' => $grandTotal !== null ? $this->number($grandTotal) : null, 'version' => 2];
+        $stored = ['summary' => Crypt::encryptString(json_encode(['text' => $text, 'order' => $order],
+            JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)), 'updated_at' => now()];
+        if (Schema::hasColumn('chat_menu_links', 'phone_key')) $stored['phone_key'] = BranchCustomers::phoneKey($v['customer_phone']);
+        DB::table('chat_menu_links')->where('id', $link->id)->update($stored);
+        return ['success' => true, 'total' => $this->number($grandTotal ?? $itemsTotal)];
+    }
+
+    /** Menu page: delivery fee for the chosen branch and the customer's map pin, before they confirm. */
+    public function quote(object $link, Request $request): array
+    {
+        abort_if($this->expired($link) || $link->submitted_at !== null, 410, 'انتهت صلاحية الرابط.');
+        $v = Validator::make($request->all(), ['branch' => 'required|integer|min:1',
+            'latitude' => 'required|numeric|between:21.5,32', 'longitude' => 'required|numeric|between:24.5,37.5'])->validate();
+        [$branch, $actor] = $this->branch((int) $v['branch']);
+        $delivery = $this->delivery((int) $branch->id, $actor, (float) $v['latitude'], (float) $v['longitude']);
+        if ($delivery === null) return ['success' => true, 'known' => false];
+        return ['success' => true, 'known' => true, 'fee' => (float) $delivery['fee'], 'too_far' => $delivery['too_far'],
+            'message' => $delivery['too_far'] ? $this->tooFarMessage((string) $branch->name) : null];
+    }
+
+    /** The stored order of a submitted link, with its chat text (null for a broken or missing one). */
+    public function storedOrder(object $link): ?array
+    {
+        if ($link->summary === null) return null;
+        try { $json = json_decode(Crypt::decryptString($link->summary), true); } catch (\Throwable $error) { return null; }
+        return is_array($json['order'] ?? null) ? $json['order'] + ['text' => (string) ($json['text'] ?? '')] : null;
+    }
+
+    /** Automatic sending: the branch must still be open and taking orders right now (409 otherwise). */
+    public function openBranch(int $branchId): object
+    {
+        [$branch] = $this->branch($branchId, true);
+        return $branch;
+    }
+
+    /** Same delivery rule as the dashboard phone order: the branch pin, the customer's pin and the branch km price. */
+    private function delivery(int $branchId, $actor, float $latitude, float $longitude): ?array
+    {
+        try {
+            $quote = app(PhoneDelivery::class)->quote(['branch' => 'f:'.$branchId, 'latitude' => $latitude, 'longitude' => $longitude,
+                'location_confirmed' => true], $actor)['delivery'];
+        } catch (\Throwable $error) {
+            return null; // no branch pin or km price yet: the branch prices it and the order waits for the employee
+        }
+        $km = (float) ($quote['distance_km'] ?? 0);
+        return ['fee' => (string) $quote['delivery_fee'], 'km' => $km, 'too_far' => $km > (float) config('chat_menu.max_distance_km', 15)];
+    }
+
+    private function tooFarMessage(string $branch): string
+    {
+        return 'موقعك بعيد عن '.$this->clean($branch).'. اختار فرع أقرب ليك، أو اكتبلنا في الشات.';
     }
 
     /**

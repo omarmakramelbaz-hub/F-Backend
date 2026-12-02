@@ -45,6 +45,8 @@ class Kernel extends ConsoleKernel
         $schedule->command('crm:whatsapp-process')->everyMinute()->withoutOverlapping(5);
         // «منيو فسخانستا» to customers who just wrote (once a day per chat).
         $schedule->command('chat-menu:auto-send')->everyMinute()->withoutOverlapping(5);
+        // Menu orders the customer approved («موافق على الطلب») go to the branch with no employee (off until enabled per channel).
+        $schedule->command('chat-menu:dispatch-orders')->everyMinute()->withoutOverlapping(5);
         // A chat answered from any device (dashboard, phone app, Business Suite) stops counting as unread.
         $schedule->command('inbox:mark-answered')->everyMinute()->withoutOverlapping(5);
         $schedule->command('dashboard-push:dispatch')->everyMinute()->withoutOverlapping(2);

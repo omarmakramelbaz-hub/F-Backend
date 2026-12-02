@@ -17,7 +17,7 @@ class ChatMenuController extends Controller
         $link = $menu->link($token);
         $state = $link->submitted_at !== null ? 'sent' : ($menu->expired($link) ? 'expired' : 'open');
         $boot = $state === 'open' ? ['branches' => $menu->branchList(), 'menu' => route('chat-menu.menu', $token),
-            'submit' => route('chat-menu.submit', $token)] : null;
+            'submit' => route('chat-menu.submit', $token), 'quote' => route('chat-menu.quote', $token)] : null;
         return response()->view('site.chat-menu', ['state' => $state, 'boot' => $boot])->withHeaders(self::HEADERS);
     }
 
@@ -30,6 +30,12 @@ class ChatMenuController extends Controller
             abort_unless(is_int($branch), 422);
             return $menu->menu($branch);
         });
+    }
+
+    /** Delivery fee for the customer's pin, shown with the final total before they confirm. */
+    public function quote(Request $request, string $token, ChatMenu $menu)
+    {
+        return $this->json(fn() => $menu->quote($menu->link($token), $request));
     }
 
     public function submit(Request $request, string $token, ChatMenu $menu)
