@@ -286,3 +286,6 @@ Route::post('/pusher/auth', function (Request $request) {
     });
     // Insert your Api Here End //
 });
+
+// WhatsApp webhook integration
+require __DIR__.'/whatsapp.php';
