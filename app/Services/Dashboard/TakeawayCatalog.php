@@ -36,6 +36,8 @@ class TakeawayCatalog
         // The application-order editor requests current reads while holding its order lock.
         // Normal browsing remains an unlocked, paginated catalog read.
         $lockCatalog = ($values['lock_catalog'] ?? false) === true;
+        // A branch's items follow its categories' dashboard order, then the item name.
+        if ($this->categoryOrdered($branch)) $query->orderBy(DB::table('categories')->select('order')->whereColumn('categories.id', 'resturant_products.category_id')->limit(1));
         $rowsQuery = $query->orderBy($this->nameColumn($branch))->orderBy('id')->offset(($page - 1) * $perPage)->limit($perPage);
         if ($lockCatalog) $rowsQuery->lockForUpdate();
         $rows = $rowsQuery->get();
@@ -255,7 +257,9 @@ class TakeawayCatalog
         $column = app()->getLocale() === 'ar' ? 'name_ar' : 'name_en';
         if (!$this->access->has('categories', $column)) $column = $this->access->has('categories', 'name_ar') ? 'name_ar' : 'name';
         if (!$this->access->has('categories', $column)) return [];
-        return DB::table('categories')->whereIn('id', $ids)->orderBy($column)->get()->map(fn ($row) => ['id'=>(int) $row->id, 'name'=>(string) $row->{$column}])->all();
+        $categories = DB::table('categories')->whereIn('id', $ids);
+        if ($this->categoryOrdered($branch)) $categories->orderBy('order');
+        return $categories->orderBy($column)->get()->map(fn ($row) => ['id'=>(int) $row->id, 'name'=>(string) $row->{$column}])->all();
     }
 
     private function requireCatalog(array $branch): void
@@ -269,6 +273,11 @@ class TakeawayCatalog
     {
         return $branch['kind'] === 'gs' ? DB::table('go_store_products')->where('user_id', $branch['id'])
             : DB::table('resturant_products')->where('resturant_id', $branch['id']);
+    }
+
+    private function categoryOrdered(array $branch): bool
+    {
+        return $branch['kind'] === 'f' && $this->access->has('resturant_products', 'category_id') && $this->access->has('categories', 'order');
     }
 
     private function nameColumn(array $branch): string

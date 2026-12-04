@@ -312,12 +312,28 @@ class OrderBoardService
             // Also bind its branch to the canonical ticket to reject inconsistent mappings.
             $branchExpression = DB::connection()->getDriverName() === 'sqlite'
                 ? "('f:' || storefront_receipt.branch_id)" : "CONCAT('f:', storefront_receipt.branch_id)";
-            $query->where('channel', 'phone')->whereExists(function ($receipt) use ($branchExpression) {
-                $receipt->selectRaw('1')->from('web_storefront_orders as storefront_receipt')
-                    ->whereColumn('storefront_receipt.ticket_id', 'pos_service_tickets.id')
-                    // A stale receipt must not attach to an id reused after a data reset.
-                    ->whereColumn('storefront_receipt.created_at', '>=', 'pos_service_tickets.created_at')
-                    ->whereRaw('pos_service_tickets.branch = '.$branchExpression);
+            $chats = $this->storeChatDrafts();
+            $stores = $chats ? FasakhanstaStoreFulfillment::storeBranches() : [];
+            $query->where('channel', 'phone')->where(function ($member) use ($branchExpression, $chats, $stores) {
+                $member->whereExists(function ($receipt) use ($branchExpression) {
+                    $receipt->selectRaw('1')->from('web_storefront_orders as storefront_receipt')
+                        ->whereColumn('storefront_receipt.ticket_id', 'pos_service_tickets.id')
+                        // A stale receipt must not attach to an id reused after a data reset.
+                        ->whereColumn('storefront_receipt.created_at', '>=', 'pos_service_tickets.created_at')
+                        ->whereRaw('pos_service_tickets.branch = '.$branchExpression);
+                });
+                // A WhatsApp or Meta order sent to a store is prepared and heard at Shubra, as the store's website
+                // order is: its sent draft (to that store) is the membership, never a note on the ticket.
+                if ($stores) $member->orWhere(function ($chat) use ($chats, $stores) {
+                    $chat->whereIn('pos_service_tickets.branch', $stores)->where(function ($sent) use ($chats) {
+                        foreach ($chats as $table) $sent->orWhereExists(function ($draft) use ($table) {
+                            $draft->selectRaw('1')->from($table.' as chat_draft')
+                                ->whereColumn('chat_draft.ticket_id', 'pos_service_tickets.id')
+                                ->whereColumn('chat_draft.assigned_branch', 'pos_service_tickets.branch')
+                                ->where('chat_draft.status', 'DISPATCHED');
+                        });
+                    });
+                });
             });
             if (!$this->isAdmin($actor)) {
                 $query->whereIn('branch', array_map(fn ($id) => 'f:'.$id, $this->restaurantIds($actor)));
@@ -602,6 +618,11 @@ class OrderBoardService
             $card['app'] = 'fasakhansta';
             $card['app_label'] = 'الموقع الإلكتروني';
             $card['number'] = 'WEB-'.$row->id;
+            if (in_array((string) $row->branch, FasakhanstaStoreFulfillment::storeBranches(), true)
+                && ($chat = $this->storeChat($row)) !== null) {
+                $card['app_label'] = $chat;
+                $card['number'] = 'CH-'.$row->id;
+            }
             $card['customer'] = $row->customer_name ?? 'عميل';
             $card['phone'] = $row->customer_phone ?? '';
             $card['store'] = $restaurant->name ?? ($quote['branch']['label'] ?? $row->branch);
@@ -871,6 +892,23 @@ class OrderBoardService
             $this->related['setting:'.$name] = \App\Support\SettingPercent::parse($payload ?? 0);
         }
         return $this->related['setting:'.$name];
+    }
+
+    /** The chat order drafts (WhatsApp, Meta) whose sent orders can belong to a store. */
+    private function storeChatDrafts(): array
+    {
+        return array_values(array_filter(['whatsapp_order_drafts', 'meta_order_drafts'], fn ($table) =>
+            $this->has($table, 'ticket_id') && $this->has($table, 'assigned_branch') && $this->has($table, 'status')));
+    }
+
+    /** The chat a store's order came from (null for the website). */
+    private function storeChat(object $row): ?string
+    {
+        foreach (['whatsapp_order_drafts'=>'واتساب', 'meta_order_drafts'=>'فيسبوك وإنستجرام'] as $table => $label) {
+            if (in_array($table, $this->storeChatDrafts(), true) && DB::table($table)->where('ticket_id', $row->id)
+                ->where('assigned_branch', $row->branch)->where('status', 'DISPATCHED')->exists()) return $label;
+        }
+        return null;
     }
 
     private function has(string $table, string $column): bool

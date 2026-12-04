@@ -92,7 +92,6 @@ class CategoryController extends Controller
 
     public function getResturant(Request $request, Resturant $resturant)
     {
-        // Load the menu's details together rather than item by item (see ResturantProduct::RESOURCE_RELATIONS).
         $relations = ResturantProduct::RESOURCE_RELATIONS;
         $resturant->load([
             'resturant_products' => fn ($query) => $query->with($relations),
@@ -106,6 +105,7 @@ class CategoryController extends Controller
     {
         // The branch's menu by section, without the staff-only items (\App\Support\PosOnlyProducts); a section left empty goes too.
         $sections = \App\Support\PosOnlyProducts::withoutInSections($resturant->resturant_category_products());
+        ResturantProductResource::preload($sections->flatten(1));
         $resturantData = ProductCategoryResource::collection($sections);
         return $this->successResponse($resturantData, __('api.get single resturant'));
 
