@@ -291,6 +291,15 @@ class BranchInventory
     public function posSale(array $branch,int $orderId,array $lines,int $actorId): void
     {
         if($branch['kind']!=='f')return;
+        // A store's sale (its website, WhatsApp or Meta order, at the store's prices) is prepared by Shubra and takes
+        // Shubra's stock, read exactly as an app order of the store is.
+        $fulfillment=FasakhanstaStoreFulfillment::branch($branch['value']);
+        if($fulfillment!==$branch['value']){
+            DB::table('resturants')->whereIn('id',[(int)$branch['id'],(int)substr($fulfillment,2)])->orderBy('id')->lockForUpdate()->get();
+            $plain=array_map(fn($line)=>array_diff_key($line,['inventory'=>true]),$lines);
+            $this->consume($fulfillment,'pos',(string)$orderId,$this->storeLines($branch['value'],$fulfillment,$plain),$actorId);
+            return;
+        }
         // Pre-upgrade unpaid bills have no recipe snapshot: resolve once on settlement.
         $direct=null;
         foreach($lines as &$line){
@@ -337,6 +346,11 @@ class BranchInventory
         }
         abort_unless($branch===$origin||$lines,422,'أصناف طلب الإستور غير متاحة للخصم من فرع شبرا.');
         if($branch===$origin)return $this->snapshots($branch,$lines);
+        return $this->storeLines($origin,$branch,$lines);
+    }
+    /** A store's lines as Shubra's stock reads them; an item with no single Shubra item is kept for review. */
+    private function storeLines(string $origin,string $branch,array $lines): array
+    {
         $mapped=[];$unlinked=[];
         foreach($lines as $n=>$line){
             try{$mapped[$n]=FasakhanstaStoreFulfillment::inventoryLines($origin,[$line])[0];}

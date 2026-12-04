@@ -40,6 +40,14 @@ class FasakhanstaStoreFulfillment
         return array_values(array_unique($ids));
     }
 
+    /** Shubra's stores as branch values (f:<id>), Shubra itself not included. */
+    public static function storeBranches(): array
+    {
+        return \App\Support\RequestFacts::remember('fasakhansta.store-branches', fn () => array_values(array_map(
+            fn ($id) => 'f:'.(int) $id,
+            array_filter(self::sourceRestaurantIdsForBranch(self::RESTAURANT_ID), fn ($id) => (int) $id !== self::RESTAURANT_ID))));
+    }
+
     private static function isStore(object $row): bool
     {
         $id = (int) $row->id;

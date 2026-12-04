@@ -148,6 +148,25 @@ class DashboardBranchRecipeTest extends TestCase
         ]];
     }
     private function ingredientBalance(int $id): int{return (int)DB::table('branch_inventory')->where('branch','f:100')->where('ingredient_id',$id)->value('quantity_units');}
+    public function test_a_stores_website_or_chat_sale_at_its_own_prices_takes_shubras_stock(): void
+    {
+        $this->storeAndShubra();
+        $fish=(int)DB::table('stock_ingredients')->where('name','فسيخ كيلو 4 سمكات')->value('id');
+        DB::table('branch_inventory')->insert(['branch'=>'f:301','ingredient_id'=>$fish,'quantity_units'=>10000000,'revision'=>1]);
+        // Lines as the store's own menu quotes them (its prices, its item ids and sizes; its empty recipe snapshot).
+        $empty=['version'=>1,'branch'=>'f:310','recipe_id'=>null,'revision'=>0,'unit'=>null,'components'=>[]];
+        $lines=[['product_id'=>501,'name'=>'فسيخ نبروه 4 سمكات','option_id'=>'f:61:base','option_label'=>'kilo','quantity_mode'=>'weight','quantity_millis'=>1000,'unit_price_cents'=>99900,'inventory'=>$empty+['product_id'=>501]],
+            ['product_id'=>502,'name'=>'كولا','option_id'=>'','option_label'=>'','quantity_mode'=>'piece','quantity_millis'=>3000,'unit_price_cents'=>2500,'inventory'=>$empty+['product_id'=>502]],
+            ['product_id'=>505,'name'=>'سلطة','option_id'=>'','option_label'=>'','quantity_mode'=>'piece','quantity_millis'=>1000,'unit_price_cents'=>1500,'inventory'=>$empty+['product_id'=>505]]];
+        $store=['kind'=>'f','value'=>'f:310','id'=>310,'name'=>'زايد ستور'];
+        DB::transaction(fn()=>$this->inventory()->posSale($store,777,$lines,60));DB::transaction(fn()=>$this->inventory()->posSale($store,777,$lines,60));
+        $this->assertSame(9000000,(int)DB::table('branch_inventory')->where('branch','f:301')->where('ingredient_id',$fish)->value('quantity_units'),'a kilo left Shubra, once');
+        $this->assertSame(3000000,(int)DB::table('branch_stock')->where('branch','f:301')->where('product_id',402)->value('quantity_units'),'three colas left Shubra');
+        $this->assertSame(0,DB::table('branch_recipe_sales')->where('branch','f:310')->count(),'nothing is taken from the store');
+        $sale=json_decode(DB::table('branch_recipe_sales')->where('branch','f:301')->where('source_type','pos')->where('source_id','777')->value('snapshot'),true);
+        $this->assertSame(['سلطة'],array_column($sale['unmapped'],'name'),'an item Shubra does not sell is kept for review');
+    }
+
     private function pay(array $cart,int $key=100): array
     {
         $s=app(TakeawayService::class);$q=$s->quote($cart,$this->actor());$v=$cart+['quote_hash'=>$q['quote_hash'],'idempotency_key'=>$this->key($key),'payment_method'=>'cash','cash_received'=>'1000.00'];return [$s->checkout($v,$this->actor()),$v];
