@@ -192,8 +192,18 @@
 @media(max-width:650px){.op-copy-box{grid-template-columns:1fr}}
 /* Row actions as small buttons in one line (تعديل · حذف · كشف الشهر) instead of the ⋮ menu. */
 #branch-operations .op-daily-table .op-row-actions{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:center;gap:4px;min-width:0}
-#branch-operations .op-daily-table .op-row-action{min-height:0;height:24px;line-height:1;border:1px solid #cfd8e3;border-radius:6px;padding:0 7px;font-size:11px;font-weight:700;color:#1d3557;background:#fff;cursor:pointer;white-space:nowrap}
+#branch-operations .op-daily-table .op-row-action{min-height:0;height:24px;line-height:1;border:1px solid #cfd8e3;border-radius:6px;padding:0 5px;font-size:10.5px;font-weight:700;color:#1d3557;background:#fff;cursor:pointer;white-space:nowrap}
 #branch-operations .op-daily-table .op-row-action:hover{background:#f1f5fa}
 #branch-operations .op-daily-table .op-row-action.op-danger{color:#c0262d;border-color:#f1c4c6}
 #branch-operations .op-daily-table .op-row-action.op-danger:hover{background:#fff4f4}
 #branch-operations .op-daily-table .op-row-action.op-row-statement{color:#175abb;border-color:#c9daf6;background:#f1f6ff}
+/* Employee row on wide screens: room for the three row buttons, taken from the widest columns. */
+@media(min-width:1200px){
+ #branch-operations.op-employees .op-daily-table th:nth-child(2){width:11%}
+ #branch-operations.op-employees .op-daily-table th:nth-child(4){width:12%}
+ #branch-operations.op-employees .op-daily-table th:nth-child(8){width:10%}
+ #branch-operations.op-employees .op-daily-table th:nth-child(10){width:11%}
+ #branch-operations.op-employees .op-daily-table th:nth-child(11){width:14.5%}
+ #branch-operations.op-employees .op-daily-table td:last-child{overflow:visible;overflow-wrap:normal}
+ #branch-operations.op-employees .op-daily-table .op-row-actions{gap:3px;flex-wrap:nowrap}
+}
