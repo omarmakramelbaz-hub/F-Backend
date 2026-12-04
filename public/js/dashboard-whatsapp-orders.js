@@ -57,12 +57,6 @@
         var quoteToken = null, busy = '', catalogBusy = false, pending = false;
         var locationPicker = null, deliverySettings = null, locationVersion = 0, mapRequest = 0;
         var locationBusy = false, localEdited = false, stateTimer = null;
-        // A store's order is prepared and delivered by Shubra: the list shows the store the customer chose,
-        // requests and the order use Shubra (its menu, customers, stock), and the store stays the delivery origin.
-        var storeFulfillment = {};
-        function workBranch(value) { return storeFulfillment[value] || value; }
-        function originOf(value) { return storeFulfillment[value] ? value : ''; }
-        function withOrigin(values, value) { if (originOf(value)) values.delivery_origin_branch = value; return values; }
 
         function node(tag, className, text) {
             var element = document.createElement(tag);
@@ -164,7 +158,7 @@
             if (locationPicker) locationPicker.destroy(); locationPicker = null; deliverySettings = null;
             if (!branch || form.hidden || !meta || !meta.urls) return;
             if (!window.DashboardLocationPicker) { locationStatus.textContent = labels.map_unavailable; return; }
-            request(endpoint('delivery_settings', withOrigin({branch: workBranch(branch)}, branch)), 'delivery-settings').then(function (data) {
+            request(endpoint('delivery_settings', {branch: branch}), 'delivery-settings').then(function (data) {
                 if (closed || current !== generation || selection !== conversation || branch !== fields.branch.value || version !== mapRequest) return;
                 deliverySettings = data.settings;
                 var ready = deliverySettings && deliverySettings.ready, maps = meta.maps || {};
@@ -184,7 +178,7 @@
             if (locationLocked() || !fields.branch.value || !fields.customer_phone.value.trim()) return;
             var branch = fields.branch.value, phone = fields.customer_phone.value.trim(), current = generation, selection = conversation, version = locationVersion;
             customerResults.textContent = ''; customerResults.hidden = false;
-            request(endpoint('customers', {branch: workBranch(branch), phone: phone}), 'customers').then(function (data) {
+            request(endpoint('customers', {branch: branch, phone: phone}), 'customers').then(function (data) {
                 if (closed || current !== generation || selection !== conversation || version !== locationVersion
                     || branch !== fields.branch.value || phone !== fields.customer_phone.value.trim() || locationLocked()) return;
                 customerResults.textContent = '';
@@ -211,7 +205,7 @@
             var current = generation, selection = conversation, version = locationVersion, pickerAtStart = locationPicker;
             addressResults.textContent = ''; addressResults.hidden = false; locationStatus.textContent = labels.loading;
             var searchPromise = meta.maps && meta.maps.open_enabled
-                ? request(endpoint('address_suggestions', {branch: workBranch(branch), query: query}), 'address').then(function (data) { return data.items || []; })
+                ? request(endpoint('address_suggestions', {branch: branch, query: query}), 'address').then(function (data) { return data.items || []; })
                 : pickerAtStart ? pickerAtStart.suggest(query) : Promise.reject(new Error('Unavailable'));
             searchPromise.then(function (results) {
                 if (closed || current !== generation || selection !== conversation || version !== locationVersion
@@ -236,8 +230,8 @@
             invalidate(labels.quote_expired); fields.location_confirmed.checked = false;
             var branch = fields.branch.value, current = generation, selection = conversation, version = ++locationVersion;
             locationBusy = true; controls();
-            request(endpoint('delivery_quote'), 'delivery', withOrigin({branch: workBranch(branch), latitude: Number(fields.latitude.value),
-                longitude: Number(fields.longitude.value), location_confirmed: true}, branch)).then(function (data) {
+            request(endpoint('delivery_quote'), 'delivery', {branch: branch, latitude: Number(fields.latitude.value),
+                longitude: Number(fields.longitude.value), location_confirmed: true}).then(function (data) {
                 if (closed || current !== generation || selection !== conversation || version !== locationVersion || branch !== fields.branch.value || locationLocked()) return;
                 fields.location_confirmed.checked = true; localEdited = true; showDelivery(data.delivery);
             }).catch(function (error) { failure(error, current); }).finally(function () {
@@ -288,11 +282,9 @@
         function loadMeta(current) {
             return request(config.meta_url, 'meta').then(function (data) {
                 if (closed || current !== generation) return null;
-                meta = data; fields.branch.textContent = ''; option(fields.branch, '', labels.choose_branch); storeFulfillment = {};
+                meta = data; fields.branch.textContent = ''; option(fields.branch, '', labels.choose_branch);
                 (data.branches || []).forEach(function (branch) {
-                    if (!/^f:[1-9][0-9]{0,18}$/.test(branch.value || '')) return;
-                    if (/^f:[1-9][0-9]{0,18}$/.test(branch.fulfillment_branch || '') && branch.fulfillment_branch !== branch.value) storeFulfillment[branch.value] = branch.fulfillment_branch;
-                    option(fields.branch, branch.value, branch.name);
+                    if (/^f:[1-9][0-9]{0,18}$/.test(branch.value || '')) option(fields.branch, branch.value, branch.name);
                 });
                 return data;
             });
@@ -368,8 +360,7 @@
                 var key = {customer_name: 'name', customer_phone: 'phone', delivery_notes: 'notes'}[name] || name;
                 fields[name].value = reviewed[name] || customer[key] || '';
             });
-            fields.branch.value = reviewed.delivery_origin_branch && storeFulfillment[reviewed.delivery_origin_branch] === reviewed.branch
-                ? reviewed.delivery_origin_branch : reviewed.branch || '';
+            fields.branch.value = reviewed.branch || '';
             fields.latitude.value = reviewed.latitude === undefined || reviewed.latitude === null ? '' : String(reviewed.latitude);
             fields.longitude.value = reviewed.longitude === undefined || reviewed.longitude === null ? '' : String(reviewed.longitude);
             fields.location_confirmed.checked = reviewed.location_confirmed === true;
@@ -423,12 +414,12 @@
             var term = search.value.trim(), page = previous ? catalogPage + 1 : 1;
             if (previous && catalogPage >= catalogLast) return Promise.resolve();
             var url = new URL(config.catalog_url, window.location.href);
-            url.searchParams.set('branch', workBranch(branch)); url.searchParams.set('per_page', '100');
+            url.searchParams.set('branch', branch); url.searchParams.set('per_page', '100');
             url.searchParams.set('page', String(page)); if (term) url.searchParams.set('search', term);
             catalogBusy = true; controls();
             return request(url.href, 'catalog').then(function (data) {
                 if (closed || current !== generation || selection !== conversation || fields.branch.value !== branch || catalogCurrent !== catalogRequest) return;
-                if (catalogBranch !== workBranch(branch)) catalog.clear(); catalogBranch = workBranch(branch);
+                if (catalogBranch !== branch) catalog.clear(); catalogBranch = branch;
                 (data.items || []).forEach(function (product) { catalog.set(Number(product.id), product); });
                 catalogPage = Number(data.pagination && data.pagination.page) || 1;
                 catalogLast = Number(data.pagination && data.pagination.last_page) || 1; catalogSearch = term;
@@ -455,11 +446,11 @@
                 if (selectedOption && !(product.options || []).some(function (item) { return item.id === selectedOption; })) return null;
                 lines.push({product_id: Number(row.product.value), quantity: quantity, quantity_mode: row.mode.value, option_id: selectedOption});
             }
-            return withOrigin({expected_revision: Number(draft.revision), branch: workBranch(fields.branch.value),
+            return {expected_revision: Number(draft.revision), branch: fields.branch.value,
                 customer_name: fields.customer_name.value.trim(), customer_phone: fields.customer_phone.value.trim(),
                 address: fields.address.value.trim(), area: fields.area.value.trim() || null,
                 delivery_notes: fields.delivery_notes.value.trim() || null, latitude: latitude, longitude: longitude,
-                location_confirmed: true, items: lines}, fields.branch.value);
+                location_confirmed: true, items: lines};
         }
         function action(kind) {
             if (closed || denied || busy || !conversation || !meta || !meta.available || !meta.can_checkout) return;

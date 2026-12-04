@@ -45,7 +45,6 @@ jobs:
           node tests/whatsapp_inbox_ui_test.js
           node tests/whatsapp_inbox_live_test.js
           node tests/whatsapp_inbox_spa_mount_test.js
-          node tests/whatsapp_orders_store_branch_test.js
           node tests/whatsapp_replies_ui_test.js
           node tests/whatsapp_accepted_reply_feed_test.js
           node tests/meta_chat_ui_test.js
