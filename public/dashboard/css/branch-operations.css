@@ -199,11 +199,11 @@
 #branch-operations .op-daily-table .op-row-action.op-row-statement{color:#175abb;border-color:#c9daf6;background:#f1f6ff}
 /* Employee row on wide screens: room for the three row buttons, taken from the widest columns. */
 @media(min-width:1200px){
- #branch-operations.op-employees .op-daily-table th:nth-child(2){width:13.5%}
+ #branch-operations.op-employees .op-daily-table th:nth-child(2){width:11%}
  #branch-operations.op-employees .op-daily-table th:nth-child(4){width:12%}
  #branch-operations.op-employees .op-daily-table th:nth-child(8){width:10%}
  #branch-operations.op-employees .op-daily-table th:nth-child(10){width:11%}
- #branch-operations.op-employees .op-daily-table th:nth-child(11){width:12%}
+ #branch-operations.op-employees .op-daily-table th:nth-child(11){width:14.5%}
  #branch-operations.op-employees .op-daily-table td:last-child{overflow:visible;overflow-wrap:normal}
- #branch-operations.op-employees .op-daily-table .op-row-actions{gap:3px;flex-wrap:wrap}
+ #branch-operations.op-employees .op-daily-table .op-row-actions{gap:3px;flex-wrap:nowrap}
 }
