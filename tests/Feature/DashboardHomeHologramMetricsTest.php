@@ -197,6 +197,27 @@ class DashboardHomeHologramMetricsTest extends TestCase
         $this->assertSame([2, 1], [$card['count'], $card['secondary_count']]);
     }
 
+    public function test_a_whatsapp_or_meta_order_sent_to_a_store_is_shubras_order_like_the_stores_website_order(): void
+    {
+        DB::table('users')->insert(['id'=>50, 'name'=>'Shubra', 'account_type'=>'vendor', 'owner_resturant_id'=>null]);
+        DB::table('resturants')->insert([['id'=>301, 'user_id'=>50, 'parent_id'=>null, 'name'=>'Shubra'],
+            ['id'=>310, 'user_id'=>60, 'parent_id'=>301, 'name'=>'Store']]);
+        foreach (['whatsapp_order_drafts', 'meta_order_drafts'] as $table) Schema::create($table, function (Blueprint $t) {
+            $t->id(); $t->integer('ticket_id')->nullable(); $t->string('assigned_branch')->nullable(); $t->string('status');
+        });
+        $this->ticket(11, 'f:310'); $this->ticket(12, 'f:310'); $this->ticket(13, 'f:310'); $this->ticket(14, 'f:310');
+        $this->ticket(15, 'f:100'); $this->ticket(16, 'f:310');
+        DB::table('whatsapp_order_drafts')->insert([
+            ['ticket_id'=>11, 'assigned_branch'=>'f:310', 'status'=>'DISPATCHED'], // sent to the store: Shubra's
+            ['ticket_id'=>12, 'assigned_branch'=>'f:310', 'status'=>'READY'],      // never sent
+            ['ticket_id'=>13, 'assigned_branch'=>'f:301', 'status'=>'DISPATCHED'], // another branch's draft
+            ['ticket_id'=>15, 'assigned_branch'=>'f:100', 'status'=>'DISPATCHED'], // a branch, not a store
+        ]);
+        DB::table('meta_order_drafts')->insert(['ticket_id'=>16, 'assigned_branch'=>'f:310', 'status'=>'DISPATCHED']);
+        $this->assertSame(2, $this->cards(50)['ch-app']['count'], 'the WhatsApp and Meta orders sent to its store');
+        $this->assertSame(0, $this->cards(10)['ch-app']['count'], 'a branch\'s own chat orders stay on its delivery board');
+    }
+
     public function test_website_membership_is_not_conflated_with_branch_phone_orders(): void
     {
         $this->ticket(1, 'f:100'); $this->ticket(2, 'f:100'); $this->ticket(3, 'f:100');
