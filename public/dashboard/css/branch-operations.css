@@ -190,3 +190,10 @@
 .op-copy{flex:none;min-width:84px;border:1px solid #137645;border-radius:9px;padding:6px 10px;font-weight:700;color:#137645;background:#fff;cursor:pointer}
 .op-copy:hover{background:#e9f6ef}
 @media(max-width:650px){.op-copy-box{grid-template-columns:1fr}}
+/* Row actions as buttons (تعديل · حذف · كشف الشهر) instead of the ⋮ menu. */
+#branch-operations .op-row-actions{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:86px}
+#branch-operations .op-row-action{border:1px solid #cfd8e3;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700;color:#1d3557;background:#fff;cursor:pointer;white-space:nowrap}
+#branch-operations .op-row-action:hover{background:#f1f5fa}
+#branch-operations .op-row-action.op-danger{color:#c0262d;border-color:#f1c4c6}
+#branch-operations .op-row-action.op-danger:hover{background:#fff4f4}
+#branch-operations .op-row-action.op-row-statement{color:#175abb;border-color:#c9daf6;background:#f1f6ff}
