@@ -181,3 +181,12 @@
 .op-employees .op-cards.has-salary{grid-template-columns:repeat(10,minmax(0,1fr))}
 @media(max-width:1500px){.op-employees .op-cards.has-salary{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:650px){.op-employees .op-cards.has-salary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Owner's copy rows (amount and registered number) in the statement and the advances details. */
+.op-copy-box{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.op-copy-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid #dfe6ee;border-radius:12px;background:#f8fafc}
+.op-copy-row div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.op-copy-row span{font-size:12px;color:#5b6b7d}
+.op-copy-row strong{font-size:19px;color:#0f1f33;white-space:nowrap}
+.op-copy{flex:none;min-width:84px;border:1px solid #137645;border-radius:9px;padding:6px 10px;font-weight:700;color:#137645;background:#fff;cursor:pointer}
+.op-copy:hover{background:#e9f6ef}
+@media(max-width:650px){.op-copy-box{grid-template-columns:1fr}}
