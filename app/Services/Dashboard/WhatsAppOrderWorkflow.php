@@ -220,7 +220,7 @@ class WhatsAppOrderWorkflow
     public function quote(int $draft, array $review, $actor): array
     {
         $actor = $this->actor($actor); $this->ready(); $row = $this->draft($draft);
-        $v = $this->review($this->storedDeliveryOrigin($row,$review)); $this->mutable($row, $v); $this->notStore($v);
+        $v = $this->review($this->storedDeliveryOrigin($row,$review)); $this->mutable($row, $v);
         $this->current($row); $this->branch($v['branch'], $actor); $this->deliveryOrigin($v,$actor);
         $delivery = app(PhoneDelivery::class)->quote($v, $actor)['delivery'];
         $v['delivery_quote_hash'] = $delivery['delivery_quote_hash'];
@@ -632,7 +632,7 @@ class WhatsAppOrderWorkflow
                 abort_if($scan&&$scan->claim_nonce&&$scan->lease_until>=now('UTC')->format('Y-m-d H:i:s'),409,'ANALYSIS_BUSY');
                 $this->requireDispatchHours((int)$row->conversation_id,$authority);
             }
-            $this->mutable($row,$v); $this->notStore($v); abort_unless($row->status==='READY' && $row->sealed_payload && $row->confirmation_key,409,'QUOTE_REQUIRED');
+            $this->mutable($row,$v); abort_unless($row->status==='READY' && $row->sealed_payload && $row->confirmation_key,409,'QUOTE_REQUIRED');
             $this->conversation((int)$row->conversation_id,true);
             $this->current($row,true); $this->branch($v['branch'],$actor,true); $this->deliveryOrigin($v,$actor,true);
             if ($automatic) {
@@ -2563,12 +2563,6 @@ class WhatsAppOrderWorkflow
     private function branch(string $branch,$actor,bool $lock=false): array
     {
         $b=app(TakeawayAccess::class)->branch($branch,$actor,$lock); abort_unless($b['kind']==='f',403,'INVALID_BRANCH'); return $b;
-    }
-    /** A store's order goes to Shubra (the store is its delivery origin), never to the store's own account. */
-    private function notStore(array $review): void
-    {
-        abort_if(FasakhanstaDeliveryOrigin::isShubraStore($review['branch']),422,
-            'طلبات الإستور بتتجهز وتتسمع في فرع شبرا. اختار الإستور من القائمة تاني واحسب السعر.');
     }
     private function deliveryOrigin(array $review,$actor,bool $lock=false): void
     {
