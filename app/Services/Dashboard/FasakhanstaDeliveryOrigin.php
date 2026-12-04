@@ -55,6 +55,19 @@ class FasakhanstaDeliveryOrigin
         return $normalize($name) === $normalize(self::CAIRO_ORIGINS[(int) substr($value, 2)]);
     }
 
+    /**
+     * A registered store that Shubra prepares and delivers: the same store check() accepts as a delivery
+     * origin (its registered name, no other parent than Shubra). Its orders belong to Shubra.
+     */
+    public static function isShubraStore(string $value): bool
+    {
+        if (!self::isConfiguredOrigin($value)) return false;
+        $row = \App\Support\RequestFacts::remember('fasakhansta.store-origin:'.$value,
+            fn () => DB::table('resturants')->where('id', (int) substr($value, 2))->first());
+        return $row !== null && in_array((int) ($row->parent_id ?? 0), [0, 301], true)
+            && self::matchesRegisteredName($value, (string) ($row->name ?? ''));
+    }
+
     public function check(string $origin, string $fulfillment, $actor, bool $lock = false): array
     {
         // Authenticate the physical recipient before reading even public origin metadata.
