@@ -177,3 +177,7 @@
 #branch-operations .op-month-sheet .op-sheet-status{display:inline-block;padding:3px 9px;font-size:11px}
 #branch-operations .op-month-sheet tfoot td{background:#f1f5fa;font-weight:700}
 #branch-operations .op-month-sheet tfoot td.op-net-total{color:#175abb;background:#f1f6ff}
+/* Daily view with the month's salary cards: ten cards in one row, wrapping on narrower screens. */
+.op-employees .op-cards.has-salary{grid-template-columns:repeat(10,minmax(0,1fr))}
+@media(max-width:1500px){.op-employees .op-cards.has-salary{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:650px){.op-employees .op-cards.has-salary{grid-template-columns:repeat(2,minmax(0,1fr))}}
