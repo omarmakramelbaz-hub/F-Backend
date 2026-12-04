@@ -454,14 +454,34 @@ class BranchPayroll
             return ['statement'=>$this->period($this->employee($row->employee_id,$v['branch']),$row->month)];
         });
     }
+    /**
+     * Owner only: a closed statement that was not paid goes back to open, so its month can be corrected and closed
+     * again. The closed snapshot, who closed it and the reason are kept in the command log of this reopening.
+     */
+    public function reopen(array $values,$actor): array
+    {
+        abort_unless($this->canVoidEntries($actor),403,'إلغاء إقفال الشهر متاح لحساب الأونر فقط.');
+        $v=Validator::make($values,$this->ops->rules()+['payroll_id'=>'required|integer|min:1','reason'=>'required|string|max:500'])->validate();abort_if(trim($v['reason'])==='',422,'اكتب سبب إلغاء الإقفال.');
+        return $this->ops->write('payroll.reopen',$v,$actor,function($branch,$actor)use($v){
+            abort_unless($this->canVoidEntries($actor),403,'إلغاء إقفال الشهر متاح لحساب الأونر فقط.');
+            $row=DB::table('branch_payrolls')->where('branch',$v['branch'])->where('id',$v['payroll_id'])->lockForUpdate()->first();abort_unless($row,404);$this->ops->revision($row,$v);
+            abort_unless($row->status==='closed',409,'تم صرف هذا الكشف؛ لا يمكن إلغاء إقفاله.');
+            DB::table('branch_payrolls')->where('id',$row->id)->delete();
+            return ['reopened'=>['payroll_id'=>(int)$row->id,'employee_id'=>(int)$row->employee_id,'month'=>$row->month,'net_cents'=>(int)$row->net_cents,
+                'closed_at'=>$row->created_at,'closed_by'=>(int)$row->actor_id,'reason'=>trim($v['reason']),'snapshot'=>json_decode($row->snapshot,true)],
+                'statement'=>$this->period($this->employee($row->employee_id,$v['branch']),$row->month)];
+        });
+    }
     public function listing(array $values,$actor,bool $export=false): array
     {
         $actor=$this->ops->access->actor($actor);
         if(!array_key_exists('branch',$values)&&$actor->account_type==='admin'&&empty($actor->owner_resturant_id))$values['branch']='all';
-        $v=Validator::make($values,['branch'=>'required|string|max:30','day'=>'nullable|date_format:Y-m-d','month'=>'nullable|date_format:Y-m','search'=>'nullable|string|max:100','job_title'=>'nullable|string|max:100','shift'=>'nullable|string|max:100','page'=>'nullable|integer|min:1','show_left'=>'nullable|boolean'])->validate();$v['day']=$v['day']??OperatingDay::date();$v['month']=$v['month']??substr($v['day'],0,7);
+        $v=Validator::make($values,['branch'=>'required|string|max:30','day'=>'nullable|date_format:Y-m-d','month'=>'nullable|date_format:Y-m','search'=>'nullable|string|max:100','job_title'=>'nullable|string|max:100','shift'=>'nullable|string|max:100','page'=>'nullable|integer|min:1','show_left'=>'nullable|boolean','view'=>'nullable|in:day,month'])->validate();$v['day']=$v['day']??OperatingDay::date();$v['month']=$v['month']??substr($v['day'],0,7);$v['view']=$v['view']??'day';
         $branches=$this->ops->branches($v['branch'],$actor);$q=DB::table('branch_employees')->whereIn('branch',array_column($branches,'value'));
         $options=[];foreach(['job_title','shift'] as $key)$options[$key]=(clone $q)->whereNotNull($key)->where($key,'<>','')->distinct()->orderBy($key)->pluck($key)->all();
         if(!empty($v['search']))$q->where('name','like','%'.trim($v['search']).'%');foreach(['job_title','shift'] as $key)if(!empty($v[$key]))$q->where($key,$v[$key]);
+        // The month's salary sheet (and its export) lists only employees hired by the end of that month.
+        if($export||$v['view']==='month')$q->where('hired_on','<=',Carbon::createFromFormat('!Y-m',$v['month'],'Africa/Cairo')->endOfMonth()->toDateString());
         // An employee whose service ended stays listed through the month of the period shown (its pay still closes
         // there) and while it has movements in it; after that only when asked for.
         $leftHidden=0;
@@ -476,10 +496,14 @@ class BranchPayroll
         $employees=(clone $q)->orderByDesc('active')->orderBy('name')->offset($export?0:($page-1)*30)->limit($export?1000:30)->get();
         // Filtered monthly net totals use the same period calculation as every displayed row.
         $netTotalCents=0;$netPageStatements=[];$netPageIds=array_fill_keys($employees->pluck('id')->all(),true);
-        (clone $q)->chunkById(100,function($netEmployees)use(&$netTotalCents,&$netPageStatements,$netPageIds,$v){
+        $monthCents=array_fill_keys(['salary','earned_salary','hours_deduction','bonus','deduction','advance'],0);$monthStatus=['draft'=>0,'closed'=>0,'paid'=>0];
+        (clone $q)->chunkById(100,function($netEmployees)use(&$netTotalCents,&$netPageStatements,&$monthCents,&$monthStatus,$netPageIds,$v){
             foreach($netEmployees as $netEmployee){
                 $netStatement=$this->period($netEmployee,$v['month']);
                 $netTotalCents+=(int)$netStatement['net_cents'];
+                // Closed months add up from their snapshots; older snapshots may lack the hours deduction.
+                foreach($monthCents as $key=>$sum)$monthCents[$key]=$sum+Money::minor($netStatement[$key]??'0');
+                $monthStatus[$netStatement['status']]=($monthStatus[$netStatement['status']]??0)+1;
                 if(isset($netPageIds[$netEmployee->id]))$netPageStatements[$netEmployee->id]=$netStatement;
             }
         });
@@ -491,6 +515,6 @@ class BranchPayroll
         $entrySums=DB::table('branch_employee_entries')->whereIn('employee_id',(clone $q)->select('id'))->where('day',$v['day'])->whereNull('voided_at')->selectRaw('kind,SUM(amount_cents) AS amount')->groupBy('kind')->pluck('amount','kind');
         $attendanceRules=[];if(Schema::hasTable('branch_attendance_rules'))foreach(DB::table('branch_attendance_rules')->whereIn('branch',array_column($branches,'value'))->get() as $rule)$attendanceRules[$rule->branch][$rule->shift]=$this->ruleData($rule);
         $workHours=[];foreach($branches as $branch)$workHours[$branch['value']]=EmployeePayHours::branch($branch['value'],$v['month']);
-        return ['success'=>true,'left_hidden'=>$leftHidden,'operating_day'=>OperatingDay::metadata(),'work_hours'=>$workHours,'attendance_rules'=>$attendanceRules,'can_add_bonus'=>$this->canAddBonus($actor),'can_award_bonuses'=>$this->canVoidEntries($actor),'can_manage_employees'=>$this->canManageEmployees($actor),'can_manage_attendance'=>$this->canManageAttendance($actor),'items'=>$items,'branches'=>$branches,'options'=>$options,'filters'=>$v,'pagination'=>['page'=>$page,'last_page'=>$last,'total'=>$count],'summary'=>['employees'=>$count,'present'=>(int)($today['present']??0)+(int)($today['morning']??0)+(int)($today['evening']??0)+(int)($today['part_time']??0),'absent'=>(int)($today['absent']??0)+(int)($today['unauthorized_absence']??0),'leave'=>(int)($today['paid_leave']??0)+(int)($today['unpaid_leave']??0)+(int)($today['preapproved_leave']??0),'deduction'=>Money::decimal((int)($entrySums['deduction']??0)),'bonus'=>Money::decimal((int)($entrySums['bonus']??0)),'advance'=>Money::decimal((int)($entrySums['advance']??0)),'net'=>Money::decimal($netTotalCents)]];
+        return ['success'=>true,'left_hidden'=>$leftHidden,'operating_day'=>OperatingDay::metadata(),'work_hours'=>$workHours,'attendance_rules'=>$attendanceRules,'can_add_bonus'=>$this->canAddBonus($actor),'can_award_bonuses'=>$this->canVoidEntries($actor),'can_manage_employees'=>$this->canManageEmployees($actor),'can_manage_attendance'=>$this->canManageAttendance($actor),'items'=>$items,'branches'=>$branches,'options'=>$options,'filters'=>$v,'pagination'=>['page'=>$page,'last_page'=>$last,'total'=>$count],'month_summary'=>['month'=>$v['month'],'employees'=>$count]+array_map(fn($cents)=>Money::decimal($cents),$monthCents)+['net'=>Money::decimal($netTotalCents)]+$monthStatus,'summary'=>['employees'=>$count,'present'=>(int)($today['present']??0)+(int)($today['morning']??0)+(int)($today['evening']??0)+(int)($today['part_time']??0),'absent'=>(int)($today['absent']??0)+(int)($today['unauthorized_absence']??0),'leave'=>(int)($today['paid_leave']??0)+(int)($today['unpaid_leave']??0)+(int)($today['preapproved_leave']??0),'deduction'=>Money::decimal((int)($entrySums['deduction']??0)),'bonus'=>Money::decimal((int)($entrySums['bonus']??0)),'advance'=>Money::decimal((int)($entrySums['advance']??0)),'net'=>Money::decimal($netTotalCents)]];
     }
 }

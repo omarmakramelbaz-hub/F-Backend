@@ -26,7 +26,7 @@ class DesktopDashboardRemoteAttempts
         'branch-expenses.categorySave'=>'can_manage_expense_categories',
         'employees.save'=>'can_checkout','employees.attendance'=>'can_checkout','employees.entry'=>'can_checkout',
         'employees.wallet'=>'can_checkout','employees.daily-notes'=>'can_checkout','employees.close'=>'can_checkout','employees.pay'=>'can_checkout',
-        'employees.attendance-rules'=>'can_payroll_owner','employees.void-entry'=>'can_payroll_owner',
+        'employees.attendance-rules'=>'can_payroll_owner','employees.void-entry'=>'can_payroll_owner','employees.reopen'=>'can_payroll_owner',
     ];
     public function __construct(private DesktopDashboardDevices $devices) {}
     private function values(array $values): array
