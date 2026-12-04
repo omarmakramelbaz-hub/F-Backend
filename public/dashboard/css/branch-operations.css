@@ -181,3 +181,14 @@
 .op-employees .op-cards.has-salary{grid-template-columns:repeat(10,minmax(0,1fr))}
 @media(max-width:1500px){.op-employees .op-cards.has-salary{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:650px){.op-employees .op-cards.has-salary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Salary transfer: a button under each net amount, and the dialog's copy rows. */
+#branch-operations .op-net-cell{display:flex;flex-direction:column;gap:5px;align-items:stretch}
+#branch-operations .op-transfer{border:0;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700;color:#fff;background:#137645;cursor:pointer}
+#branch-operations .op-transfer:hover{background:#0f5f37}
+#branch-operations .op-transfer.is-paid{color:#137645;background:#e9f6ef}
+.op-transfer-sheet .op-copy-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0;padding:12px 14px;border:1px solid #dfe6ee;border-radius:12px;background:#f8fafc}
+.op-transfer-sheet .op-copy-row div{display:flex;flex-direction:column;gap:2px}
+.op-transfer-sheet .op-copy-row span{font-size:12px;color:#5b6b7d}
+.op-transfer-sheet .op-copy-row strong{font-size:22px;letter-spacing:.5px;color:#0f1f33}
+.op-transfer-sheet .op-copy-row small{font-size:11px;color:#6b7a8c}
+.op-transfer-sheet .op-copy{min-width:92px;border:1px solid #137645;border-radius:9px;padding:7px 12px;font-weight:700;color:#137645;background:#fff;cursor:pointer}
