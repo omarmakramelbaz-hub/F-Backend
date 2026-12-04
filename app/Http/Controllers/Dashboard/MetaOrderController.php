@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
+use App\Services\Dashboard\FasakhanstaDeliveryOrigin;
 use App\Services\Dashboard\TakeawayAccess;
 use App\Services\Dashboard\TakeawayCatalog;
 use App\Services\Dashboard\PhoneDelivery;
@@ -21,9 +22,18 @@ class MetaOrderController extends Controller
     {
         return $this->respond($access, false, function ($actor) {
             $branches = [];
-            foreach (app(TakeawayAccess::class)->branches($actor) as $branch) {
+            $all = app(TakeawayAccess::class)->branches($actor);
+            $shubra = FasakhanstaDeliveryOrigin::FULFILLMENT_BRANCH;
+            $hasShubra = in_array($shubra, array_column($all, 'value'), true);
+            foreach ($all as $branch) {
                 if (($branch['kind'] ?? null) === 'f' && preg_match('/\Af:[1-9][0-9]{0,18}\z/', $branch['value'] ?? '')) {
-                    $branches[] = ['value' => $branch['value'], 'name' => (string) ($branch['name'] ?? '')];
+                    $entry = ['value' => $branch['value'], 'name' => (string) ($branch['name'] ?? '')];
+                    // A store's order is prepared and delivered by Shubra; the store stays its delivery origin.
+                    if (FasakhanstaDeliveryOrigin::isShubraStore($branch['value'])) {
+                        if (!$hasShubra) continue;
+                        $entry['fulfillment_branch'] = $shubra;
+                    }
+                    $branches[] = $entry;
                 }
             }
             $configuration = config('meta_orders', []);
@@ -61,8 +71,8 @@ class MetaOrderController extends Controller
     public function deliverySettings(Request $request, MetaInboxAccess $access)
     {
         return $this->respond($access, true, function ($actor) use ($request) {
-            $values = $request->validate(['branch' => $this->branchRules()]);
-            return ['success' => true, 'settings' => app(PhoneDelivery::class)->settings($values['branch'], $actor)];
+            $values = $request->validate(['branch' => $this->branchRules(), 'delivery_origin_branch' => $this->originRules()]);
+            return ['success' => true, 'settings' => app(PhoneDelivery::class)->settings($values['branch'], $actor, $values['delivery_origin_branch'] ?? null)];
         });
     }
 
@@ -78,7 +88,7 @@ class MetaOrderController extends Controller
     public function deliveryQuote(Request $request, MetaInboxAccess $access)
     {
         return $this->respond($access, true, function ($actor) use ($request) {
-            $values = $request->validate(['branch' => $this->branchRules(),
+            $values = $request->validate(['branch' => $this->branchRules(), 'delivery_origin_branch' => $this->originRules(),
                 'latitude' => 'required|numeric|between:-90,90', 'longitude' => 'required|numeric|between:-180,180',
                 'location_confirmed' => 'required|accepted']);
             return app(PhoneDelivery::class)->quote($values, $actor);
@@ -88,6 +98,11 @@ class MetaOrderController extends Controller
     private function branchRules(): array
     {
         return ['required', 'string', 'regex:/\Af:[1-9][0-9]{0,18}\z/'];
+    }
+
+    private function originRules(): array
+    {
+        return ['nullable', 'string', 'regex:/\Af:[1-9][0-9]{0,18}\z/'];
     }
 
     public function catalog(Request $request, MetaInboxAccess $access)
