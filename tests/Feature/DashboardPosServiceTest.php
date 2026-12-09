@@ -41,6 +41,7 @@ class DashboardPosServiceTest extends TestCase
         require_once database_path('migrations/2026_10_06_130000_create_phone_delivery_batches.php');(new \CreatePhoneDeliveryBatches)->up();
         require_once database_path('migrations/2026_10_06_140000_add_employee_wallet_phone.php');(new \AddEmployeeWalletPhone)->up();
         require_once database_path('migrations/2026_10_08_190000_add_employee_attendance_rules.php');(new \AddEmployeeAttendanceRules)->up();
+        require_once database_path('migrations/2026_12_09_120000_create_branch_employee_commissions.php');(new \CreateBranchEmployeeCommissions)->up();
         foreach(['morning','evening'] as $shift)DB::table('branch_attendance_rules')->insert(['branch'=>'f:100','shift'=>$shift,'starts_at'=>$shift==='morning'?'09:00':'18:00','ends_at'=>$shift==='morning'?'17:00':'02:00','late_half_hour_cents'=>0,'early_half_hour_cents'=>0,'absence_cents'=>0,'revision'=>1,'actor_id'=>1,'created_at'=>now(),'updated_at'=>now()]);
         foreach([[1,'admin',null],[4,'admin',100],[10,'vendor',null],[11,'vendor',null],[12,'resturant_owner',100],[20,'user',null],[30,'vendor',null]] as [$id,$type,$owner])DB::table('users')->insert(['id'=>$id,'name'=>'Actor '.$id,'account_type'=>$type,'app_scope'=>$id===30?'go_partner':'fasakhansta','status'=>'accepted','owner_resturant_id'=>$owner]);
         DB::table('resturants')->insert([['id'=>100,'user_id'=>10,'name'=>'Main'],['id'=>101,'user_id'=>11,'name'=>'Foreign']]);
@@ -50,7 +51,7 @@ class DashboardPosServiceTest extends TestCase
         DB::table('wallets')->insert(['amount'=>'100.00']);DB::table('orders')->insert(['status'=>'accepted']);DB::table('order_board_clocks')->insert(['order_id'=>1]);
     }
     protected function tearDown(): void{Carbon::setTestNow();if($this->connection==='mysql'&&config('database.connections.mysql.database')==='takeaway_test'){$this->dropFixtures();DB::disconnect('mysql');}parent::tearDown();}
-    private function dropFixtures(): void{foreach(['phone_delivery_batch_items','phone_delivery_batches','phone_delivery_dispatches','branch_payrolls','branch_attendance_rules','branch_employee_entries','branch_employee_days','branch_employee_salaries','branch_employees','branch_delivery_companies','branch_customers','branch_operation_commands','pos_branch_print_jobs','pos_service_kitchen_tickets','pos_service_commands','pos_service_tickets','pos_service_tables','pos_service_settings','takeaway_till_entries','takeaway_order_items','takeaway_orders','takeaway_tills','model_has_roles','model_has_permissions','role_has_permissions','permissions','roles','go_store_products','go_stores','user_address','order_board_clocks','carts','orders','wallets','settings','pending_vendors','product_features','resturant_products','categories','resturants','users'] as $table)Schema::dropIfExists($table);}
+    private function dropFixtures(): void{foreach(['branch_employee_commissions','phone_delivery_batch_items','phone_delivery_batches','phone_delivery_dispatches','branch_payrolls','branch_attendance_rules','branch_employee_entries','branch_employee_days','branch_employee_salaries','branch_employees','branch_delivery_companies','branch_customers','branch_operation_commands','pos_branch_print_jobs','pos_service_kitchen_tickets','pos_service_commands','pos_service_tickets','pos_service_tables','pos_service_settings','takeaway_till_entries','takeaway_order_items','takeaway_orders','takeaway_tills','model_has_roles','model_has_permissions','role_has_permissions','permissions','roles','go_store_products','go_stores','user_address','order_board_clocks','carts','orders','wallets','settings','pending_vendors','product_features','resturant_products','categories','resturants','users'] as $table)Schema::dropIfExists($table);}
     private function actor(int $id=10): User{return User::withoutGlobalScopes()->findOrFail($id);}
     private function tickets(): PosServiceTicket{return app(PosServiceTicket::class);}
     private function key(int $n): string{return sprintf('00000000-0000-4000-8000-%012d',$n);}
@@ -758,6 +759,46 @@ class DashboardPosServiceTest extends TestCase
         $this->denied(fn()=>$s->dailyNotes(array_replace($n,['expected_revision'=>2,'idempotency_key'=>$this->key(1205)]),$this->actor()));
         $s->wallet(array_replace($v,['expected_revision'=>2,'wallet_phone'=>'٠١١١٢٣٤٥٦٧٨','idempotency_key'=>$this->key(1206)]),$this->actor());$this->assertSame('01012345678',$s->statement($q,$this->actor())['statement']['employee']['wallet_phone']);
         $this->assertSame(0,DB::table('takeaway_orders')->count());$this->assertSame(0,DB::table('takeaway_till_entries')->count());
+    }
+
+    private function barberSale(?int $barber,int $key): array
+    {
+        $cart=$this->cart();$quote=app(TakeawayService::class)->quote($cart,$this->actor());
+        $payload=$cart+['idempotency_key'=>$this->key($key),'quote_hash'=>$quote['quote_hash'],'payment_method'=>'cash','cash_received'=>'500.00',
+            'customer_phone'=>'01012345678','service_consent'=>true]+($barber?['barber_id'=>$barber]:[]);
+        return app(TakeawayService::class)->checkout($payload,$this->actor(),[],true);
+    }
+    public function test_barber_is_named_on_sales_and_earns_his_share_of_the_month_sales(): void
+    {
+        $s=app(\App\Services\Dashboard\BranchPayroll::class);$service=app(TakeawayService::class);
+        // A branch without barbers sells as before: no field, nothing required.
+        $this->assertSame([],$service->summary('f:100',$this->actor())['policy']['barbers']);
+        $this->assertArrayNotHasKey('barber_id',$this->barberSale(null,2000)['receipt']['context']);
+        $barber=$s->employeeSave(array_replace($this->employeePayload(2001),['name'=>'حلاق','job_title'=>'حلاق','effective_month'=>'2026-10','serves_invoices'=>'1','commission_rate'=>'10']),$this->actor(1))['employee'];
+        $salaried=$s->employeeSave(array_replace($this->employeePayload(2002),['effective_month'=>'2026-10','serves_invoices'=>'0','commission_rate'=>'']),$this->actor(1))['employee'];
+        $this->assertSame(1,DB::table('branch_employee_commissions')->count());
+        $this->invalid(fn()=>$s->employeeSave(array_replace($this->employeePayload(2003),['commission_rate'=>'150']),$this->actor(1)));
+        $this->assertSame([['id'=>(int)$barber['id'],'name'=>'حلاق']],$service->summary('f:100',$this->actor())['policy']['barbers']);
+        $this->assertSame([['id'=>(int)$barber['id'],'name'=>'حلاق']],$service->catalogSummary('f:100',$this->actor())['policy']['barbers']);
+        // Now every new sale of the branch names its barber, one of the branch's barbers.
+        $this->denied(fn()=>$this->barberSale(null,2004),422);
+        $this->denied(fn()=>$this->barberSale((int)$salaried['id'],2005),422);
+        $sale=$this->barberSale((int)$barber['id'],2006);$this->assertSame('حلاق',$sale['receipt']['context']['barber_name']);
+        $this->assertTrue($this->barberSale((int)$barber['id'],2006)['replayed']);
+        $this->barberSale((int)$barber['id'],2007);
+        $this->assertStringContainsString('حلاق',view('admin.printing.receipt_context',['context'=>$sale['receipt']['context'],'channel'=>'takeaway'])->render());
+        // 10% of two 100.00 sales; the untagged sale counts for nobody.
+        $q=['branch'=>'f:100','employee_id'=>$barber['id'],'month'=>'2026-10'];$statement=$s->statement($q,$this->actor())['statement'];
+        $this->assertSame('200.00',$statement['commission_sales']);$this->assertSame('10.00',$statement['commission_rate']);$this->assertSame('20.00',$statement['commission']);
+        $this->assertSame(\App\Services\GoServices\Money::minor($statement['earned_salary'])-\App\Services\GoServices\Money::minor($statement['hours_deduction']??'0')+2000,$statement['net_cents']);
+        $this->assertArrayNotHasKey('commission',$s->statement(['branch'=>'f:100','employee_id'=>$salaried['id'],'month'=>'2026-10'],$this->actor())['statement']);
+        $this->assertArrayNotHasKey('commission',$s->statement(array_replace($q,['month'=>'2026-09']),$this->actor())['statement']);
+        $list=$s->listing(['branch'=>'f:100','view'=>'month','month'=>'2026-10'],$this->actor());
+        $this->assertTrue($list['month_summary']['has_commission']);$this->assertSame('200.00',$list['month_summary']['commission_sales']);$this->assertSame('20.00',$list['month_summary']['commission']);
+        $terms=collect($list['items'])->firstWhere('id',$barber['id'])['commission_terms'];$this->assertTrue($terms['serves_invoices']);$this->assertSame('10.00',$terms['rate']);
+        // A closed month keeps its commission; its rate can no longer change.
+        $closed=$s->close($q+['idempotency_key'=>$this->key(2008),'preview_hash'=>$statement['preview_hash']],$this->actor())['statement'];$this->assertSame('20.00',$closed['commission']);
+        $this->denied(fn()=>$s->employeeSave(array_replace($this->employeePayload(2009),['employee_id'=>$barber['id'],'expected_revision'=>1,'name'=>'حلاق','job_title'=>'حلاق','effective_month'=>'2026-10','serves_invoices'=>'1','commission_rate'=>'15']),$this->actor(1)),409);
     }
 }
 

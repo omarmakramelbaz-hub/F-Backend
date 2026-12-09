@@ -6,6 +6,7 @@ use App\Services\GoServices\Money;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 /** Employee accounting is a period ledger; it does not transfer money or alter the POS cash drawer. */
 class BranchPayroll
@@ -63,7 +64,16 @@ class BranchPayroll
             'attendance_end'=>'required_if:schedule_type,part_time|nullable|date_format:H:i',
             'attendance_shift'=>'required_if:schedule_type,part_time|nullable|in:morning,evening',
             'regulation_accepted'=>'sometimes|boolean',
-            'regulation_version'=>'sometimes|string|max:20','regulation_hash'=>['sometimes','string','regex:/^[a-f0-9]{64}$/D']])->validate();
+            'regulation_version'=>'sometimes|string|max:20','regulation_hash'=>['sometimes','string','regex:/^[a-f0-9]{64}$/D'],
+            'serves_invoices'=>'sometimes|boolean','commission_rate'=>'sometimes|nullable|string|max:6'])->validate();
+        // A barber (serves customers on sale invoices) may earn a share of the month's sales of his invoices.
+        $commissionTerms=null;
+        if(array_key_exists('serves_invoices',$v)||array_key_exists('commission_rate',$v)){
+            abort_unless(EmployeeCommission::ready(),503,'يجب تثبيت تحديث عمولة الموظفين أولًا.');
+            $rateBps=EmployeeCommission::rateBps($v['commission_rate']??'');
+            if($rateBps===null)throw ValidationException::withMessages(['commission_rate'=>'نسبة العمولة رقم من 0 إلى 100 بحد أقصى رقمين عشريين.']);
+            $commissionTerms=['serves'=>filter_var($v['serves_invoices']??false,FILTER_VALIDATE_BOOLEAN),'rate_bps'=>$rateBps];
+        }
         if(array_key_exists('regulation_accepted',$v)){
             abort_unless(EmployeeIdentity::ready(),503,'يجب تثبيت تحديث بطاقة الموظف أولًا.');
             $v['regulation_accepted']=filter_var($v['regulation_accepted'],FILTER_VALIDATE_BOOLEAN);
@@ -85,7 +95,7 @@ class BranchPayroll
         if(array_key_exists('wallet_phone',$v))$v['wallet_phone']=$this->walletNumber($v['wallet_phone']);
         $v['left_on']=!empty($v['left_on'])?$v['left_on']:null;
         $amount=$this->ops->money($v['salary']);foreach(['name','phone','job_title','shift','notes'] as $key)$v[$key]=trim($v[$key]??'');abort_if($v['name']===''||$v['job_title']==='',422,'أدخل اسم الموظف ووظيفته.');
-        return $this->ops->write('employee.save',$v,$actor,function($branch,$actor)use($v,$amount){
+        return $this->ops->write('employee.save',$v,$actor,function($branch,$actor)use($v,$amount,$commissionTerms){
             abort_unless($this->canManageEmployees($actor),403,'إضافة الموظفين وتعديل بياناتهم متاحان للأونر والأدمن فقط.');
             $row=!empty($v['employee_id'])?$this->employee($v['employee_id'],$v['branch'],true):null;if($row)$this->ops->revision($row,$v);
             $data=array_intersect_key($v,array_flip(['branch','name','phone','wallet_phone','job_title','shift','hired_on','left_on','notes','active','schedule_type','attendance_start','attendance_end','attendance_shift']));$data+=['left_on'=>null,'revision'=>$row?(int)$row->revision+1:1,'actor_id'=>$actor->id,'updated_at'=>now('UTC')];
@@ -111,6 +121,7 @@ class BranchPayroll
                 abort_if(DB::table('branch_payrolls')->where('employee_id',$id)->where('month','>=',$v['effective_month'])->exists(),409,'لا يمكن تغيير راتب شهر مُقفل أو شهر قبله. اختر تاريخ سريان لاحقًا.');
                 DB::table('branch_employee_salaries')->updateOrInsert(['employee_id'=>$id,'effective_month'=>$v['effective_month']],['branch'=>$v['branch'],'amount_cents'=>$amount,'actor_id'=>$actor->id,'created_at'=>now('UTC'),'updated_at'=>now('UTC')]);
             }
+            if($commissionTerms)EmployeeCommission::save((int)$id,$v['branch'],$v['effective_month'],$commissionTerms['serves'],$commissionTerms['rate_bps'],(int)$actor->id);
             return ['employee'=>(array)$this->employee($id,$v['branch'])];
         });
     }
@@ -396,9 +407,11 @@ class BranchPayroll
         $leaveDays=[];foreach($entries as $entry)if(!$entry->voided_at&&$entry->kind==='deduction'&&$entry->source_key==='attendance.leave'&&$entry->day>=$from&&$entry->day<=$to)$leaveDays[$entry->day]=true;
         $workHours=EmployeePayHours::branch($employee->branch,$month);
         $hours=EmployeePayHours::calculate($base,$worked,$days,$workHours['full_time_minutes'],EmployeePayHours::employee($employee,$month),count($leaveDays));
-        $net=$earned+$totals['bonus']-$totals['deduction']-$totals['advance']-$hours['hours_deduction_cents'];
+        $commission=EmployeeCommission::period($employee,$month);
+        $net=$earned+$totals['bonus']-$totals['deduction']-$totals['advance']-$hours['hours_deduction_cents']+($commission['commission_cents']??0);
         $data=['employee'=>(array)$employee,'month'=>$month,'salary'=>Money::decimal($base),'salary_configured'=>(bool)$salary,'eligible_days'=>$worked,'month_days'=>$days,'earned_salary'=>Money::decimal($earned),'bonus'=>Money::decimal($totals['bonus']),'deduction'=>Money::decimal($totals['deduction']),'advance'=>Money::decimal($totals['advance']),'net'=>Money::decimal($net),'net_cents'=>$net,'attendance'=>$attendance,'entries'=>$entries->map(function($r){$a=(array)$r;$a['amount']=Money::decimal((int)$r->amount_cents);return $a;})->all()];
         $data+=$hours;
+        if($commission)$data+=$commission;
         $data+=['as_of'=>$ledgerTo,'accrued_from'=>$worked?$from:null,'accrued_through'=>$worked?$to:null];
         $data['preview_hash']=PosServiceTicket::fingerprint($data);return $data+['status'=>'draft','revision'=>0,'payroll_id'=>null];
     }
@@ -416,7 +429,7 @@ class BranchPayroll
         $attendance=array_map(function($row){unset($row['id'],$row['employee_id'],$row['actor_id'],$row['created_at'],$row['updated_at']);return $row;},$statement['attendance']);
         $entries=array_map(function($row){unset($row['employee_id'],$row['actor_id'],$row['created_at'],$row['updated_at']);return $row;},$statement['entries']);
         return ['employee_id'=>(int)$statement['employee']['id'],'employee'=>$employee,
-            'period'=>array_intersect_key($statement,array_flip(['month','salary','salary_configured','eligible_days','month_days','earned_salary','bonus','deduction','advance','net','net_cents','full_time_minutes','scheduled_minutes','effective_monthly_salary','hours_deduction','hours_deduction_cents'])),
+            'period'=>array_intersect_key($statement,array_flip(['month','salary','salary_configured','eligible_days','month_days','earned_salary','bonus','deduction','advance','net','net_cents','full_time_minutes','scheduled_minutes','effective_monthly_salary','hours_deduction','hours_deduction_cents','commission_rate','commission_sales','commission'])),
             'attendance'=>$attendance,'entries'=>$entries];
     }
     /** Match mapped facts before issuing the original server's preview fingerprint. */
@@ -496,10 +509,11 @@ class BranchPayroll
         $employees=(clone $q)->orderByDesc('active')->orderBy('name')->offset($export?0:($page-1)*30)->limit($export?1000:30)->get();
         // Filtered monthly net totals use the same period calculation as every displayed row.
         $netTotalCents=0;$netPageStatements=[];$netPageIds=array_fill_keys($employees->pluck('id')->all(),true);
-        $monthCents=array_fill_keys(['salary','earned_salary','hours_deduction','bonus','deduction','advance'],0);$monthStatus=['draft'=>0,'closed'=>0,'paid'=>0];
-        (clone $q)->chunkById(100,function($netEmployees)use(&$netTotalCents,&$netPageStatements,&$monthCents,&$monthStatus,$netPageIds,$v){
+        $monthCents=array_fill_keys(['salary','earned_salary','hours_deduction','bonus','deduction','advance','commission_sales','commission'],0);$monthStatus=['draft'=>0,'closed'=>0,'paid'=>0];$hasCommission=false;
+        (clone $q)->chunkById(100,function($netEmployees)use(&$netTotalCents,&$netPageStatements,&$monthCents,&$monthStatus,&$hasCommission,$netPageIds,$v){
             foreach($netEmployees as $netEmployee){
                 $netStatement=$this->period($netEmployee,$v['month']);
+                if(isset($netStatement['commission']))$hasCommission=true;
                 $netTotalCents+=(int)$netStatement['net_cents'];
                 // Closed months add up from their snapshots; older snapshots may lack the hours deduction.
                 foreach($monthCents as $key=>$sum)$monthCents[$key]=$sum+Money::minor($netStatement[$key]??'0');
@@ -510,11 +524,11 @@ class BranchPayroll
         $ids=$employees->pluck('id');$days=DB::table('branch_employee_days')->whereIn('employee_id',$ids)->where('day',$v['day'])->get()->keyBy('employee_id');
         $daily=DB::table('branch_employee_entries')->whereIn('employee_id',$ids)->where('day',$v['day'])->whereNull('voided_at')->selectRaw('employee_id,kind,COUNT(*) AS count,SUM(amount_cents) AS amount')->groupBy('employee_id','kind')->get()->groupBy('employee_id');
         $closed=DB::table('branch_payrolls')->whereIn('employee_id',$ids)->where('month',substr($v['day'],0,7))->pluck('employee_id')->all();
-        $items=[];foreach($employees as $employee){$statement=$netPageStatements[$employee->id]??$this->period($employee,$v['month']);$item=EmployeeIdentity::present((array)$employee);$item['attendance']=isset($days[$employee->id])?(array)$days[$employee->id]:null;$item['statement']=array_diff_key($statement,array_flip(['attendance','entries','employee']));$item['day_closed']=in_array($employee->id,$closed);$item['daily']=array_fill_keys(['bonus','deduction','advance'],['count'=>0,'amount'=>'0.00']);foreach($daily[$employee->id]??[] as $sum)$item['daily'][$sum->kind]=['count'=>(int)$sum->count,'amount'=>Money::decimal((int)$sum->amount)];$items[]=$item;}
+        $items=[];foreach($employees as $employee){$statement=$netPageStatements[$employee->id]??$this->period($employee,$v['month']);$item=EmployeeIdentity::present((array)$employee);$item['attendance']=isset($days[$employee->id])?(array)$days[$employee->id]:null;$item['statement']=array_diff_key($statement,array_flip(['attendance','entries','employee']));$item['day_closed']=in_array($employee->id,$closed);$item['commission_terms']=EmployeeCommission::terms((int)$employee->id,$v['month']);$item['daily']=array_fill_keys(['bonus','deduction','advance'],['count'=>0,'amount'=>'0.00']);foreach($daily[$employee->id]??[] as $sum)$item['daily'][$sum->kind]=['count'=>(int)$sum->count,'amount'=>Money::decimal((int)$sum->amount)];$items[]=$item;}
         $today=DB::table('branch_employee_days')->whereIn('employee_id',(clone $q)->select('id'))->where('day',$v['day'])->selectRaw('status,COUNT(*) AS count')->groupBy('status')->pluck('count','status');
         $entrySums=DB::table('branch_employee_entries')->whereIn('employee_id',(clone $q)->select('id'))->where('day',$v['day'])->whereNull('voided_at')->selectRaw('kind,SUM(amount_cents) AS amount')->groupBy('kind')->pluck('amount','kind');
         $attendanceRules=[];if(Schema::hasTable('branch_attendance_rules'))foreach(DB::table('branch_attendance_rules')->whereIn('branch',array_column($branches,'value'))->get() as $rule)$attendanceRules[$rule->branch][$rule->shift]=$this->ruleData($rule);
         $workHours=[];foreach($branches as $branch)$workHours[$branch['value']]=EmployeePayHours::branch($branch['value'],$v['month']);
-        return ['success'=>true,'left_hidden'=>$leftHidden,'operating_day'=>OperatingDay::metadata(),'work_hours'=>$workHours,'attendance_rules'=>$attendanceRules,'can_add_bonus'=>$this->canAddBonus($actor),'can_award_bonuses'=>$this->canVoidEntries($actor),'can_manage_employees'=>$this->canManageEmployees($actor),'can_manage_attendance'=>$this->canManageAttendance($actor),'items'=>$items,'branches'=>$branches,'options'=>$options,'filters'=>$v,'pagination'=>['page'=>$page,'last_page'=>$last,'total'=>$count],'month_summary'=>['month'=>$v['month'],'employees'=>$count]+array_map(fn($cents)=>Money::decimal($cents),$monthCents)+['net'=>Money::decimal($netTotalCents)]+$monthStatus,'summary'=>['employees'=>$count,'present'=>(int)($today['present']??0)+(int)($today['morning']??0)+(int)($today['evening']??0)+(int)($today['part_time']??0),'absent'=>(int)($today['absent']??0)+(int)($today['unauthorized_absence']??0),'leave'=>(int)($today['paid_leave']??0)+(int)($today['unpaid_leave']??0)+(int)($today['preapproved_leave']??0),'deduction'=>Money::decimal((int)($entrySums['deduction']??0)),'bonus'=>Money::decimal((int)($entrySums['bonus']??0)),'advance'=>Money::decimal((int)($entrySums['advance']??0)),'net'=>Money::decimal($netTotalCents)]];
+        return ['success'=>true,'left_hidden'=>$leftHidden,'operating_day'=>OperatingDay::metadata(),'work_hours'=>$workHours,'attendance_rules'=>$attendanceRules,'can_add_bonus'=>$this->canAddBonus($actor),'can_award_bonuses'=>$this->canVoidEntries($actor),'can_manage_employees'=>$this->canManageEmployees($actor),'can_manage_attendance'=>$this->canManageAttendance($actor),'items'=>$items,'branches'=>$branches,'options'=>$options,'filters'=>$v,'pagination'=>['page'=>$page,'last_page'=>$last,'total'=>$count],'month_summary'=>['month'=>$v['month'],'employees'=>$count,'has_commission'=>$hasCommission]+array_map(fn($cents)=>Money::decimal($cents),$monthCents)+['net'=>Money::decimal($netTotalCents)]+$monthStatus,'commission_ready'=>EmployeeCommission::ready(),'summary'=>['employees'=>$count,'present'=>(int)($today['present']??0)+(int)($today['morning']??0)+(int)($today['evening']??0)+(int)($today['part_time']??0),'absent'=>(int)($today['absent']??0)+(int)($today['unauthorized_absence']??0),'leave'=>(int)($today['paid_leave']??0)+(int)($today['unpaid_leave']??0)+(int)($today['preapproved_leave']??0),'deduction'=>Money::decimal((int)($entrySums['deduction']??0)),'bonus'=>Money::decimal((int)($entrySums['bonus']??0)),'advance'=>Money::decimal((int)($entrySums['advance']??0)),'net'=>Money::decimal($netTotalCents)]];
     }
 }

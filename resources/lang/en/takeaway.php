@@ -99,5 +99,6 @@ return [
     'details' => 'Invoice details',
     'bill_locked' => 'Bill issued — collection only',
     'register_print_only' => 'The cash register balance appears only in the printout after the shift is closed.',
+    'barber' => 'Barber', 'barber_choose' => 'Choose the barber', 'barber_required' => 'Choose the barber who served the customer before completing the sale.',
 ];
 

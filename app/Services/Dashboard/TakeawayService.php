@@ -46,6 +46,7 @@ class TakeawayService
             'tenders.*.reference'=>'nullable|string|max:150',
             'customer_phone'=>'nullable|string|max:30', 'customer_name'=>'nullable|string|max:100',
             'service_consent'=>'nullable|boolean', 'marketing_consent'=>'nullable|boolean',
+            'barber_id'=>'nullable|integer|min:1',
         ])->validate();
         $payment['payment_method'] = $payment['payment_method'] === 'wallet' ? 'mobile_wallet' : $payment['payment_method'];
         $mixed = $payment['payment_method'] === 'mixed';
@@ -80,6 +81,8 @@ class TakeawayService
             $customer['customer_phone'] = CustomerDirectory::requirePhone($customer['customer_phone']);
             $requestHash = $this->hash([$requestHash, $customer]);
         }
+        // The barber who served the customer is part of what this sale is.
+        if (!empty($payment['barber_id'])) $requestHash = $this->hash([$requestHash, 'barber', (int) $payment['barber_id']]);
         $this->requireReady();
         if ($context) abort_unless($this->access->has('takeaway_orders','channel'),503,'قنوات نقطة البيع لم تُجهز بعد.');
         return DB::transaction(function () use ($cart, $payment, $requestHash, $actor, $context, $tenders, $customer, $customerChannel, $requireServiceConsent) {
@@ -108,6 +111,10 @@ class TakeawayService
             }
             $legacyOfflineContact = !empty($context['trusted_offline']) && !empty($context['legacy_customer_phone_missing']);
             if (in_array($customerChannel, ['takeaway','dine'], true) && !$legacyOfflineContact) $customer['customer_phone'] = CustomerDirectory::requirePhone($customer['customer_phone'] ?? null);
+            // A branch with barbers names one on every new dashboard sale; his share is counted from these invoices.
+            $barber = EmployeeCommission::forSale($branch['value'], !empty($context['trusted_offline']) ? $context['business_date'] : $this->businessDate(),
+                $payment['barber_id'] ?? null, $requireServiceConsent && !$context);
+            if ($barber) { $customer['barber_id'] = $barber['id']; $customer['barber_name'] = $barber['name']; }
             // Old receipts remain replayable; new POS collections accept cash only.
             abort_unless($payment['payment_method']==='cash'&&empty($payment['tenders']),422,'الدفع متاح كاش فقط.');
             // A movement/setting key cannot be reused to create a sale.
@@ -308,7 +315,7 @@ class TakeawayService
         $till = $selection['branch']['value'] !== '' ? $this->till($selection['branch']['value']) : null;
         return ['ready'=>true, 'permissions'=>$permissions,
             'policy'=>['tax_rate'=>Money::decimal((int) ($till->tax_bps ?? 0)), 'service_rate'=>'0.00',
-                'can_discount'=>$permissions['can_manage'], 'payment_methods'=>['cash'], 'currency'=>'EGP']];
+                'can_discount'=>$permissions['can_manage'], 'payment_methods'=>['cash'], 'currency'=>'EGP', 'barbers'=>$this->barbers($selection['branch']['value'])]];
     }
 
     public function summary(string $value, $actor): array
@@ -320,7 +327,13 @@ class TakeawayService
         $till = $branch['value'] !== '' ? $this->presentTill($this->till($branch['value']), $actor) : null;
         return ['ready'=>true, 'register'=>$till, 'today'=>$this->daily($selection['values'], $this->businessDate()), 'permissions'=>$permissions,
             'policy'=>['tax_rate'=>$till['tax_rate'] ?? '0.00', 'service_rate'=>'0.00', 'can_discount'=>$permissions['can_manage'],
-                'payment_methods'=>['cash'], 'currency'=>'EGP']];
+                'payment_methods'=>['cash'], 'currency'=>'EGP', 'barbers'=>$this->barbers($branch['value'])]];
+    }
+
+    /** Barbers to choose from on today's sales of one branch; none for all branches or a branch without them. */
+    private function barbers(string $branch): array
+    {
+        return $branch === '' ? [] : EmployeeCommission::servers($branch, $this->businessDate());
     }
 
     private function cart(array $values): array

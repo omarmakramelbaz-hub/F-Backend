@@ -32,6 +32,7 @@
             <div class="tp-customer-row">
             <label class="tp-payment-reference"><span>{{ __('takeaway.customer_name') }}</span><input data-pos-customer-name type="text" maxlength="100" autocomplete="off"></label>
             <label class="tp-payment-reference"><span>{{ __('takeaway.customer_phone') }} *</span><input data-pos-customer-phone type="tel" inputmode="tel" maxlength="30" dir="ltr" autocomplete="off" required></label>
+            <label class="tp-payment-reference tp-barber" data-pos-barber-wrap hidden><span>{{ __('takeaway.barber') }} *</span><select data-pos-barber><option value="">{{ __('takeaway.barber_choose') }}</option></select></label>
             </div>
             <div class="tp-payment-consent-row">
                 <fieldset class="tp-payments tp-payments-compact"><legend class="tp-sr-only">{{ __('takeaway.payment_method') }}</legend><div data-pos-payments></div></fieldset>
