@@ -22,10 +22,11 @@
     root.querySelectorAll('[data-phone-field]').forEach(function (input) { fields[input.dataset.phoneField] = input; });
 
     function invalidateLocation(){clearTimeout(locationPreviewTimer);abort('location');deliveryLocation=null;locationGeneration++;if(locationPicker)locationPicker.invalidate();if(!manualDeliveryFee)fields.delivery_fee.value='0.00';root.querySelector('[data-phone-distance]').textContent='لم يتم تأكيد الموقع بعد.';quote=null;changed(true);}
-    // Cashiers often type the area alone; it searches too until a pin is set, and joins the address when both are given.
-    function areaChanged(){if(addressSearch&&!DashboardLocationPicker.valid(latInput.value,lngInput.value))addressSearch.schedule();}
-    function addressQuery(){var address=fields.address.value.trim(),area=fields.area.value.trim();return address&&area&&address.indexOf(area)<0?address+' '+area:address||area;}
-    function addressChanged(){invalidateLocation();fields.area.value='';lastGeocoded='';savedAddressPending='';latInput.value='';lngInput.value='';if(locationPicker)locationPicker.clear();if(addressSearch)addressSearch.schedule();}
+    // Typing in «المنطقة» searches by the area alone, even after a pin is chosen; the address field and the search button use the address.
+    var searchFromArea=false;
+    function areaChanged(){if(!addressSearch)return;searchFromArea=true;addressSearch.schedule();}
+    function addressQuery(){var address=fields.address.value.trim(),area=fields.area.value.trim();return searchFromArea?area:address||area;}
+    function addressChanged(){searchFromArea=false;invalidateLocation();fields.area.value='';lastGeocoded='';savedAddressPending='';latInput.value='';lngInput.value='';if(locationPicker)locationPicker.clear();if(addressSearch)addressSearch.schedule();}
     function previewLocation(){clearTimeout(locationPreviewTimer);locationPreviewTimer=setTimeout(function(){if(!disposed&&!locked()&&DashboardLocationPicker.valid(latInput.value,lngInput.value))confirmLocation(true);},350);}
     function setCustomerLocation(customer){if(addressSearch)addressSearch.reset();invalidateLocation();lastGeocoded='';latInput.value=customer.latitude==null?'':customer.latitude;lngInput.value=customer.longitude==null?'':customer.longitude;savedAddressPending=DashboardLocationPicker.valid(latInput.value,lngInput.value)?'':fields.address.value.trim();if(locationPicker){locationPicker.destroy();locationPicker=null;}}
     function validDeliveryOrigin(data, origin){
@@ -65,7 +66,7 @@
         if(point){savedAddressPending='';root.querySelector('[data-phone-address-status]').textContent='تم تحديد موقع العنوان المحفوظ. راجع الدبوس وأكده.';}
         else if(!DashboardLocationPicker.valid(latInput.value,lngInput.value))locateAddress();
     }
-    function locateAddress(){if(!addressSearch)return;addressSearch.search();}
+    function locateAddress(){if(!addressSearch)return;searchFromArea=false;addressSearch.search();}
     function deliveryPriceText(data) {
         if(data.method!=='app_direct')return (data.method==='road_osrm'?'مسافة الطريق: ':'المسافة المباشرة: ')+data.distance_km+' كم × '+data.km_price+' جنيه = '+data.delivery_fee+' جنيه';
         var rule=data.pricing_rule==='app_branch_tier'?text('branch_tariff_fixed'):data.pricing_rule==='app_zero_rate'?text('branch_tariff_free'):text('branch_tariff_per_km')+' '+data.km_price;
