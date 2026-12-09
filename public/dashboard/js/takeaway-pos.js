@@ -21,7 +21,7 @@
     var cashInput = root.querySelector('[data-pos-cash-received]');
     var customerPhone = root.querySelector('[data-pos-customer-phone]'), customerName = root.querySelector('[data-pos-customer-name]');
     var customerConsent = root.querySelector('[data-pos-customer-consent]'), serviceConsent = false, marketingConsent = false;
-    var barberSelect = root.querySelector('[data-pos-barber]'), barberWrap = root.querySelector('[data-pos-barber-wrap]');
+    var barberSelect = root.querySelector('[data-pos-barber]'), barberWrap = root.querySelector('[data-pos-barber-wrap]'), barberOptions = root.querySelector('[data-pos-barber-options]');
     var consentEnterAffirmed = false, enterKeyDown = false, composing = false;
     var discountInput = root.querySelector('[data-pos-discount]');
     var confirmedInput = root.querySelector('[data-pos-payment-confirmed]');
@@ -331,7 +331,7 @@
     function lock() {
         if (isLocked()) consentEnterAffirmed = false;
         root.classList.toggle('is-checkout-locked', isLocked()); root.classList.toggle('is-sold', sold);
-        root.querySelectorAll('[data-pos-customer-phone],[data-pos-customer-name],[data-pos-customer-consent],[data-pos-branch],[data-pos-search],[data-pos-notes],[data-pos-payment-reference],[data-pos-discount],[data-pos-discount-reason],[data-pos-cash-received],[data-pos-payment-confirmed],[data-pos-clear],[data-pos-key],[data-pos-weight-reset],[data-pos-payment],[data-pos-product],[data-pos-options],[data-pos-remove],[data-pos-category],[data-pos-line-quantity]').forEach(function (control) {
+        root.querySelectorAll('[data-pos-customer-phone],[data-pos-customer-name],[data-pos-barber-option],[data-pos-customer-consent],[data-pos-branch],[data-pos-search],[data-pos-notes],[data-pos-payment-reference],[data-pos-discount],[data-pos-discount-reason],[data-pos-cash-received],[data-pos-payment-confirmed],[data-pos-clear],[data-pos-key],[data-pos-weight-reset],[data-pos-payment],[data-pos-product],[data-pos-options],[data-pos-remove],[data-pos-category],[data-pos-line-quantity]').forEach(function (control) {
             control.disabled = isLocked() || control.hasAttribute('data-unavailable') || control.matches('[data-pos-product],[data-pos-options],[data-pos-line-quantity]') && !permissions.can_checkout;
         });
         if (branchSelect.selectize) { if (isLocked()) branchSelect.selectize.disable(); else branchSelect.selectize.enable(); }
@@ -538,6 +538,17 @@
         list.forEach(function (barber) { var option = node('option', '', barber.name); option.value = String(barber.id); barberSelect.appendChild(option); });
         barberSelect.value = list.some(function (barber) { return String(barber.id) === value; }) ? value : '';
         barberWrap.hidden = !list.length; barberWrap.classList.remove('is-missing');
+        // One button per barber; the hidden select keeps the chosen id for the invoice.
+        barberOptions.replaceChildren();
+        list.forEach(function (barber) {
+            var button = node('button', 'tp-barber-option', barber.name); button.type = 'button'; button.dataset.posBarberOption = String(barber.id); button.setAttribute('role', 'radio'); button.disabled = isLocked();
+            button.addEventListener('click', function () { if (isLocked()) return; barberSelect.value = button.dataset.posBarberOption; markBarber(); barberWrap.classList.remove('is-missing'); storeInvoice(); });
+            barberOptions.appendChild(button);
+        });
+        markBarber();
+    }
+    function markBarber() {
+        barberOptions.querySelectorAll('[data-pos-barber-option]').forEach(function (button) { var on = button.dataset.posBarberOption === barberSelect.value; button.classList.toggle('is-selected', on); button.setAttribute('aria-checked', String(on)); });
     }
     function resetDraft() {
         consentEnterAffirmed = false; renderBarbers(''); cart = []; quote = null; frozenPayload = null; uncertain = false; sold = false; saleKey = uuid(); lastReceipt = null; lastQuotedTotal = null; quoteGeneration++; if (quoteController) quoteController.abort(); clearTimeout(quoteTimer);
@@ -623,7 +634,7 @@
         if (!uncertain) {
             if (!quote) { notify(label('quote_required'), false, true); return; }
             var phone = normalizedCustomerPhone(customerPhone.value); if (!phone) { notify(label('customer_phone_required')); customerPhone.focus(); return; }
-            if (barbers().length && !barberSelect.value) { notify(label('barber_required')); barberWrap.classList.add('is-missing'); barberSelect.focus(); return; }
+            if (barbers().length && !barberSelect.value) { notify(label('barber_required')); barberWrap.classList.add('is-missing'); var firstBarber = barberOptions.querySelector('[data-pos-barber-option]'); if (firstBarber) firstBarber.focus(); return; }
             if (!serviceConsent || !customerConsent.checked) { notify(label('consent_required')); customerConsent.focus(); return; }
             if (paymentMethod === 'cash') { var received = minor(cashInput.value), total = minor(quote.total); if (received === null) { notify(label('invalid_money')); cashInput.focus(); return; } if (received < total) { notify(label('cash_insufficient')); cashInput.focus(); return; } }
             else if (!confirmedInput.checked) { notify(label('confirm_payment')); confirmedInput.focus(); return; }
