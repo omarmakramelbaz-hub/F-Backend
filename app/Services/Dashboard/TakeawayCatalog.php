@@ -195,6 +195,11 @@ class TakeawayCatalog
             'unit'=>$branch['kind'] === 'gs' ? (string) ($row->unit ?? '') : '', 'quantity_mode'=>'select',
             'category_id'=>$row->category_id ?? null, 'options'=>$options, 'revision'=>$row->revision ?? null];
         if ($branch['kind'] === 'f') {
+            // A package (باقة) lists the services it includes in its description; the cashier sees them on its card.
+            if (str_contains($product['name'], 'باقة') && $this->access->has('resturant_products', 'product_description')) {
+                $contents = trim((string) preg_replace('/\s+/u', ' ', (string) ($row->product_description ?? '')));
+                if ($contents !== '') $product['contents'] = mb_substr($contents, 0, 300);
+            }
             $product['preparation_options'] = [];
             $labels = app()->getLocale() === 'ar'
                 ? [''=>'كامل', 'extra_clean'=>'تنظيف', 'extra_clear'=>'مخلي']
