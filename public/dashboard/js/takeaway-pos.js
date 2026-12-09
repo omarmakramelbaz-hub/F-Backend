@@ -21,6 +21,7 @@
     var cashInput = root.querySelector('[data-pos-cash-received]');
     var customerPhone = root.querySelector('[data-pos-customer-phone]'), customerName = root.querySelector('[data-pos-customer-name]');
     var customerConsent = root.querySelector('[data-pos-customer-consent]'), serviceConsent = false, marketingConsent = false;
+    var barberSelect = root.querySelector('[data-pos-barber]'), barberWrap = root.querySelector('[data-pos-barber-wrap]');
     var consentEnterAffirmed = false, enterKeyDown = false, composing = false;
     var discountInput = root.querySelector('[data-pos-discount]');
     var confirmedInput = root.querySelector('[data-pos-payment-confirmed]');
@@ -33,14 +34,14 @@
     function newInvoice(selectedBranch) {
         var selected = (boot.branches || []).find(function (item) { return String(item.value || item.id) === selectedBranch; });
         return { branch: selectedBranch, branchName: selected && selected.name || selectedBranch, quarantined: false, cart: [], quote: null, saleKey: uuid(), frozenPayload: null, uncertain: false, sold: false, lastReceipt: null, lastQuotedTotal: null,
-            customerPhone: '', customerName: '', serviceConsent: false, marketingConsent: false, discount: '0.00', discountReason: '', notes: '', cash: '', reference: '', confirmed: false, paymentMethod: 'cash',
+            customerPhone: '', customerName: '', barberId: '', serviceConsent: false, marketingConsent: false, discount: '0.00', discountReason: '', notes: '', cash: '', reference: '', confirmed: false, paymentMethod: 'cash',
             quantityMode: 'weight', quantityInput: '1', replaceQuantity: true, category: '', search: '', catalogPage: 1,
             policy: {}, permissions: boot.permissions || {}, products: [], categories: [], pagination: {}, register: null, today: null };
     }
     function captureInvoice() {
         return { branch: branch, branchName: branchSelect.selectedOptions[0] && branchSelect.selectedOptions[0].textContent || invoices[activeInvoice].branchName, quarantined: quarantined,
             cart: cart, quote: quote, saleKey: saleKey, frozenPayload: frozenPayload, uncertain: uncertain, sold: sold, lastReceipt: lastReceipt, lastQuotedTotal: lastQuotedTotal,
-            customerPhone: customerPhone.value, customerName: customerName.value, serviceConsent: serviceConsent, marketingConsent: marketingConsent, discount: discountInput.value, discountReason: root.querySelector('[data-pos-discount-reason]').value, notes: root.querySelector('[data-pos-notes]').value,
+            customerPhone: customerPhone.value, customerName: customerName.value, barberId: barberSelect ? barberSelect.value : '', serviceConsent: serviceConsent, marketingConsent: marketingConsent, discount: discountInput.value, discountReason: root.querySelector('[data-pos-discount-reason]').value, notes: root.querySelector('[data-pos-notes]').value,
             cash: cashInput.value, reference: root.querySelector('[data-pos-payment-reference]').value, confirmed: confirmedInput.checked, paymentMethod: paymentMethod,
             quantityMode: quantityMode, quantityInput: quantityInput, replaceQuantity: replaceQuantity, category: category,
             search: root.querySelector('[data-pos-search]').value, catalogPage: catalogPage, policy: policy, permissions: permissions,
@@ -113,7 +114,7 @@
             return { product: { id: item.product_id, name: snapshot.name || label('item') + ' #' + item.product_id, unit_price: snapshot.unit_price, available: false },
                 option: item.option_id || snapshot.option_label ? { id: item.option_id || '', label: snapshot.option_label || '', price: snapshot.unit_price } : null, mode: item.quantity_mode, quantity: item.quantity };
         });
-        invoice.customerPhone = String(payload.customer_phone || ''); invoice.customerName = String(payload.customer_name || ''); invoice.serviceConsent = !!payload.service_consent; invoice.marketingConsent = !!payload.marketing_consent;
+        invoice.customerPhone = String(payload.customer_phone || ''); invoice.customerName = String(payload.customer_name || ''); invoice.barberId = payload.barber_id ? String(payload.barber_id) : ''; invoice.serviceConsent = !!payload.service_consent; invoice.marketingConsent = !!payload.marketing_consent;
         invoice.paymentMethod = payload.payment_method; invoice.confirmed = !!payload.payment_confirmed;
         invoice.discount = String(payload.discount || '0.00'); invoice.discountReason = String(payload.discount_reason || ''); invoice.notes = String(payload.notes || '');
         invoice.cash = String(payload.cash_received || ''); invoice.reference = String(payload.payment_reference || '');
@@ -153,7 +154,7 @@
         uncertain = invoice.uncertain; sold = invoice.sold; lastReceipt = invoice.lastReceipt; lastQuotedTotal = invoice.lastQuotedTotal || invoice.quote && invoice.quote.total || null; selling = false;
         paymentMethod = invoice.paymentMethod; quantityMode = invoice.quantityMode; quantityInput = invoice.quantityInput; replaceQuantity = invoice.replaceQuantity;
         category = invoice.category; catalogPage = invoice.catalogPage; policy = invoice.policy; permissions = invoice.permissions; register = invoice.register; pagination = invoice.pagination; loaded = false;
-        customerPhone.value = invoice.customerPhone || ''; customerName.value = invoice.customerName || ''; serviceConsent = !!invoice.serviceConsent; marketingConsent = !!invoice.marketingConsent; showConsent();
+        customerPhone.value = invoice.customerPhone || ''; customerName.value = invoice.customerName || ''; renderBarbers(invoice.barberId); serviceConsent = !!invoice.serviceConsent; marketingConsent = !!invoice.marketingConsent; showConsent();
         discountInput.value = invoice.discount; root.querySelector('[data-pos-discount-reason]').value = invoice.discountReason;
         root.querySelector('[data-pos-notes]').value = invoice.notes; cashInput.value = invoice.cash; root.querySelector('[data-pos-payment-reference]').value = invoice.reference;
         confirmedInput.checked = invoice.confirmed; root.querySelector('[data-pos-search]').value = invoice.search;
@@ -516,7 +517,7 @@
             var response = await fetch(endpoint(urls.catalog, { branch: branch, search: root.querySelector('[data-pos-search]').value.trim(), category_id: category, page: page || 1, catalog_only: catalogOnly ? 1 : undefined }), { credentials: 'same-origin', headers: { 'Accept': 'application/json' }, signal: catalogController.signal });
             var result = await read(response, 'load_error'); if (disposed || generation !== catalogGeneration) return;
             var items = result.items || result.products; if (!Array.isArray(items) || result.ready === false) throw new Error(result.message || label('load_error'));
-            policy = result.policy || {}; permissions = result.permissions || boot.permissions || {}; loaded = true;
+            policy = result.policy || {}; permissions = result.permissions || boot.permissions || {}; loaded = true; renderBarbers(barberSelect ? barberSelect.value : '');
             root.querySelector('[data-pos-discount-wrap]').hidden = !policy.can_discount; root.querySelector('[data-pos-total="discount"]').hidden = !!policy.can_discount; if (!policy.can_discount) discountInput.value = '0.00';
             products.clear(); list.replaceChildren(); items.forEach(function (product) { products.set(String(product.id), product); list.appendChild(productNode(product)); });
             invoices[activeInvoice].categories = result.categories || []; renderCategories(result.categories);
@@ -528,8 +529,18 @@
         } catch (error) { if (disposed || generation !== catalogGeneration || error.name === 'AbortError') return; list.replaceChildren(); products.clear(); root.querySelector('[data-pos-catalog-message]').hidden = false; root.querySelector('[data-pos-catalog-message]').textContent = error.message || label('load_error'); notify(error.message || label('load_error'), false, true); }
         finally { if (generation === catalogGeneration) list.setAttribute('aria-busy', 'false'); }
     }
+    // A branch with barbers names the one who served the customer on each sale; other branches never see the field.
+    function barbers() { return Array.isArray(policy && policy.barbers) ? policy.barbers : []; }
+    function renderBarbers(selected) {
+        if (!barberSelect) return;
+        var list = barbers(), value = selected == null ? '' : String(selected);
+        while (barberSelect.options.length > 1) barberSelect.remove(1);
+        list.forEach(function (barber) { var option = node('option', '', barber.name); option.value = String(barber.id); barberSelect.appendChild(option); });
+        barberSelect.value = list.some(function (barber) { return String(barber.id) === value; }) ? value : '';
+        barberWrap.hidden = !list.length; barberWrap.classList.remove('is-missing');
+    }
     function resetDraft() {
-        consentEnterAffirmed = false; cart = []; quote = null; frozenPayload = null; uncertain = false; sold = false; saleKey = uuid(); lastReceipt = null; lastQuotedTotal = null; quoteGeneration++; if (quoteController) quoteController.abort(); clearTimeout(quoteTimer);
+        consentEnterAffirmed = false; renderBarbers(''); cart = []; quote = null; frozenPayload = null; uncertain = false; sold = false; saleKey = uuid(); lastReceipt = null; lastQuotedTotal = null; quoteGeneration++; if (quoteController) quoteController.abort(); clearTimeout(quoteTimer);
         paymentMethod = 'cash'; quantityMode = 'weight'; quantityInput = '1'; replaceQuantity = true;
         customerPhone.value = ''; customerName.value = ''; serviceConsent = false; marketingConsent = false; showConsent();
         root.querySelector('[data-pos-notes]').value = ''; root.querySelector('[data-pos-payment-reference]').value = ''; discountInput.value = '0.00'; root.querySelector('[data-pos-discount-reason]').value = ''; root.querySelector('[data-pos-discount-reason-wrap]').hidden = true; cashInput.value = ''; confirmedInput.checked = false; root.querySelector('[data-pos-saved]').hidden = true; applyPayment(); renderLines(); totals(null); lock(); showQuantity();
@@ -612,12 +623,14 @@
         if (!uncertain) {
             if (!quote) { notify(label('quote_required'), false, true); return; }
             var phone = normalizedCustomerPhone(customerPhone.value); if (!phone) { notify(label('customer_phone_required')); customerPhone.focus(); return; }
+            if (barbers().length && !barberSelect.value) { notify(label('barber_required')); barberWrap.classList.add('is-missing'); barberSelect.focus(); return; }
             if (!serviceConsent || !customerConsent.checked) { notify(label('consent_required')); customerConsent.focus(); return; }
             if (paymentMethod === 'cash') { var received = minor(cashInput.value), total = minor(quote.total); if (received === null) { notify(label('invalid_money')); cashInput.focus(); return; } if (received < total) { notify(label('cash_insufficient')); cashInput.focus(); return; } }
             else if (!confirmedInput.checked) { notify(label('confirm_payment')); confirmedInput.focus(); return; }
             frozenPayload = Object.assign(draft(), { quote_hash: quote.quote_hash, idempotency_key: saleKey, payment_method: paymentMethod,
                 cash_received: paymentMethod === 'cash' ? decimal(minor(cashInput.value), 2) : null, payment_confirmed: paymentMethod === 'cash' ? false : true,
                 customer_phone: phone, customer_name: customerName.value.trim(), service_consent: true, marketing_consent: false, payment_reference: root.querySelector('[data-pos-payment-reference]').value.trim(), notes: root.querySelector('[data-pos-notes]').value.trim() });
+            if (barbers().length) frozenPayload.barber_id = Number(barberSelect.value);
         }
         selling = true; lock(); notify(label('saving'));
         if (uncertain && await recoverSale()) return;
@@ -671,7 +684,7 @@
     }
     function receiptTable(items, content) {
         var rows = window.DashboardInvoiceRows, table = node('table', 'go-inv-table'), head = node('thead'), headings = node('tr'); if (rows) rows.styles(); ['invoice_number', 'branch', 'channel', 'date', 'payment_method', 'total', 'print_invoice'].forEach(function (key) { headings.appendChild(node('th', '', label(key))); }); head.appendChild(headings); table.appendChild(head); var body = node('tbody');
-        items.forEach(function (item) { var row = node('tr'); row.appendChild(node('td', '', item.number || item.id)); row.appendChild(node('td', '', item.branch && item.branch.name || '—')); row.appendChild(node('td', '', label(item.channel || 'takeaway'))); var when = node('td'); when.appendChild(rows ? rows.when(item.created_at, item.created_label) : document.createTextNode(item.created_label || item.created_at || '')); row.appendChild(when); row.appendChild(node('td', '', item.payment_label || label(item.payment_method === 'mobile_wallet' ? 'wallet' : item.payment_method))); row.appendChild(node('td', 'go-inv-total', money(item.total))); var cell = node('td', 'go-inv-actions'); if (canReprint(item) && item.receipt_url) { var link = node('a', '', label('print_invoice')); link.href = endpoint(item.receipt_url); link.addEventListener('click', function (event) { event.preventDefault(); printReceipt(link.href); }); cell.appendChild(link); } if (item.details_url) { var details = node('button', 'dashboard-details-button', label('details')); details.type = 'button'; details.addEventListener('click', function () { window.DashboardInvoiceDetails.open(endpoint(item.details_url)); }); cell.appendChild(details); } row.appendChild(cell); body.appendChild(row); }); table.appendChild(body); var scroll = node('div', 'go-inv-scroll'); scroll.appendChild(table); content.appendChild(scroll);
+        items.forEach(function (item) { var row = node('tr'); row.appendChild(node('td', '', item.number || item.id)); row.appendChild(node('td', '', item.branch && item.branch.name || '—')); row.appendChild(node('td', '', label(item.channel || 'takeaway') + (item.context && item.context.barber_name ? ' · ' + label('barber') + ': ' + item.context.barber_name : ''))); var when = node('td'); when.appendChild(rows ? rows.when(item.created_at, item.created_label) : document.createTextNode(item.created_label || item.created_at || '')); row.appendChild(when); row.appendChild(node('td', '', item.payment_label || label(item.payment_method === 'mobile_wallet' ? 'wallet' : item.payment_method))); row.appendChild(node('td', 'go-inv-total', money(item.total))); var cell = node('td', 'go-inv-actions'); if (canReprint(item) && item.receipt_url) { var link = node('a', '', label('print_invoice')); link.href = endpoint(item.receipt_url); link.addEventListener('click', function (event) { event.preventDefault(); printReceipt(link.href); }); cell.appendChild(link); } if (item.details_url) { var details = node('button', 'dashboard-details-button', label('details')); details.type = 'button'; details.addEventListener('click', function () { window.DashboardInvoiceDetails.open(endpoint(item.details_url)); }); cell.appendChild(details); } row.appendChild(cell); body.appendChild(row); }); table.appendChild(body); var scroll = node('div', 'go-inv-scroll'); scroll.appendChild(table); content.appendChild(scroll);
     }
     async function daily(page, date) {
         if (quarantined) { notify(label('pending_branch_unavailable')); return; }
@@ -808,6 +821,7 @@
         if (button.dataset.posPage) return loadCatalog(catalogPage + (button.dataset.posPage === 'next' ? 1 : -1), true);
     });
     listen(branchSelect, 'change', changeBranch);
+    if (barberSelect) listen(barberSelect, 'change', function () { barberWrap.classList.remove('is-missing'); storeInvoice(); });
     listen(root, 'input', function (event) {
         if (event.target === customerName || event.target === customerPhone || event.target === customerConsent) consentEnterAffirmed = false;
         // Approval belongs to the phone the cashier asked; editing it needs a new affirmative choice.
