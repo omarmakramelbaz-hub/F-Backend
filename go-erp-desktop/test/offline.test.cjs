@@ -1717,3 +1717,16 @@ test('the dashboard\'s combined check (pulse) is never kept, so offline it fails
   const answer = await offline.answer({}, { request: { url: pulse, method: 'GET', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } }, resourceType: 'Fetch' }, true);
   assert.equal(answer.status, 503);
 });
+
+test('a Toscanini receipt shows the Toscanini logo offline; the other branches keep Fasakhansta', () => {
+  const { cases } = require(path.join(__dirname, 'fixtures', 'receipts.json'));
+  const sample = cases.find((c) => c.receipt && !c.receipt.logo_url);
+  const origin = 'https://fasakhaninja.com';
+  const toscanini = renderReceipt({ ...sample.receipt, branch: { ...sample.receipt.branch, value: 'f:364' } }, { origin });
+  assert.match(toscanini, /src="https:\/\/fasakhaninja\.com\/dashboard\/branding\/toscanini-logo-print\.png" alt="Toscanini"/);
+  assert.doesNotMatch(toscanini, /fasakhansta-logo-transparent/);
+  const other = renderReceipt(sample.receipt, { origin });
+  assert.match(other, /dashboard\/branding\/fasakhansta-logo-transparent\.png" alt="فسخانستا"/);
+  // Shipped with the app, so it prints with the internet down.
+  assert.ok(require('node:fs').statSync(path.join(__dirname, '..', 'src', 'main', 'offline', 'files', 'toscanini-logo-print.png')).size > 1000);
+});

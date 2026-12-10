@@ -14,8 +14,11 @@ const { savedCounters } = require('./home.cjs');
 const { cacheKey } = require('./cache.cjs');
 const { deferral, keptAnswer } = require('./deferred.cjs');
 
-// Shipped with the app: the receipt logo (the dashboard's print waits for every receipt picture to load).
-const BUNDLED = { '/dashboard/branding/fasakhansta-logo-transparent.png': ['image/png', path.join(__dirname, 'files', 'fasakhansta-logo-transparent.png')] };
+// Shipped with the app: the receipt logos (the dashboard's print waits for every receipt picture to load).
+const BUNDLED = {
+  '/dashboard/branding/fasakhansta-logo-transparent.png': ['image/png', path.join(__dirname, 'files', 'fasakhansta-logo-transparent.png')],
+  '/dashboard/branding/toscanini-logo-print.png': ['image/png', path.join(__dirname, 'files', 'toscanini-logo-print.png')],
+};
 
 const STATIC_TYPES = new Set(['Stylesheet', 'Script', 'Font', 'Image', 'Media', 'Manifest']);
 const STATIC_CONTENT = /^(text\/css|(application|text)\/(x-)?javascript|application\/ecmascript|font\/|application\/(font|x-font)|image\/|audio\/)/;
