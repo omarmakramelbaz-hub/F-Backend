@@ -367,3 +367,14 @@ body>.select2-container--open,body>.select2-container--open .select2-dropdown{z-
     #go-hud.hud-v2 .hv2-kpi small .hv2-month strong{font-size:13px}
     #go-hud.hud-v2 .hv2-kpi span{font-size:14px}
 }
+
+/* English (lang="en", laid out left to right): the command bar's label, and alert arrows point the reading way. */
+#go-hud.hud-v2:lang(en) .hud-command-toggle::after{content:"Ask GO …"}
+#go-hud.hud-v2:lang(en) .hv2-alert::after{left:auto;right:14px;transform:translateY(-50%) rotate(-135deg)}
+#go-hud.hud-v2:lang(en) .hv3-drawers-body dd{text-align:right}
+@media (max-width:700px){#go-hud.hud-v2:lang(en) .hud-command-toggle::after{content:"Ask GO"}}
+@media (max-width:420px){#go-hud.hud-v2:lang(en) .hud-command-toggle::after{content:"GO"}}
+
+/* Branch cards: a long branch name takes two lines instead of being cut, and Toscanini's logo is never cropped. */
+#go-hud.hud-v2 .hv3-store strong{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;line-height:1.2}
+#go-hud.hud-v2 .hv3-store.is-toscanini img{object-fit:contain;background:#4a0d1c}
