@@ -8,6 +8,7 @@
 @endpush
 @section('content')
 <div class="content-wrapper wa-inbox-wrapper">
+@include('admin.whatsapp.connection-alert')
 @include('admin.whatsapp.chat-pane')
 </div>
 @endsection

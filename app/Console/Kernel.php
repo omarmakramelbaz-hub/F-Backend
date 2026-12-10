@@ -49,6 +49,8 @@ class Kernel extends ConsoleKernel
         $schedule->command('chat-menu:dispatch-orders')->everyMinute()->withoutOverlapping(5);
         // A chat answered from any device (dashboard, phone app, Business Suite) stops counting as unread.
         $schedule->command('inbox:mark-answered')->everyMinute()->withoutOverlapping(5);
+        // Notice a WhatsApp Cloud API disconnect within minutes: inbox banner + Owner email.
+        $schedule->command('whatsapp:check-connection')->everyTenMinutes()->withoutOverlapping(5);
         $schedule->command('dashboard-push:dispatch')->everyMinute()->withoutOverlapping(2);
         $schedule->command('order-board:advance')->everyMinute()->withoutOverlapping(5);
         $schedule->command('order-payments:reconcile --apply --limit=5')->everyFiveMinutes()->withoutOverlapping(5);
