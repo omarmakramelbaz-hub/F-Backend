@@ -30,6 +30,22 @@ class ReceiptBrandingTest extends TestCase
         $this->assertSame(ReceiptBranding::DEFAULT, ReceiptBranding::for(null));
     }
 
+    public function test_toscanini_items_print_without_a_unit_and_the_technician_label(): void
+    {
+        $receipt = ['number' => 'TA-1', 'created_at' => '2026-12-10T10:00:00Z', 'channel' => 'takeaway', 'cashier' => ['name' => ''],
+            'context' => ['barber_name' => 'أحمد'], 'payment_method' => 'cash', 'payment_label' => 'كاش', 'show_cash_tender' => false,
+            'items' => [['name' => 'قص شعر', 'quantity' => '1.000', 'quantity_mode' => 'weight', 'unit_price' => '150.00', 'total' => '150.00']],
+            'subtotal' => '150.00', 'discount' => '0.00', 'service' => '0.00', 'delivery' => '0.00', 'tax' => '0.00', 'total' => '150.00'];
+        $render = fn ($branch) => view('admin.printing.receipt', ['receipt' => $receipt + ['branch' => ['value' => $branch, 'name' => 'فرع']],
+            'kitchenCopy' => false, 'preview' => false])->render();
+        $toscanini = $render('f:364');
+        $this->assertStringNotContainsString(__('takeaway.kg'), $toscanini);
+        $this->assertStringContainsString('<bdi>1</bdi></span>', $toscanini);
+        $this->assertStringContainsString('الفني', $toscanini);
+        $this->assertStringNotContainsString('الحلاق', $toscanini);
+        $this->assertStringContainsString(__('takeaway.kg'), $render('f:100'));
+    }
+
     public function test_desktop_printing_embeds_the_toscanini_logo(): void
     {
         $html = ReceiptBranding::inlineLogos($this->render('f:364'));

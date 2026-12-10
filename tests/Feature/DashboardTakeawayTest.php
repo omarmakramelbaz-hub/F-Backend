@@ -209,6 +209,18 @@ class DashboardTakeawayTest extends TestCase
         $this->assertArrayNotHasKey('contents',$items[1]);
     }
 
+    public function test_a_service_branch_sells_by_the_piece_and_others_keep_the_cashier_choice(): void
+    {
+        DB::table('resturants')->insert(['id'=>364,'user_id'=>10,'parent_id'=>null,'name'=>'توسكانيني']);
+        DB::table('resturant_products')->insert(['id'=>8,'resturant_id'=>364,'product_id'=>501,'category_id'=>1,'product_name'=>'قص شعر',
+            'product_price'=>'150.00','status'=>'show','price'=>'{}','created_at'=>now(),'updated_at'=>now()]);
+        $this->actingAs($this->actor(),'admin');
+        $service = collect($this->getJson(route('takeaway.catalog',['branch'=>'f:364','per_page'=>40]))->assertOk()->json('items'))->keyBy('id');
+        $this->assertSame('piece',$service[8]['quantity_mode']);
+        $goods = collect($this->getJson(route('takeaway.catalog',['branch'=>'f:100','per_page'=>40]))->assertOk()->json('items'))->keyBy('id');
+        $this->assertSame('select',$goods[1]['quantity_mode']);
+    }
+
     public function test_callcenter_order_admin_can_sell_across_branches_without_financial_settings_grant(): void
     {
         $access = app(TakeawayAccess::class);
