@@ -90,7 +90,7 @@ button{font-family:inherit;cursor:pointer}
 .sheet footer .nx{background:#efe5d6;color:var(--wine)}
 .foot{text-align:center;color:var(--muted);font-size:13px;margin:26px 0 8px}
 .foot a{color:var(--wine);font-weight:800;text-decoration:none}
-.pay{margin:22px 0 0;padding:16px;background:#fff;border:1px solid var(--line);border-radius:18px}
+.pay{margin:14px 0 0;padding:16px;background:#fff;border:1px solid var(--line);border-radius:18px}
 .pay h2{margin:0 0 4px;font-size:19px;color:var(--wine)}
 .pay>p{margin:0 0 12px;color:var(--muted);font-size:13.5px;line-height:1.6}
 .pay a.pm{display:flex;align-items:center;gap:12px;padding:10px 12px;margin-top:9px;border:1px solid var(--line);border-radius:14px;text-decoration:none;color:var(--ink)}
@@ -100,9 +100,6 @@ button{font-family:inherit;cursor:pointer}
 .pay a.pm .go{margin-inline-start:auto;font-size:20px;color:var(--wine)}
 .pay a.ip{background:#f6f0fa;border-color:#ddd2e9}
 .pay a.vf{background:#fff3f1;border-color:#f1d2cd}
-.pay .num{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:10px 12px;background:var(--paper);border-radius:12px;font-size:14px;color:var(--muted)}
-.pay .num b{color:var(--ink);font-size:17px;letter-spacing:.5px}
-.pay .num button{white-space:nowrap;flex:none;border:0;border-radius:10px;padding:8px 12px;background:var(--wine);color:var(--gold2);font-weight:800;font-size:13px}
 </style>
 </head>
 <body>
@@ -115,15 +112,14 @@ button{font-family:inherit;cursor:pointer}
 <div class="wrap">
   <button class="cta" id="openPicker" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg>اختار قصة الشعر والدقن</button>
   <div class="picked" id="picked"></div>
-  <div id="services"></div>
-  <p class="note">الأسعار بالجنيه المصري وممكن تختلف حسب طول الشعر. اختيار القصة والخدمات بيتبعت للمحل على الواتساب، وبعدها هنرد عليك بالميعاد.</p>
   <section class="pay" aria-labelledby="payTitle">
     <h2 id="payTitle">ادفع أونلاين</h2>
     <p>دوس على الخدمة وهتفتحلك صفحة التحويل لحسابنا على طول.</p>
     <a class="pm ip" href="https://ipn.eg/S/omarmakramelmorsy/instapay/1EVULF" target="_blank" rel="noopener noreferrer"><img src="/toscanini/pay-instapay.png" alt="إنستا باي"><span><b>إنستا باي</b><small>افتح رابط التحويل</small></span><span class="go" aria-hidden="true">↗</span></a>
     <a class="pm vf" href="http://vf.eg/vfcash?id=mt&amp;qrId=SMdtgE" target="_blank" rel="noopener noreferrer"><img src="/toscanini/pay-vodafone-cash.png" alt="فودافون كاش"><span><b>فودافون كاش</b><small>افتح رابط التحويل</small></span><span class="go" aria-hidden="true">↗</span></a>
-    <div class="num"><span>رقم التحويل للخدمتين: <b dir="ltr">01064464499</b></span><button type="button" id="copyPay">نسخ الرقم</button></div>
   </section>
+  <div id="services"></div>
+  <p class="note">الأسعار بالجنيه المصري وممكن تختلف حسب طول الشعر. اختيار القصة والخدمات بيتبعت للمحل على الواتساب، وبعدها هنرد عليك بالميعاد.</p>
   <p class="foot">توسكانيني ·<a href="tel:01050007771" dir="ltr">0105 000 7771</a></p>
 </div>
 
@@ -268,9 +264,6 @@ document.getElementById('send').onclick=function(){var names=Object.keys(picked)
  if(!style.hair&&!style.beard&&!names.length)m.push('عايز أعرف المواعيد المتاحة.');
  window.open('https://wa.me/'+WA+'?text='+encodeURIComponent(m.join('\n')),'_blank');};
 update();
-var cp=document.getElementById('copyPay');
-cp.onclick=function(){var n='01064464499',done=function(){cp.textContent='اتنسخ ✓';setTimeout(function(){cp.textContent='نسخ الرقم';},1800);};
- if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(n).then(done,function(){prompt('انسخ الرقم:',n);});}else{prompt('انسخ الرقم:',n);}};
 })();
 </script>
 </body>
