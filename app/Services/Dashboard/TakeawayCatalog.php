@@ -192,7 +192,7 @@ class TakeawayCatalog
         }
         $product = ['id'=>(int) $row->id, 'name'=>(string) $row->{$this->nameColumn($branch)}, 'price'=>$price, 'unit_price'=>$price,
             'available'=>$available, 'image_url'=>$branch['kind'] === 'gs' && !empty($row->image_path) ? Storage::disk('public')->url($row->image_path) : $image,
-            'unit'=>$branch['kind'] === 'gs' ? (string) ($row->unit ?? '') : '', 'quantity_mode'=>'select',
+            'unit'=>$branch['kind'] === 'gs' ? (string) ($row->unit ?? '') : '', 'quantity_mode'=>\App\Support\ServiceBranches::is($branch) ? 'piece' : 'select',
             'category_id'=>$row->category_id ?? null, 'options'=>$options, 'revision'=>$row->revision ?? null];
         if ($branch['kind'] === 'f') {
             // A package (باقة) lists the services it includes in its description; the cashier sees them on its card.
