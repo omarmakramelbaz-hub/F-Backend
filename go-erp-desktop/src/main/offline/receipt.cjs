@@ -10,6 +10,11 @@ const path = require('node:path');
 const labels = require('./labels.json');
 
 const STYLE = fs.readFileSync(path.join(__dirname, 'receipt.css'), 'utf8');
+// The receipt's logo by branch, as the dashboard's App\Support\ReceiptBranding: Toscanini's own, Fasakhansta for the rest.
+const RECEIPT_BRANDS = {
+  default: { logo: 'fasakhansta-logo-transparent.png', name: 'فسخانستا' },
+  'f:364': { logo: 'toscanini-logo-print.png', name: 'Toscanini' },
+};
 const CAIRO = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
@@ -119,7 +124,8 @@ function renderReceipt(receipt, { origin, preview = false, dashboardPrint = fals
   html += `<title>${e(kitchenCopy ? t('pos_service.kitchen_ticket') : t('takeaway.current_invoice'))} ${e(number)}</title>\n<style>\n${STYLE}</style>\n</head>\n<body>\n`;
   if (preview) html += `<h2 class="preview-title">${e(t('pos_service.details'))}</h2>`;
   html += `<main class="receipt ${kitchenCopy ? 'ft-kitchen ' : ''}" dir="rtl">\n<header class="ft-brand">\n`;
-  html += `<img class="ft-logo" src="${e(receipt.logo_url ?? origin + '/dashboard/branding/fasakhansta-logo-transparent.png')}" alt="فسخانستا" width="1254" height="1254">\n`;
+  const brand = RECEIPT_BRANDS[branch.value] ?? RECEIPT_BRANDS.default;
+  html += `<img class="ft-logo" src="${e(receipt.logo_url ?? origin + '/dashboard/branding/' + brand.logo)}" alt="${e(brand.name)}" width="1254" height="1254">\n`;
   html += `<p class="ft-branch">${e(branch.name)}</p>\n`;
   if (filled(branch.address)) html += `<p class="ft-contact-line">${e(branch.address)}</p>`;
   if (filled(branch.phone)) html += `<p class="ft-contact-line"><bdi>${e(branch.phone)}</bdi></p>`;
