@@ -51,7 +51,7 @@ class DashboardTakeawayTest extends TestCase
         Schema::create('resturant_products', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('resturant_id'); $t->unsignedBigInteger('product_id');
             $t->unsignedBigInteger('category_id'); $t->string('product_name'); $t->decimal('product_price',14,2);
-            $t->text('price'); $t->string('status'); $t->timestamps();
+            $t->text('price'); $t->text('product_description')->nullable(); $t->string('status'); $t->timestamps();
         });
         Schema::create('product_features', function (Blueprint $t) {$t->id(); $t->unsignedBigInteger('product_id'); $t->string('name');});
         Schema::create('pending_vendors', function (Blueprint $t) {$t->id(); $t->string('profession_key'); $t->string('status');});
@@ -196,6 +196,17 @@ class DashboardTakeawayTest extends TestCase
         $this->assertFalse($options->has('f:1004:base'));
         $this->assertCount(0,$this->getJson(route('takeaway.catalog',['branch'=>'f:100','search'=>'صنف 3']))->assertOk()->json('items'));
         $this->getJson(route('takeaway.catalog',['branch'=>'f:101']))->assertNotFound();
+    }
+
+    public function test_catalog_shows_package_contents_only_on_packages(): void
+    {
+        DB::table('resturant_products')->where('id',1)->update(['product_description'=>'وصف صنف عادي']);
+        DB::table('resturant_products')->insert(['id'=>7,'resturant_id'=>100,'product_id'=>501,'category_id'=>1,'product_name'=>'باقة كلاسيك',
+            'product_price'=>'200.00','status'=>'show','price'=>'{}','product_description'=>"شعر +  دقن\n+ استشوار",'created_at'=>now(),'updated_at'=>now()]);
+        $this->actingAs($this->actor(),'admin');
+        $items = collect($this->getJson(route('takeaway.catalog',['branch'=>'f:100','per_page'=>40]))->assertOk()->json('items'))->keyBy('id');
+        $this->assertSame('شعر + دقن + استشوار',$items[7]['contents']);
+        $this->assertArrayNotHasKey('contents',$items[1]);
     }
 
     public function test_callcenter_order_admin_can_sell_across_branches_without_financial_settings_grant(): void

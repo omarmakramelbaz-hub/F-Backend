@@ -456,10 +456,12 @@
         var card = node('article', 'tp-product-card');
         var button = node('button', 'tp-product'); button.type = 'button'; button.dataset.posProduct = product.id;
         button.disabled = !product.available || !permissions.can_checkout || isLocked(); if (!product.available) button.dataset.unavailable = '1';
-        button.setAttribute('aria-label', product.name + ' · ' + money(product.unit_price || product.price) + ' ' + label('currency'));
+        button.setAttribute('aria-label', product.name + (typeof product.contents === 'string' && product.contents ? ' (' + product.contents + ')' : '') + ' · ' + money(product.unit_price || product.price) + ' ' + label('currency'));
         if (product.image_url) { var image = node('img', 'tp-product-image'); image.src = product.image_url; image.alt = ''; image.loading = 'lazy'; image.addEventListener('error', function () { var placeholder = node('span', 'tp-product-image tp-product-no-image'); placeholder.appendChild(node('i', 'fas fa-fish')); image.replaceWith(placeholder); }, { once: true }); button.appendChild(image); }
         else { var placeholder = node('span', 'tp-product-image tp-product-no-image'); placeholder.appendChild(node('i', 'fas fa-fish')); button.appendChild(placeholder); }
         var copy = node('span', 'tp-product-copy'); copy.appendChild(node('strong', 'tp-product-name', product.name));
+        // A package card lists the services it includes.
+        if (typeof product.contents === 'string' && product.contents) { var contents = node('span', 'tp-product-contents', product.contents); contents.title = product.contents; copy.appendChild(contents); }
         var price = node('span', 'tp-product-price'); price.appendChild(node('bdi', '', money(product.unit_price || product.price))); price.appendChild(document.createTextNode(' ' + label('currency'))); copy.appendChild(price);
         var unit = node('span', 'tp-product-unit', !product.available ? label('unavailable') : product.unit || label('automatic_unit'));
         if(product.stock){unit.textContent=(product.stock.label || 'الرصيد: '+product.stock.quantity+' '+product.stock.unit_label);unit.style.color=product.stock.negative||product.stock.quantity==='0'?'#b42318':product.stock.tracked===false?'#64748b':'#158346';}
