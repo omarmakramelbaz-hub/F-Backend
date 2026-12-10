@@ -132,15 +132,19 @@
     function renderBranches() {
         var list = $('[data-hv2-branches]'); if (!list || !today || !Array.isArray(today.branch_cards)) return;
         var art = (list.dataset.storeArt || '').split('|').filter(Boolean), averages = {};
+        var brandArt = list.dataset.toscaniniArt || '', isBrand = function (name) { return /توسكانيني|toscanini/i.test(name || ''); };
         if (week && Array.isArray(week.branch_cards)) week.branch_cards.forEach(function (b) { if (b.sales) averages[b.value] = b.sales.gross_cents / 7; });
         var total = today.sales ? today.sales.gross_cents : 0;
-        var rows = today.branch_cards.filter(function (b) { return b.sales; }).map(function (b) { return {name: b.name, value: b.value, gross: b.sales.gross_cents, count: b.sales.count || 0, avg: averages[b.value]}; })
-            .filter(function (b) { return b.gross > 0 || b.avg > 0; }).sort(function (a, b) { return b.gross - a.gross; }).slice(0, 4);
+        // Every branch with sales gets a card; the row scrolls sideways once there are more than five.
+        // Fasakhansta branches come first by sales, Toscanini (another brand) after them.
+        var rows = today.branch_cards.filter(function (b) { return b.sales; }).map(function (b) { return {name: b.name, value: b.value, gross: b.sales.gross_cents, count: b.sales.count || 0, avg: averages[b.value], brand: isBrand(b.name)}; })
+            .filter(function (b) { return b.gross > 0 || b.avg > 0; }).sort(function (a, b) { return (a.brand - b.brand) || (b.gross - a.gross); });
         list.replaceChildren();
         if (!rows.length) { list.appendChild(el('li', 'لسه مفيش مبيعات النهارده.', 'hv2-empty')); return; }
-        rows.forEach(function (r, i) {
-            var li = el('li', undefined, 'hv3-store'), img = el('img');
-            img.src = art[i % art.length] || ''; img.alt = ''; img.width = 128; img.height = 56; img.loading = 'lazy';
+        var plain = 0;
+        rows.forEach(function (r) {
+            var li = el('li', undefined, 'hv3-store' + (r.brand ? ' is-toscanini' : '')), img = el('img');
+            img.src = (r.brand && brandArt) || art[plain++ % art.length] || ''; img.alt = ''; img.width = 128; img.height = 56; img.loading = 'lazy';
             var money = el('span', undefined, 'hv3-store-money'); money.append(el('span', short(r.gross) + ' ج'));
             if (total > 0) money.appendChild(el('em', Math.round(r.gross / total * 100) + '%'));
             money.title = 'نصيب الفرع من مبيعات النهارده';
