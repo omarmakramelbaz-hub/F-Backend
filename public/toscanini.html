@@ -17,15 +17,15 @@ button{font-family:inherit;cursor:pointer}
 .wrap{max-width:720px;margin:0 auto}
 
 /* hero */
-.hero{position:relative;color:#fff;min-height:330px;display:flex;align-items:flex-end;background:#2a070d url('/storage/resturants/3605/hair.jpg') center 30%/cover}
+.hero{position:relative;color:#fff;min-height:220px;display:flex;align-items:flex-end;background:#2a070d url('/storage/resturants/3605/hair.jpg') center 30%/cover}
 .hero:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(42,7,13,.35) 0,rgba(42,7,13,.75) 55%,var(--wine) 100%)}
-.hero .in{position:relative;padding:26px 20px 24px;width:100%;max-width:720px;margin:0 auto;display:flex;align-items:center;gap:16px}
+.hero .in{position:relative;padding:18px 20px 20px;width:100%;max-width:720px;margin:0 auto;display:flex;align-items:center;gap:16px}
 .hero img{width:84px;height:84px;border-radius:50%;border:2px solid var(--gold);flex:none}
 .hero h1{font-family:'Playfair Display',serif;font-size:34px;letter-spacing:2px;color:var(--gold2);line-height:1}
 .hero h1 small{display:block;font-family:Cairo,sans-serif;font-size:17px;letter-spacing:0;color:#fff;margin-top:6px;font-weight:700}
 .hero p{font-size:14px;opacity:.85;margin-top:4px}
 
-.cta{display:block;margin:-2px 16px 0;position:relative;z-index:2;background:linear-gradient(135deg,var(--gold),#b98d1c);color:var(--wine);border:0;border-radius:18px;padding:16px 18px;font-size:20px;font-weight:900;box-shadow:0 10px 24px rgba(74,12,22,.25);width:calc(100% - 32px);max-width:688px;margin-inline:auto;display:flex;align-items:center;justify-content:center;gap:10px;transform:translateY(-22px)}
+.cta{display:block;margin:-2px 16px 0;position:relative;z-index:2;background:linear-gradient(135deg,rgba(212,175,55,.5),rgba(185,141,28,.5));border:1.5px solid rgba(212,175,55,.75)!important;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:var(--wine);border:0;border-radius:18px;padding:16px 18px;font-size:20px;font-weight:900;box-shadow:0 10px 24px rgba(74,12,22,.25);width:calc(100% - 32px);max-width:688px;margin-inline:auto;display:flex;align-items:center;justify-content:center;gap:10px;transform:translateY(-22px)}
 .cta svg{width:28px;height:28px}
 
 /* services */
@@ -90,14 +90,14 @@ button{font-family:inherit;cursor:pointer}
 .sheet footer .nx{background:#efe5d6;color:var(--wine)}
 .foot{text-align:center;color:var(--muted);font-size:13px;margin:26px 0 8px}
 .foot a{color:var(--wine);font-weight:800;text-decoration:none}
-.pay{margin:14px 0 0;padding:16px;background:#fff;border:1px solid var(--line);border-radius:18px}
-.pay h2{margin:0 0 4px;font-size:19px;color:var(--wine)}
-.pay>p{margin:0 0 12px;color:var(--muted);font-size:13.5px;line-height:1.6}
-.pay a.pm{display:flex;align-items:center;gap:12px;padding:10px 12px;margin-top:9px;border:1px solid var(--line);border-radius:14px;text-decoration:none;color:var(--ink)}
-.pay a.pm img{width:96px;height:44px;object-fit:contain;border-radius:6px;flex:none}
-.pay a.pm b{display:block;font-size:16px}
-.pay a.pm small{display:block;color:var(--muted);font-size:12.5px}
-.pay a.pm .go{margin-inline-start:auto;font-size:20px;color:var(--wine)}
+.pay{margin:12px 16px 0;padding:12px;background:#fff;border:1px solid var(--line);border-radius:18px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pay h2{grid-column:1/-1;margin:0;font-size:16px;color:var(--wine)}
+.pay>p{display:none}
+.pay a.pm{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 8px;border:1px solid var(--line);border-radius:14px;text-decoration:none;color:var(--ink);text-align:center}
+.pay a.pm img{width:100%;max-width:120px;height:40px;object-fit:contain;border-radius:6px}
+.pay a.pm b{display:block;font-size:15px}
+.pay a.pm small{display:block;color:var(--muted);font-size:12px}
+.pay a.pm .go{display:none}
 .pay a.ip{background:#f6f0fa;border-color:#ddd2e9}
 .pay a.vf{background:#fff3f1;border-color:#f1d2cd}
 </style>
@@ -110,7 +110,7 @@ button{font-family:inherit;cursor:pointer}
 </div></section>
 
 <div class="wrap">
-  <button class="cta" id="openPicker" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg>اختار قصة الشعر والدقن</button>
+  <button class="cta" id="openPicker" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg>كتالوج قصات توسكانيني</button>
   <div class="picked" id="picked"></div>
   <section class="pay" aria-labelledby="payTitle">
     <h2 id="payTitle">ادفع أونلاين</h2>
