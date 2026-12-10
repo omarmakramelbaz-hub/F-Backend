@@ -11,6 +11,7 @@ const labels = require('./labels.json');
 
 const STYLE = fs.readFileSync(path.join(__dirname, 'receipt.css'), 'utf8');
 // The receipt's logo by branch, as the dashboard's App\Support\ReceiptBranding: Toscanini's own, Fasakhansta for the rest.
+const SERVICE_BRANCHES = new Set(['f:364']);
 const RECEIPT_BRANDS = {
   default: { logo: 'fasakhansta-logo-transparent.png', name: 'فسخانستا' },
   'f:364': { logo: 'toscanini-logo-print.png', name: 'Toscanini' },
@@ -85,7 +86,9 @@ function itemRows(receipt, kitchenCopy, showUnitPrices) {
   for (const item of receipt.items) {
     let quantity = item.display_quantity ?? (item.quantity_mode === 'piece' ? String(item.quantity).split('.')[0] : item.quantity);
     if (String(quantity).includes('.')) quantity = String(quantity).replace(/0+$/, '').replace(/\.+$/, '');
-    const unit = item.quantity_unit ?? (isset(item.quantity_mode) ? t('takeaway.' + (item.quantity_mode === 'weight' ? 'kg' : 'piece')) : '');
+    // A service branch (Toscanini) counts, never weighs: no unit, as the dashboard's App\Support\ServiceBranches.
+    const unit = SERVICE_BRANCHES.has((receipt.branch || {}).value) ? ''
+      : item.quantity_unit ?? (isset(item.quantity_mode) ? t('takeaway.' + (item.quantity_mode === 'weight' ? 'kg' : 'piece')) : '');
     html += `<tr><td><span class="ft-item-label"><strong class="ft-item-name">${e(item.name)}</strong>`;
     if (filled(item.option_label)) html += `<span class="ft-option"> · ${e(item.option_label)}</span>`;
     html += `</span></td><td class="ft-qty"><span class="ft-cell-value"><bdi>${e(quantity)}</bdi>${unit !== '' ? ` <span class="ft-unit">${e(unit)}</span>` : ''}</span></td>`;
