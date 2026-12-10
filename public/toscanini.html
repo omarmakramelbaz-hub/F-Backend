@@ -37,6 +37,7 @@ button{font-family:inherit;cursor:pointer}
 .svc:first-child{border-top:0}
 .svc .ck{width:24px;height:24px;border-radius:8px;border:2px solid #cdbca5;flex:none;display:grid;place-items:center;transition:.15s}
 .svc .nm{flex:1;font-weight:700}
+.svc .inc{display:block;margin-top:3px;font-size:13px;font-weight:600;line-height:1.5;color:var(--muted)}
 .svc .pr{font-weight:900;color:var(--wine);white-space:nowrap}
 .svc .pr small{font-size:12px;color:var(--muted);font-weight:700}
 .svc.on{background:#fff8e6}
@@ -128,7 +129,7 @@ var SERVICES=[
  ['خدمات الشعر',[['شعر',150],['غسيل واستشوار',100],['حمام زيت',100],['حمام كريم',100],['صبغة شعر',150],['بخار شعر',100],['فرد شعر عادي',150],['فرد شعر بروتين',250],['كيرلي ستايل',200]]],
  ['خدمات الدقن',[['دقن',100],['صبغة دقن',100],['شمع',100],['خيط',50]]],
  ['خدمات البشرة',[['فوطة سخنة وفوطة باردة',50],['ماسك صنفرة',100],['ماسك قناع',100],['تنظيف بشرة بالبخار',100],['تنظيف بشرة بالليزر',100]]],
- ['الباقات',[['باقة كلاسيك',200],['باقة بريميوم',300],['باقة VIP',400],['باقة توسكانيني VIP',500],['الباقة الشهرية',1500],['الباقة السنوية',12000]]]
+ ['الباقات',[['باقة كلاسيك',200,'شعر + دقن + استشوار'],['باقة بريميوم',300,'شعر + دقن + تنظيف بشرة + فوطة سخنة وباردة'],['باقة VIP',400,'شعر + دقن + حمام كريم + ماسك للبشرة + تنظيف بشرة'],['باقة توسكانيني VIP',500,'زيارة واحدة'],['الباقة الشهرية',1500,'زيارات غير محدودة طوال الشهر'],['الباقة السنوية',12000,'50 زيارة على مدار السنة']]]
 ];
 /* ---------- styles: one photo per style in /toscanini/styles/{key}.jpg ---------- */
 function photo(k,alt){return '<img src="/toscanini/styles/'+k+'.jpg" alt="'+alt+'" loading="lazy" decoding="async" onerror="this.onerror=null;this.className=\'ph\';this.src=\'/storage/resturants/3604/logo.png\'">';}
@@ -189,7 +190,7 @@ var BEARD={
 var picked={},style={hair:null,beard:null},tab='hair';
 var box=document.getElementById('services');
 SERVICES.forEach(function(g){var sec=document.createElement('section');sec.className='sec';sec.innerHTML='<h2>'+g[0]+'</h2>';var l=document.createElement('div');l.className='list';
- g[1].forEach(function(it){var b=document.createElement('button');b.type='button';b.className='svc';b.innerHTML='<span class="ck"></span><span class="nm"></span><span class="pr"></span>';b.querySelector('.nm').textContent=it[0];b.querySelector('.pr').innerHTML=it[1].toLocaleString('en')+' <small>ج</small>';b.setAttribute('aria-pressed','false');
+ g[1].forEach(function(it){var b=document.createElement('button');b.type='button';b.className='svc';b.innerHTML='<span class="ck"></span><span class="nm"></span><span class="pr"></span>';b.querySelector('.nm').textContent=it[0];if(it[2]){var inc=document.createElement('span');inc.className='inc';inc.textContent=it[2];b.querySelector('.nm').appendChild(inc);}b.querySelector('.pr').innerHTML=it[1].toLocaleString('en')+' <small>ج</small>';b.setAttribute('aria-pressed','false');
   b.onclick=function(){var on=!picked[it[0]];if(on)picked[it[0]]=it[1];else delete picked[it[0]];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);update();};l.appendChild(b);});
  sec.appendChild(l);box.appendChild(sec);});
 function update(){var names=Object.keys(picked),t=names.reduce(function(s,k){return s+picked[k];},0);
