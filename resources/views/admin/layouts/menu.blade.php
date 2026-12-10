@@ -4,7 +4,7 @@
     <!--<hr>-->
     <div class="brand-link dashboard-brand">
         @include('admin.partials.go_hologram_sidebar')
-        <span class="dashboard-brand-copy"><strong>فسخانستا</strong><small>GO · {{ __('order_board.dashboard') }}</small></span>
+        <span class="dashboard-brand-copy"><strong>{{ app()->getLocale() === 'ar' ? 'فسخانستا' : 'Fasakhansta' }}</strong><small>GO · {{ __('order_board.dashboard') }}</small></span>
     </div>
     <hr>
     <!-- Sidebar -->
@@ -41,7 +41,7 @@
                     </a>
                 </li>
                 @if((config('desktop_dashboard.enabled') || config('desktop_dashboard.local')) && app(\App\Services\Dashboard\TakeawayAccess::class)->canAccess(auth('admin')->user()))
-                <li class="nav-item"><a href="{{ route('desktop-dashboard.index') }}" data-spa-off class="nav-link {{ request()->is('admin/desktop-dashboard*') ? 'active' : '' }}"><i class="nav-icon fas fa-desktop" aria-hidden="true"></i><p>برنامج الكمبيوتر</p></a></li>
+                <li class="nav-item"><a href="{{ route('desktop-dashboard.index') }}" data-spa-off class="nav-link {{ request()->is('admin/desktop-dashboard*') ? 'active' : '' }}"><i class="nav-icon fas fa-desktop" aria-hidden="true"></i><p>{{ app()->getLocale() === 'ar' ? 'برنامج الكمبيوتر' : 'Desktop app' }}</p></a></li>
                 @endif
                 @if(app(\App\Services\Dashboard\OrderBoardService::class)->canAccess(auth('admin')->user()))
                     <li class="nav-item">
@@ -78,26 +78,26 @@
                         @endif
                     </p></a></li>
                     @if(count(app(\App\Services\Dashboard\BranchStock::class)->branches(auth('admin')->user())))
-                    <li class="nav-item"><a href="{{ route('branch-stock.index') }}" class="nav-link {{ request()->is('admin/branch-stock*') ? 'active' : '' }}"><i class="nav-icon fas fa-boxes"></i><p>إضافة بضاعة</p></a></li>
+                    <li class="nav-item"><a href="{{ route('branch-stock.index') }}" class="nav-link {{ request()->is('admin/branch-stock*') ? 'active' : '' }}"><i class="nav-icon fas fa-boxes"></i><p>{{ app()->getLocale() === 'ar' ? 'إضافة بضاعة' : 'Add stock' }}</p></a></li>
                     @endif
                     @if(count(app(\App\Services\Dashboard\BranchShiftClosing::class)->branches(auth('admin')->user())))
-                    <li class="nav-item"><a href="{{ route('branch-shifts.index') }}" class="nav-link {{ request()->is('admin/branch-shifts*') ? 'active' : '' }}"><i class="nav-icon fas fa-cash-register"></i><p>تقفيل الوردية</p></a></li>
+                    <li class="nav-item"><a href="{{ route('branch-shifts.index') }}" class="nav-link {{ request()->is('admin/branch-shifts*') ? 'active' : '' }}"><i class="nav-icon fas fa-cash-register"></i><p>{{ app()->getLocale() === 'ar' ? 'تقفيل الوردية' : 'Shift closing' }}</p></a></li>
                     @endif
                     @if(in_array(auth('admin')->user()->account_type,['admin','vendor','resturant_owner']))
-                    <li class="nav-item"><a href="{{ route('employees.index') }}" class="nav-link {{ request()->is('admin/employees*')?'active':'' }}"><i class="nav-icon fas fa-user-clock"></i><p>الموظفون والرواتب</p></a></li>
+                    <li class="nav-item"><a href="{{ route('employees.index') }}" class="nav-link {{ request()->is('admin/employees*')?'active':'' }}"><i class="nav-icon fas fa-user-clock"></i><p>{{ app()->getLocale() === 'ar' ? 'الموظفون والرواتب' : 'Employees & payroll' }}</p></a></li>
                     @endif
                     <li class="nav-item">
                         <a href="{{ route('branch-orders.index') }}" class="nav-link {{ request()->is('admin/branch-orders') ? 'active' : '' }}">
                             <i class="nav-icon fas fa-store"></i><p>{{ __('branch_orders.title') }}</p>
                         </a>
                     </li>
-                    @foreach(['delivery-companies'=>'شركات الدليفري','customers'=>'قائمة العملاء'] as $module=>$title)
+                    @foreach((app()->getLocale() === 'ar' ? ['delivery-companies'=>'شركات الدليفري','customers'=>'قائمة العملاء'] : ['delivery-companies'=>'Delivery companies','customers'=>'Customer list']) as $module=>$title)
                     <li class="nav-item"><a href="{{ route($module.'.index') }}" class="nav-link {{ request()->is('admin/'.$module.'*')?'active':'' }}"><i class="nav-icon fas {{ $module==='customers'?'fa-address-book':'fa-shipping-fast' }}"></i><p>{{ $title }}</p></a></li>
                     @endforeach
                     <li class="nav-item"><a href="{{ route('print-settings.index') }}" class="nav-link {{ request()->is('admin/print-settings*') ? 'active' : '' }}"><i class="nav-icon fas fa-print"></i><p>{{ __('printing.title') }}</p></a></li>
                 @endif
                 @if(auth('admin')->user()->account_type === 'admin' && (auth('admin')->id() === 1 || auth('admin')->user()->can('resturant-list')))
-                <li class="nav-item"><a href="{{ route('go-stores.index') }}" class="nav-link {{ request()->is('admin/go-stores*') ? 'active' : '' }}"><i class="nav-icon fas fa-store"></i><p>متاجر GO</p></a></li>
+                <li class="nav-item"><a href="{{ route('go-stores.index') }}" class="nav-link {{ request()->is('admin/go-stores*') ? 'active' : '' }}"><i class="nav-icon fas fa-store"></i><p>{{ app()->getLocale() === 'ar' ? 'متاجر GO' : 'GO stores' }}</p></a></li>
                 @endif
                 @include('admin.meta.sidebar')
 <!-- الاعدادات -->
@@ -115,7 +115,7 @@
                         <a href="{{ url('/admin/app-update') }}"
                             class="nav-link {{ request()->is('admin/app-update') ? 'active' : '' }}">
                             <i class="fas fa-mobile-alt nav-icon"></i>
-                            <p>تحديث التطبيق الإجباري</p>
+                            <p>{{ app()->getLocale() === 'ar' ? 'تحديث التطبيق الإجباري' : 'Forced app update' }}</p>
                         </a>
                     </li>
                 @endif
@@ -346,7 +346,7 @@
                         <a href="#" class="nav-link">
                             <i class="nav-icon fa-solid fa-person-biking"></i>
                             <p>
-                                الشركاء
+                                {{ app()->getLocale() === 'ar' ? 'الشركاء' : 'Partners' }}
                                 <i class="fas fa-angle-down left"></i>
                             </p>
                         </a>
@@ -356,7 +356,7 @@
                                     <a href="{{ url('/admin/users?account_type=delegate') }}"
                                         class="nav-link {{ request()->is('admin/users?account_type=delegate') ? 'active' : '' }}">
                                         <i class="fas fa-eye nav-icon"></i>
-                                        <p>عرض كل الشركاء</p>
+                                        <p>{{ app()->getLocale() === 'ar' ? 'عرض كل الشركاء' : 'All partners' }}</p>
                                     </a>
                                 </li>
                             @endcan
@@ -365,7 +365,7 @@
                                     <a href="{{ url('/admin/users/create?account_type=delegate') }}"
                                         class="nav-link {{ request()->is('admin/users/create?account_type=delegate') ? 'active' : '' }}">
                                         <i class="fas fa-plus nav-icon"></i>
-                                        <p>إضافة شريك</p>
+                                        <p>{{ app()->getLocale() === 'ar' ? 'إضافة شريك' : 'Add partner' }}</p>
                                     </a>
                                 </li>
                             @endcan
@@ -427,7 +427,7 @@
                         <a href="#" class="nav-link">
                             <i class="nav-icon fas fa-question-circle"></i>
                             <p>
-                                طلبات انضمام الشركاء
+                                {{ app()->getLocale() === 'ar' ? 'طلبات انضمام الشركاء' : 'Partner join requests' }}
                                 <i class="fas fa-angle-down left"></i>
                             </p>
                         </a>
@@ -436,7 +436,7 @@
                                 <a href="{{ url('/admin/pending_vendors') }}"
                                     class="nav-link {{request()->is('admin/pending_vendors') ? 'active' : ''}}">
                                     <i class="fas fa-eye nav-icon"></i>
-                                    <p>عرض طلبات انضمام الشركاء</p>
+                                    <p>{{ app()->getLocale() === 'ar' ? 'عرض طلبات انضمام الشركاء' : 'View partner join requests' }}</p>
                                 </a>
                             </li>
 
