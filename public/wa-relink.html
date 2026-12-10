@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>إعادة ربط واتساب بالداشبورد</title>
+<style>
+  body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#0f1115;color:#e9e9ea;display:flex;min-height:100vh;align-items:center;justify-content:center}
+  main{max-width:520px;width:100%;padding:28px 22px}
+  h1{font-size:22px;margin:0 0 10px}
+  p,li{line-height:1.7;color:#c9cad0}
+  ol{padding-inline-start:20px}
+  button{width:100%;margin-top:18px;padding:14px;border:0;border-radius:10px;background:#25d366;color:#08240f;font-size:17px;font-weight:700;cursor:pointer}
+  button:disabled{opacity:.5;cursor:default}
+  #status{margin-top:18px;padding:14px;border-radius:10px;background:#1a1d24;white-space:pre-wrap;font-family:ui-monospace,Consolas,monospace;font-size:14px;direction:ltr;text-align:left;display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>إعادة ربط واتساب بيزنس بالداشبورد</h1>
+  <p>الصفحة دي بترجّع ربط رقم الواتساب بالداشبورد، والرقم بيفضل شغال على تطبيق واتساب بيزنس على الموبايل.</p>
+  <ol>
+    <li>اضغط الزرار وسجّل دخول بحساب فيسبوك اللي بيدير البيزنس.</li>
+    <li>اختار «ربط تطبيق واتساب بيزنس الموجود» ودخّل رقم الواتساب.</li>
+    <li>افتح واتساب بيزنس على الموبايل: هتوصلك رسالة من حساب Facebook Business، اضغط فيها «Connect to the Business Platform» وكمّل.</li>
+  </ol>
+  <button id="go" disabled>جاري التحميل…</button>
+  <div id="status"></div>
+</main>
+<script>
+(function () {
+  var APP_ID = '2177982783065133';
+  var CONFIG_ID = '1713814897452467';
+  var btn = document.getElementById('go');
+  var box = document.getElementById('status');
+  var result = {};
+
+  function show(line) {
+    box.style.display = 'block';
+    box.textContent += line + '\n';
+  }
+
+  window.addEventListener('message', function (event) {
+    if (typeof event.origin !== 'string' || !/^https:\/\/([a-z0-9-]+\.)*facebook\.com$/.test(event.origin)) return;
+    var data;
+    try { data = JSON.parse(event.data); } catch (e) { return; }
+    if (!data || data.type !== 'WA_EMBEDDED_SIGNUP') return;
+    result.event = data.event;
+    if (data.data) {
+      if (data.data.waba_id) result.waba_id = String(data.data.waba_id);
+      if (data.data.phone_number_id) result.phone_number_id = String(data.data.phone_number_id);
+      if (data.data.current_step) result.current_step = data.data.current_step;
+      if (data.data.error_message) result.error = data.data.error_message;
+    }
+    document.body.setAttribute('data-wa-result', JSON.stringify(result));
+    show('event: ' + data.event
+      + (result.waba_id ? '\nwaba_id: ' + result.waba_id : '')
+      + (result.phone_number_id ? '\nphone_number_id: ' + result.phone_number_id : '')
+      + (result.current_step ? '\nstep: ' + result.current_step : '')
+      + (result.error ? '\nerror: ' + result.error : ''));
+  });
+
+  window.fbAsyncInit = function () {
+    FB.init({ appId: APP_ID, autoLogAppEvents: true, xfbml: false, version: 'v25.0' });
+    btn.disabled = false;
+    btn.textContent = 'ابدأ الربط';
+  };
+
+  btn.addEventListener('click', function () {
+    btn.disabled = true;
+    FB.login(function (response) {
+      var ok = !!(response && response.authResponse && response.authResponse.code);
+      document.body.setAttribute('data-wa-login', ok ? 'code' : 'cancelled');
+      show(ok ? 'login: done' : 'login: cancelled or failed');
+      btn.disabled = false;
+      btn.textContent = 'ابدأ الربط تاني';
+    }, {
+      config_id: CONFIG_ID,
+      response_type: 'code',
+      override_default_response_type: true,
+      extras: { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' }
+    });
+  });
+}());
+</script>
+<script async defer crossorigin="anonymous" src="https://connect.facebook.net/en_US/sdk.js"></script>
+</body>
+</html>
