@@ -222,4 +222,13 @@ async function print(BrowserWindow, html, settings = {}, source = {}) {
   });
 }
 
-module.exports = { receipt, kitchen, bill, report, print, render, paper, quantityLabel, printError };
+/**
+ * A dashboard print goes to the receipt printer, except a delivery order's kitchen ticket sent by the office (call
+ * center): the dashboard marks it «pos-kitchen-office», and it goes to the kitchen printer when one is chosen.
+ */
+function dashboardSettings(settings, html) {
+  const office = /<html\b[^>]*\bdata-dashboard-receipt\s*=\s*["']pos-kitchen-office["']/i.test(String(html || ''));
+  return office && settings.kitchen_printer ? { ...settings, printer: settings.kitchen_printer } : settings;
+}
+
+module.exports = { receipt, kitchen, bill, report, print, render, paper, quantityLabel, printError, dashboardSettings };

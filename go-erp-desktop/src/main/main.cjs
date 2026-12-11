@@ -872,7 +872,7 @@ ipcMain.on('dashboard:print-receipt', async (event, values) => {
   if (process.env.GOERP_DEBUG_SYNC) console.log('[goerp] print request, printer:', settings.printer || '(none)');
   if (!settings.printer) return;
   const html = inlineImages(values.html.replace(/<script\b[\s\S]*?<\/script\s*>/gi, ''), values.base);
-  const result = await printing.print(BrowserWindow, html, settings, { partition: 'persist:dashboard', baseURL: values.base });
+  const result = await printing.print(BrowserWindow, html, printing.dashboardSettings(settings, values.html), { partition: 'persist:dashboard', baseURL: values.base });
   if (!result.ok && result.error) notifyDashboard({ type: 'print-error', error: result.error });
 });
 
