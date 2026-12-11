@@ -40,6 +40,11 @@ button{font-family:inherit;cursor:pointer}
 .svc .inc{display:block;margin-top:3px;font-size:13px;font-weight:600;line-height:1.5;color:var(--muted)}
 .svc .pr{font-weight:900;color:var(--wine);white-space:nowrap}
 .svc .pr small{font-size:12px;color:var(--muted);font-weight:700}
+.svc .sp{width:56px;height:56px;border-radius:12px;object-fit:cover;flex:none;background:#f3ead9}
+.opts{display:none;gap:8px;padding:0 16px 14px;background:#fff8e6}.opts.show{display:flex}
+.opts button{flex:1;border:2px solid #cdbca5;background:#fff;border-radius:12px;padding:10px 4px;font-size:16px;font-weight:900;color:var(--wine)}
+.opts button small{font-size:12px;font-weight:700}
+.opts button.on{background:var(--wine);border-color:var(--wine);color:var(--gold2)}
 .svc.on{background:#fff8e6}
 .svc.on .ck{background:var(--wine);border-color:var(--wine)}
 .svc.on .ck:after{content:"";width:6px;height:11px;border:solid var(--gold2);border-width:0 3px 3px 0;transform:rotate(45deg) translate(-1px,-1px)}
@@ -141,8 +146,9 @@ button{font-family:inherit;cursor:pointer}
 <script>
 (function(){
 var WA='201050007771';
+var PHOTOS={'فرد شعر بروتين':'protein','حلاقة شعر أطفال':'kids'};
 var SERVICES=[
- ['خدمات الشعر',[['شعر',150],['غسيل واستشوار',100],['حمام زيت',100],['حمام كريم',100],['صبغة شعر',150],['بخار شعر',100],['فرد شعر عادي',150],['فرد شعر بروتين',250],['كيرلي ستايل',200]]],
+ ['خدمات الشعر',[['شعر',150],['حلاقة شعر أطفال',80],['غسيل واستشوار',100],['حمام زيت',100],['حمام كريم',100],['صبغة شعر',150],['بخار شعر',100],['فرد شعر عادي',150],['فرد شعر بروتين',[500,750,1000]],['كيرلي ستايل',200]]],
  ['خدمات الدقن',[['دقن',100],['صبغة دقن',100],['شمع',100],['خيط',50]]],
  ['خدمات البشرة',[['فوطة سخنة وفوطة باردة',50],['ماسك صنفرة',100],['ماسك قناع',100],['تنظيف بشرة بالبخار',100],['تنظيف بشرة بالليزر',200]]],
  ['الباقات',[['باقة كلاسيك',200,'شعر + دقن + استشوار'],['باقة بريميوم',300,'شعر + دقن + تنظيف بشرة + فوطة سخنة وباردة'],['باقة VIP',400,'شعر + دقن + حمام كريم + ماسك للبشرة + تنظيف بشرة'],['باقة توسكانيني VIP',500,'زيارة واحدة'],['الباقة الشهرية',1500,'زيارات غير محدودة طوال الشهر'],['الباقة السنوية',12000,'50 زيارة على مدار السنة']]]
@@ -237,8 +243,14 @@ var BEARD={
 var picked={},style={hair:null,beard:null},tab='hair';
 var box=document.getElementById('services');
 SERVICES.forEach(function(g){var sec=document.createElement('section');sec.className='sec';sec.innerHTML='<h2>'+g[0]+'</h2>';var l=document.createElement('div');l.className='list';
- g[1].forEach(function(it){var b=document.createElement('button');b.type='button';b.className='svc';b.innerHTML='<span class="ck"></span><span class="nm"></span><span class="pr"></span>';b.querySelector('.nm').textContent=it[0];if(it[2]){var inc=document.createElement('span');inc.className='inc';inc.textContent=it[2];b.querySelector('.nm').appendChild(inc);}b.querySelector('.pr').innerHTML=it[1].toLocaleString('en')+' <small>ج</small>';b.setAttribute('aria-pressed','false');
-  b.onclick=function(){var on=!picked[it[0]];if(on)picked[it[0]]=it[1];else delete picked[it[0]];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);update();};l.appendChild(b);});
+ g[1].forEach(function(it){var multi=Array.isArray(it[1]),b=document.createElement('button');b.type='button';b.className='svc';b.innerHTML='<span class="ck"></span><span class="nm"></span><span class="pr"></span>';b.querySelector('.nm').textContent=it[0];if(it[2]){var inc=document.createElement('span');inc.className='inc';inc.textContent=it[2];b.querySelector('.nm').appendChild(inc);}
+  if(PHOTOS[it[0]]){var im=document.createElement('img');im.className='sp';im.alt=it[0];im.loading='lazy';im.decoding='async';im.src='/toscanini/services/'+PHOTOS[it[0]]+'.jpg';im.onerror=function(){im.remove();};b.insertBefore(im,b.querySelector('.nm'));}
+  var pr=b.querySelector('.pr');function label(v){pr.innerHTML=(multi&&v==null?'من ':'')+(v==null?(multi?it[1][0]:it[1]):v).toLocaleString('en')+' <small>ج</small>';}label(null);b.setAttribute('aria-pressed','false');l.appendChild(b);
+  if(!multi){b.onclick=function(){var on=!picked[it[0]];if(on)picked[it[0]]=it[1];else delete picked[it[0]];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);update();};return;}
+  /* a service with several prices: tapping it shows the prices, tapping one picks it */
+  var o=document.createElement('div');o.className='opts';it[1].forEach(function(v){var c=document.createElement('button');c.type='button';c.innerHTML=v.toLocaleString('en')+' <small>ج</small>';
+   c.onclick=function(){picked[it[0]]=v;o.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===c);});b.classList.add('on');b.setAttribute('aria-pressed','true');label(v);update();};o.appendChild(c);});l.appendChild(o);
+  b.onclick=function(){if(picked[it[0]]!=null){delete picked[it[0]];o.classList.remove('show');o.querySelectorAll('button').forEach(function(x){x.classList.remove('on');});b.classList.remove('on');b.setAttribute('aria-pressed','false');label(null);update();}else o.classList.toggle('show');};});
  sec.appendChild(l);box.appendChild(sec);});
 function update(){var names=Object.keys(picked),t=names.reduce(function(s,k){return s+picked[k];},0);
  document.getElementById('total').textContent=t.toLocaleString('en')+' ج';
