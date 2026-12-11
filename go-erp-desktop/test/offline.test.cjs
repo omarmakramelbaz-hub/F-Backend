@@ -1730,3 +1730,14 @@ test('a Toscanini receipt shows the Toscanini logo offline; the other branches k
   // Shipped with the app, so it prints with the internet down.
   assert.ok(require('node:fs').statSync(path.join(__dirname, '..', 'src', 'main', 'offline', 'files', 'toscanini-logo-print.png')).size > 1000);
 });
+
+test('a Toscanini receipt counts its services: no kilo or piece offline; the other branches keep their unit', () => {
+  const { cases } = require(path.join(__dirname, 'fixtures', 'receipts.json'));
+  const sample = cases.find((c) => c.receipt && !c.receipt.logo_url);
+  const origin = 'https://fasakhaninja.com';
+  const items = [{ name: 'قص شعر', quantity: '1.000', quantity_mode: 'weight', unit_price: '150.00', total: '150.00' }];
+  const toscanini = renderReceipt({ ...sample.receipt, items, branch: { ...sample.receipt.branch, value: 'f:364' } }, { origin });
+  assert.doesNotMatch(toscanini, /class="ft-unit"/);
+  assert.match(toscanini, /<bdi>1<\/bdi><\/span><\/td>/);
+  assert.match(renderReceipt({ ...sample.receipt, items }, { origin }), /class="ft-unit"/);
+});
