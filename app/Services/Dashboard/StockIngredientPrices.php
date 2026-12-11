@@ -151,7 +151,7 @@ class StockIngredientPrices
             abort_unless($i, 404, 'صنف البضاعة غير موجود.');
             $label = $v['unit'] === 'kg' ? 'خامة بالوزن' : 'بضاعة بالقطعة';
             if ($i->unit === $v['unit']) return ['success' => true, 'unit' => $i->unit, 'label' => $label];
-            abort_if(in_array($i->name, ExpenseStockPurchases::CATEGORIES, true), 422, 'الصنف ده مربوط بمشتريات المصروفات بالكيلو، فمينفعش يتغير.');
+            abort_if(in_array($i->name, ExpenseStockPurchases::ingredientNames(), true), 422, 'الصنف ده مربوط بمشتريات المصروفات، فمينفعش يتغير نوعه.');
             if (Schema::hasTable('branch_stock_recipes')) {
                 $id = (int)$i->id;
                 $used = DB::table('branch_stock_recipes')->where(function ($q) use ($id) {
