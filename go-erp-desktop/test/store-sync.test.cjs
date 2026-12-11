@@ -504,3 +504,14 @@ test('the orders holding back a new setup are listed with where they are, and th
   assert.deepEqual(store.releaseBlockers(), { pending: 0, open: 0 });
   assert.deepEqual(store.openOrders(), []);
 });
+
+test('a kitchen ticket the office sends prints on the kitchen printer, other dashboard prints on the receipt printer', () => {
+  const printing = require('../src/main/printing.cjs');
+  const settings = { printer: 'Cashier', kitchen_printer: 'Kitchen', width: 72 };
+  const office = '<!doctype html>\n<html lang="ar" dir="rtl" data-dashboard-receipt="pos-kitchen-office"><body>x</body></html>';
+  const branch = '<!doctype html>\n<html lang="ar" dir="rtl" data-dashboard-receipt="pos-kitchen"><body>pos-kitchen-office</body></html>';
+  assert.equal(printing.dashboardSettings(settings, office).printer, 'Kitchen');
+  assert.equal(printing.dashboardSettings(settings, branch).printer, 'Cashier');
+  assert.equal(printing.dashboardSettings({ ...settings, kitchen_printer: '' }, office).printer, 'Cashier');
+  assert.equal(printing.dashboardSettings(settings, '<html data-dashboard-receipt="takeaway">').printer, 'Cashier');
+});

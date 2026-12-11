@@ -156,6 +156,7 @@ function drawDevicePart() {
     card('طابعات الجهاز', { 'data-go-erp-device-printers': true }, [
       el('div', { className: 'row' }, [field('طابعة الفواتير', printer), field('طابعة المطبخ', kitchen), field('عرض الورق', width)]),
       check(autoPrint, 'طباعة الفاتورة تلقائيًا بعد إنهاء البيع'), check(kitchenAuto, 'طباعة طلب المطبخ تلقائيًا مع الفاتورة'),
+      el('p', { className: 'text-muted mb-0', text: 'أوردرات الدليفري اللي جاية من المكتب بتتطبع على طابعة المطبخ لو اخترتها، وأوردرات الفرع نفسه على طابعة الفواتير.' }),
       el('div', { className: 'd-flex flex-wrap mt-2', style: 'gap:8px' }, [
         el('button', { type: 'button', className: 'btn btn-primary', text: 'حفظ إعدادات الطباعة', onclick: () => savePrint() }),
         el('button', { type: 'button', className: 'btn btn-outline-secondary', text: 'طباعة تجريبية', onclick: () => testPrint() }),

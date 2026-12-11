@@ -228,7 +228,14 @@ class PosServiceTicket
     {
         $this->tables->requireReady();$row=DB::table('pos_service_kitchen_tickets')->where('id',$id)->first();abort_unless($row,404);$this->access->branch($row->branch,$actor);
         $snapshot=json_decode($row->snapshot,true);abort_unless($snapshot['channel']===$channel,404);
-        return ['id'=>(int)$row->id,'ticket_id'=>(int)$row->ticket_id,'revision'=>(int)$row->revision,'created_at'=>$this->iso($row->created_at),'ticket'=>$snapshot];
+        return ['id'=>(int)$row->id,'ticket_id'=>(int)$row->ticket_id,'revision'=>(int)$row->revision,'created_at'=>$this->iso($row->created_at),'ticket'=>$snapshot,
+            'from_office'=>$channel==='phone'&&$this->fromOffice($row)];
+    }
+    /** A delivery order sent to the kitchen by an account other than the branch's own cashier account (the office / call center). */
+    private function fromOffice(object $row): bool
+    {
+        try{$author=\App\Models\User::find($row->actor_id);return $author!==null&&$this->access->receiverBranch($author)!==$row->branch;}
+        catch(\Throwable $e){return false;}
     }
     public function present(object $row, bool $full = true, $viewer = null): array
     {
