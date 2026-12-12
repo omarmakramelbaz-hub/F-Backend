@@ -79,18 +79,18 @@
                 var values = node.querySelector('.hud-card-values'), signature = [data.count, data.count_label, data.secondary_count, data.secondary_label, data.available].join('|');
                 node.classList.toggle('warn', !!data.warning); node.classList.toggle('unavailable', !data.available);
                 if (node.dataset.signature !== signature) {
-                    values.replaceChildren(value(data.available ? data.count : null, data.available ? data.count_label : 'غير متاح', 'hud-primary'));
+                    values.replaceChildren(value(data.available ? data.count : null, data.available ? data.count_label : (root.lang === 'en' ? 'Unavailable' : 'غير متاح'), 'hud-primary'));
                     if (data.secondary_count !== null && data.secondary_count !== undefined) values.appendChild(value(data.secondary_count, data.secondary_label, 'hud-secondary'));
                     node.dataset.signature = signature; node.classList.add('changing');
                 }
-                node.setAttribute('aria-label', data.label + ': ' + fmt(data.available ? data.count : null) + ' ' + (data.count_label || '') + (data.secondary_count !== null && data.secondary_count !== undefined ? '، ' + fmt(data.secondary_count) + ' ' + data.secondary_label : ''));
+                node.setAttribute('aria-label', data.label + ': ' + fmt(data.available ? data.count : null) + ' ' + (data.count_label || '') + (data.secondary_count !== null && data.secondary_count !== undefined ? (root.lang === 'en' ? ', ' : '، ') + fmt(data.secondary_count) + ' ' + data.secondary_label : ''));
             });
         });
         clearTimeout(renderTimer); renderTimer = setTimeout(function () { cardsByKey.forEach(function (n) { n.classList.remove('changing'); }); }, 600);
         root.querySelector('[data-hud-scope]').textContent = next.scope_label || '';
-        freshness.textContent = 'العدّادات مباشرة'; live.classList.remove('stale');
+        freshness.textContent = root.lang === 'en' ? 'Live counters' : 'العدّادات مباشرة'; live.classList.remove('stale');
     }
-    function stale() { live.classList.add('stale'); freshness.textContent = 'تعذّر التحديث · آخر أرقام متاحة'; }
+    function stale() { live.classList.add('stale'); freshness.textContent = root.lang === 'en' ? 'Update failed · last available figures' : 'تعذّر التحديث · آخر أرقام متاحة'; }
     // Server load: every 30 seconds; every 2 minutes on a device untouched for half an hour (dashboard-idle.js).
     function schedule() { clearTimeout(timer); var idle = window.GODashboardIdle; if (!disposed && !root.hidden && !document.hidden) timer = setTimeout(refresh, idle && idle.quiet && idle.quiet() ? 120000 : 30000); }
     // A page left open after a dashboard update runs old scripts: open it again once, while nobody is using the device.
@@ -127,7 +127,7 @@
     function speaking(on) {
         if (robot) robot.setSpeaking(on); var refocus = !on && document.activeElement === voiceButton;
         voiceButton.hidden = !on;
-        if (on) { voiceButton.dataset.action = 'mute'; voiceButton.textContent = 'كتم الترحيب'; voiceButton.setAttribute('aria-label', 'كتم الترحيب'); }
+        if (on) { voiceButton.dataset.action = 'mute'; voiceButton.textContent = root.lang === 'en' ? 'Mute greeting' : 'كتم الترحيب'; voiceButton.setAttribute('aria-label', voiceButton.textContent); }
         if (refocus && !root.hidden) enter.focus({preventScroll: true});
     }
     function mouth() {
@@ -160,7 +160,7 @@
             if (attempt && attempt.catch) attempt.catch(function (error) {
                 speechQueued = false; speech = null;
                 if (!error || error.name !== 'NotAllowedError') { pendingGreeting = false; return; }
-                if (!disposed && !root.hidden) { voiceButton.dataset.action = 'play'; voiceButton.textContent = 'تشغيل الترحيب'; voiceButton.setAttribute('aria-label', 'تشغيل الترحيب'); voiceButton.hidden = false; }
+                if (!disposed && !root.hidden) { voiceButton.dataset.action = 'play'; voiceButton.textContent = root.lang === 'en' ? 'Play greeting' : 'تشغيل الترحيب'; voiceButton.setAttribute('aria-label', voiceButton.textContent); voiceButton.hidden = false; }
             });
         } catch (_) { stopSpeech(); }
     }
@@ -210,7 +210,7 @@
     if (window.DashboardSPA) window.DashboardSPA.onCleanup(dispose);
     fill((boot.initial || {}).hologram);
     if (location.hash === '#branch-drawers') { setTimeout(showDrawers, 0); return; }
-    if (!metric) { freshness.textContent = 'جار تحميل العدّادات'; refresh(); } else schedule();
+    if (!metric) { freshness.textContent = root.lang === 'en' ? 'Loading counters' : 'جار تحميل العدّادات'; refresh(); } else schedule();
     if (window.DashboardOrderAlerts) alertState({detail: window.DashboardOrderAlerts.state()});
     if (root.dataset.hudCommands === '1' && window.GoHudCommands) commands = window.GoHudCommands.mount(root, {duckGreeting: stopSpeech, setSpeaking: function (on) { if (robot) robot.setSpeaking(on); }});
     wakeBackground(); enter.focus({preventScroll: true}); greeting();

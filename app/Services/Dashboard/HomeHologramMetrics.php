@@ -31,18 +31,19 @@ class HomeHologramMetrics
         $central = $actor->account_type === 'admin' && empty($actor->owner_resturant_id);
         $aggregate = $central || $actor->account_type === 'resturant_owner';
         $links = $links ?? HomeHudLinks::for($actor);
+        $t = fn (string $ar, string $en) => app()->getLocale() === "ar" ? $ar : $en;
         $specs = [
-            'employees'=>['الموظفين والرواتب', 'موظف'],
-            'customers'=>['العملاء', 'عميل'],
-            'expenses'=>['المصروفات', 'مصروف معتمد اليوم'],
-            'drawer'=>['تقفيل الوردية', 'فروع للتقفيل'],
-            'stock'=>['مخزون البضاعة', 'صنف'],
-            'ch-app'=>['طلبات التطبيق', 'في التجهيز اليوم'],
-            'ch-takeaway'=>['تيك أواي', 'طلب اليوم'],
-            'ch-phone'=>['دليفري', 'في التجهيز اليوم'],
-            'ch-dine'=>['صالة', 'في التجهيز اليوم'],
-            'pending-expenses'=>['مصروفات منتظرة', 'بانتظار الاعتماد'],
-            'drawers'=>['رصيد النقدية', 'جنيه'],
+            'employees'=>[$t('الموظفين والرواتب', 'Employees & payroll'), $t('موظف', 'employees')],
+            'customers'=>[$t('العملاء', 'Customers'), $t('عميل', 'customers')],
+            'expenses'=>[$t('المصروفات', 'Expenses'), $t('مصروف معتمد اليوم', 'approved today')],
+            'drawer'=>[$t('تقفيل الوردية', 'Shift closing'), $t('فروع للتقفيل', 'branches to close')],
+            'stock'=>[$t('مخزون البضاعة', 'Stock'), $t('صنف', 'items')],
+            'ch-app'=>[$t('طلبات التطبيق', 'App orders'), $t('في التجهيز اليوم', 'in preparation today')],
+            'ch-takeaway'=>[$t('تيك أواي', 'Takeaway'), $t('طلب اليوم', 'orders today')],
+            'ch-phone'=>[$t('دليفري', 'Delivery'), $t('في التجهيز اليوم', 'in preparation today')],
+            'ch-dine'=>[$t('صالة', 'Dine-in'), $t('في التجهيز اليوم', 'in preparation today')],
+            'pending-expenses'=>[$t('مصروفات منتظرة', 'Pending expenses'), $t('بانتظار الاعتماد', 'awaiting approval')],
+            'drawers'=>[$t('رصيد النقدية', 'Cash balance'), $t('جنيه', 'EGP')],
         ];
         if (isset($links['expenses'])) $links['pending-expenses'] = $links['expenses'];
         // The primary owner: the branches' drawer balance in place of the pending expenses; it opens the balance of
@@ -70,7 +71,7 @@ class HomeHologramMetrics
         // Delivery, dine-in and app: today's orders (the operating day) being prepared, and those finished today; every
         // branch for the owner and the admins, the branch's own for a branch account.
         $today = OperatingDay::date();
-        $finished = 'منتهية اليوم'.($aggregate ? ' · جميع الفروع' : '');
+        $finished = $t('منتهية اليوم', 'finished today').($aggregate ? $t(' · جميع الفروع', ' · all branches') : '');
         if (isset($cards['ch-app'])) {
             $app = app(OrderBoardService::class)->hologramCounts($actor, $ids, $today);
             $set('ch-app', $app['open'], $app['completed'], $finished);
@@ -109,7 +110,7 @@ class HomeHologramMetrics
             // Approved: the operating day's expenses (by their date); pending: every one still waiting, whatever its date.
             $approved = (clone $expenses)->where('status', 'approved');
             if ($this->has('branch_expenses', ['occurred_on'])) $approved->where('occurred_on', $today);
-            $set('expenses', $approved->count(), $pending, 'بانتظار الاعتماد');
+            $set('expenses', $approved->count(), $pending, $t('بانتظار الاعتماد', 'awaiting approval'));
             $set('pending-expenses', $pending);
             if (isset($cards['pending-expenses'])) $cards['pending-expenses']['warning'] = $pending > 0;
             if ($this->has('branch_expenses', ['occurred_on'])) {
@@ -127,12 +128,12 @@ class HomeHologramMetrics
         }
         if (isset($cards['stock'])) {
             [$stock, $low, $occurrences] = $this->stock($keys, $ids);
-            $set('stock', $stock, $low, 'وصلت للحد الأدنى');
+            $set('stock', $stock, $low, $t('وصلت للحد الأدنى', 'at minimum level'));
             $cards['stock']['warning'] = $low !== null && $low > 0;
             $cards['stock']['low_stock_branches'] = $occurrences;
         }
         if (isset($cards['drawer']) && $this->has('branch_shift_closings', ['branch'])) $set('drawer', count($keys));
-        if (isset($cards['drawers'])) $set('drawers', $balance, count($keys), 'فرع');
+        if (isset($cards['drawers'])) $set('drawers', $balance, count($keys), $t('فرع', 'branches'));
         foreach ($cards as &$card) {
             if ($card['key'] === 'drawers') continue; // the home page itself
             // Opening links use the account's branch scope, never a stale home
@@ -149,7 +150,7 @@ class HomeHologramMetrics
         }
         unset($card);
         return ['cards'=>array_values($cards), 'scope'=>$aggregate ? 'all' : 'branch',
-            'scope_label'=>$aggregate ? 'جميع الفروع المصرّح بها' : implode('، ', array_column($branches, 'name')),
+            'scope_label'=>$aggregate ? $t('جميع الفروع المصرّح بها', 'All authorized branches') : implode($t('، ', ', '),array_column($branches, 'name')),
             'branch_count'=>count($keys), 'updated_at'=>now('Africa/Cairo')->toIso8601String()];
     }
 

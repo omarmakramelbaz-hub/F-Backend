@@ -10,19 +10,22 @@
     var disposed = false, timers = [], removers = [], today = null, week = null, month = null, loading = false, branch = '', epoch = 0;
     var drawers = null, summary = null, alertTotal = 0;
     var number = new Intl.NumberFormat('en-GB', {maximumFractionDigits: 0});
+    // The dashboard language: the section's lang is set from the account's locale.
+    var EN = root.lang === 'en', LOCALE = EN ? 'en-GB' : 'ar-EG';
+    function L(ar, en) { return EN ? en : ar; }
     var $ = function (s) { return root.querySelector(s); };
     var links = boot.hud_links || {};
 
     function on(t, n, f) { t.addEventListener(n, f); removers.push(function () { t.removeEventListener(n, f); }); }
     function el(tag, text, cls) { var n = document.createElement(tag); if (text !== undefined && text !== null) n.textContent = text; if (cls) n.className = cls; return n; }
-    function pounds(cents) { return typeof cents === 'number' && isFinite(cents) ? number.format(Math.round(cents / 100)) + ' ج' : '—'; }
+    function pounds(cents) { return typeof cents === 'number' && isFinite(cents) ? number.format(Math.round(cents / 100)) + L(' ج', ' EGP') : '—'; }
     function short(cents) { var v = cents / 100, a = Math.abs(v); return a >= 1e6 ? (v / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M' : a >= 1e3 ? (v / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'K' : number.format(v); }
     function safeURL(a) { if (typeof a !== 'string' || !a) return null; try { var u = new URL(a, location.href); return u.origin === location.origin ? u.href : null; } catch (_) { return null; } }
     function svgIcon(d, cls) { var ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); if (cls) s.setAttribute('class', cls); p.setAttribute('d', d); s.appendChild(p); return s; }
 
     // Date and time.
-    var dayFormat = new Intl.DateTimeFormat('ar-EG', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Cairo', numberingSystem: 'latn'});
-    var timeFormat = new Intl.DateTimeFormat('ar-EG', {hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Cairo', numberingSystem: 'latn'});
+    var dayFormat = new Intl.DateTimeFormat(LOCALE, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Cairo', numberingSystem: 'latn'});
+    var timeFormat = new Intl.DateTimeFormat(LOCALE, {hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Cairo', numberingSystem: 'latn'});
     function clock() { var now = new Date(); $('[data-hv2-day]').textContent = dayFormat.format(now); $('[data-hv2-time]').textContent = timeFormat.format(now); }
 
     function kpi(key, value, note, tone) {
@@ -35,7 +38,7 @@
     // Yesterday's whole day, shown as a figure: the day is not over, so a percentage would mislead.
     function yesterday(cents, isCount) {
         if (typeof cents !== 'number' || !isFinite(cents)) return '';
-        return 'أمس: ' + (isCount ? number.format(cents) : pounds(cents));
+        return L('أمس: ', 'Yesterday: ') + (isCount ? number.format(cents) : pounds(cents));
     }
 
     function renderToday(data) {
@@ -46,7 +49,7 @@
         var days = week && Array.isArray(week.trend) ? week.trend : [];
         for (var back = 3; back <= 5; back++) {
             var day = days[days.length - back]; if (!day || typeof day.count !== 'number') break;
-            var name = back === 3 ? 'قبل أمس' : weekdayName(day.key);
+            var name = back === 3 ? L('قبل أمس', 'Day before') : weekdayName(day.key);
             if (name) ordersNote.push(el('span', name + ': ' + number.format(day.count), 'hv2-today'));
         }
         kpi('orders', number.format(s.count), ordersNote);
@@ -58,20 +61,20 @@
         if (profit && profit.total) {
             var net = profit.total.net_cents;
             // Today in the big figure, the month so far on its own row underneath.
-            var note = [el('span', 'النهارده' + (s.gross_cents > 0 ? ' · ' + Math.round(net / s.gross_cents * 100) + '% من المبيعات' : ''), 'hv2-today ' + (net >= 0 ? 'up' : 'down'))];
+            var note = [el('span', L('النهارده', 'Today') + (s.gross_cents > 0 ? ' · ' + Math.round(net / s.gross_cents * 100) + L('% من المبيعات', '% of sales') : ''), 'hv2-today ' + (net >= 0 ? 'up' : 'down'))];
             var mp = monthProfit();
             if (mp) note.push(monthRow(mp.net, mp.pct, mp.net < 0));
             kpi('profit', pounds(net), note, net < 0 ? 'negative' : '');
-        } else kpi('profit', '—', branch ? 'لكل الفروع بس' : 'محتاج تحديث السيرفر');
+        } else kpi('profit', '—', branch ? L('لكل الفروع بس', 'All branches only') : L('محتاج تحديث السيرفر', 'Needs a server update'));
         renderBranches(); renderAlerts(); renderStock(); renderSummary(); renderDrawers();
     }
 
     // Month to date, from the first of the month through today, on the same sales and costs as today's figure.
-    var weekdayFormat = new Intl.DateTimeFormat('ar-EG', {weekday: 'long', timeZone: 'UTC'});
+    var weekdayFormat = new Intl.DateTimeFormat(LOCALE, {weekday: 'long', timeZone: 'UTC'});
     function weekdayName(key) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key || ''); return m ? weekdayFormat.format(new Date(Date.UTC(+m[1], m[2] - 1, +m[3]))) : ''; }
     function monthRow(cents, pct, down) {
         var row = el('span', undefined, 'hv2-month' + (down ? ' is-down' : ''));
-        row.append(el('em', 'الشهر'), el('strong', pounds(cents)));
+        row.append(el('em', L('الشهر', 'Month')), el('strong', pounds(cents)));
         if (pct !== null && pct !== undefined) row.append(el('em', pct + '%'));
         return row;
     }
@@ -82,15 +85,15 @@
     }
     function renderSummary() {
         var list = $('[data-hv3-summary]'); if (!list || !today || !today.sales) return;
-        var s = today.sales, rows = [[number.format(s.count) + ' طلبًا حتى الآن'], ['مبيعات ' + pounds(s.gross_cents)]];
+        var s = today.sales, rows = [[number.format(s.count) + L(' طلبًا حتى الآن', ' orders so far')], [L('مبيعات ', 'Sales ') + pounds(s.gross_cents)]];
         if (today.profit && today.profit.total) {
             var dayNet = today.profit.total.net_cents, mp = monthProfit();
-            rows.push(['صافي ربح النهارده ' + pounds(dayNet) + (s.gross_cents > 0 ? ' (' + Math.round(dayNet / s.gross_cents * 100) + '%)' : '')]);
-            if (mp) rows.push(['صافي ربح الشهر ' + pounds(mp.net) + (mp.pct === null ? '' : ' (' + mp.pct + '%)')]);
+            rows.push([L('صافي ربح النهارده ', 'Net profit today ') + pounds(dayNet) + (s.gross_cents > 0 ? ' (' + Math.round(dayNet / s.gross_cents * 100) + '%)' : '')]);
+            if (mp) rows.push([L('صافي ربح الشهر ', 'Net profit this month ') + pounds(mp.net) + (mp.pct === null ? '' : ' (' + mp.pct + '%)')]);
         }
-        else rows.push(['مصروفات ' + pounds(s.expenses_cents)]);
-        var cash = cashCents(); if (cash !== null) rows.push(['رصيد النقدية ' + pounds(cash)]);
-        rows.push(alertTotal ? [alertTotal + (alertTotal > 10 ? ' تنبيه' : alertTotal > 2 ? ' تنبيهات' : ' تنبيه') + ' تحتاج مراجعة', 'is-warn'] : ['مفيش تنبيهات محتاجة مراجعة']);
+        else rows.push([L('مصروفات ', 'Expenses ') + pounds(s.expenses_cents)]);
+        var cash = cashCents(); if (cash !== null) rows.push([L('رصيد النقدية ', 'Cash balance ') + pounds(cash)]);
+        rows.push(alertTotal ? [alertTotal + (EN ? (alertTotal === 1 ? ' alert needs' : ' alerts need') + ' review' : (alertTotal > 10 ? ' تنبيه' : alertTotal > 2 ? ' تنبيهات' : ' تنبيه') + ' تحتاج مراجعة'), 'is-warn'] : [L('مفيش تنبيهات محتاجة مراجعة', 'No alerts need review')]);
         list.replaceChildren.apply(list, rows.map(function (r) { var li = el('li', undefined, r[1]); li.append(el('i'), el('span', r[0])); return li; }));
     }
 
@@ -101,7 +104,7 @@
         var step = Math.pow(10, Math.floor(Math.log10(max))), top = Math.ceil(max / step) * step;
         var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
         svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h); svg.setAttribute('role', 'img');
-        svg.setAttribute('aria-label', 'المبيعات خلال آخر 7 أيام: ' + points.map(function (p) { return p.label + ' ' + pounds(p.amount_cents); }).join('، '));
+        svg.setAttribute('aria-label', L('المبيعات خلال آخر 7 أيام: ', 'Sales over the last 7 days: ') + points.map(function (p) { return p.label + ' ' + pounds(p.amount_cents); }).join(L('، ', ', ')));
         function node(tag, attrs, text, parent) { var n = document.createElementNS(ns, tag); Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); }); if (text) n.textContent = text; (parent || svg).appendChild(n); return n; }
         var defs = node('defs', {}), grad = node('linearGradient', {id: 'hv2-fill', x1: 0, y1: 0, x2: 0, y2: 1}, null, defs);
         [['0', '#ff9b22', '.75'], ['1', '#ff6a00', '.05']].forEach(function (s) { node('stop', {offset: s[0], 'stop-color': s[1], 'stop-opacity': s[2]}, null, grad); });
@@ -111,7 +114,7 @@
         var line = points.map(function (p, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.amount_cents || 0).toFixed(1); }).join(' ');
         node('path', {d: line + ' L' + x(points.length - 1) + ' ' + y(0) + ' L' + x(0) + ' ' + y(0) + 'Z', fill: 'url(#hv2-fill)'});
         node('path', {d: line, class: 'hv2-line'});
-        var days = new Intl.DateTimeFormat('ar-EG', {weekday: 'long', timeZone: 'Africa/Cairo'});
+        var days = new Intl.DateTimeFormat(LOCALE, {weekday: EN ? 'short' : 'long', timeZone: 'Africa/Cairo'});
         points.forEach(function (p, i) {
             var last = i === points.length - 1, dot = node('circle', {cx: x(i), cy: y(p.amount_cents || 0), r: last ? 6 : 4.5, class: last ? 'hv2-dot is-today' : 'hv2-dot'});
             node('title', {}, p.label + ': ' + pounds(p.amount_cents), dot);
@@ -132,24 +135,28 @@
     function renderBranches() {
         var list = $('[data-hv2-branches]'); if (!list || !today || !Array.isArray(today.branch_cards)) return;
         var art = (list.dataset.storeArt || '').split('|').filter(Boolean), averages = {};
+        var brandArt = list.dataset.toscaniniArt || '', isBrand = function (name) { return /توسكانيني|toscanini/i.test(name || ''); };
         if (week && Array.isArray(week.branch_cards)) week.branch_cards.forEach(function (b) { if (b.sales) averages[b.value] = b.sales.gross_cents / 7; });
         var total = today.sales ? today.sales.gross_cents : 0;
-        var rows = today.branch_cards.filter(function (b) { return b.sales; }).map(function (b) { return {name: b.name, value: b.value, gross: b.sales.gross_cents, count: b.sales.count || 0, avg: averages[b.value]}; })
-            .filter(function (b) { return b.gross > 0 || b.avg > 0; }).sort(function (a, b) { return b.gross - a.gross; }).slice(0, 4);
+        // Every branch with sales gets a card; the row scrolls sideways once there are more than five.
+        // Fasakhansta branches come first by sales, Toscanini (another brand) after them.
+        var rows = today.branch_cards.filter(function (b) { return b.sales; }).map(function (b) { return {name: b.name, value: b.value, gross: b.sales.gross_cents, count: b.sales.count || 0, avg: averages[b.value], brand: isBrand(b.name)}; })
+            .filter(function (b) { return b.gross > 0 || b.avg > 0; }).sort(function (a, b) { return (a.brand - b.brand) || (b.gross - a.gross); });
         list.replaceChildren();
-        if (!rows.length) { list.appendChild(el('li', 'لسه مفيش مبيعات النهارده.', 'hv2-empty')); return; }
-        rows.forEach(function (r, i) {
-            var li = el('li', undefined, 'hv3-store'), img = el('img');
-            img.src = art[i % art.length] || ''; img.alt = ''; img.width = 128; img.height = 56; img.loading = 'lazy';
-            var money = el('span', undefined, 'hv3-store-money'); money.append(el('span', short(r.gross) + ' ج'));
+        if (!rows.length) { list.appendChild(el('li', L('لسه مفيش مبيعات النهارده.', 'No sales yet today.'), 'hv2-empty')); return; }
+        var plain = 0;
+        rows.forEach(function (r) {
+            var li = el('li', undefined, 'hv3-store' + (r.brand ? ' is-toscanini' : '')), img = el('img');
+            img.src = (r.brand && brandArt) || art[plain++ % art.length] || ''; img.alt = ''; img.width = 128; img.height = 56; img.loading = 'lazy';
+            var money = el('span', undefined, 'hv3-store-money'); money.append(el('span', short(r.gross) + L(' ج', ' EGP')));
             if (total > 0) money.appendChild(el('em', Math.round(r.gross / total * 100) + '%'));
-            money.title = 'نصيب الفرع من مبيعات النهارده';
-            var orders = el('span', 'طلب', 'hv3-store-orders'); orders.appendChild(el('b', number.format(r.count)));
+            money.title = L('نصيب الفرع من مبيعات النهارده', "Branch's share of today's sales");
+            var orders = el('span', L('طلب', 'orders'), 'hv3-store-orders'); orders.appendChild(el('b', number.format(r.count)));
             li.append(img, el('strong', r.name), money, orders);
             // The day is not over: how much of a usual day's sales the branch has made so far.
             if (r.avg > 0) {
                 var share = Math.round(r.gross / r.avg * 100), ring = el('span', undefined, 'hv3-ring' + (share >= 80 ? '' : share >= 50 ? ' is-mid' : ' is-low'));
-                ring.style.setProperty('--p', Math.min(100, share)); ring.appendChild(el('span', share + '%')); ring.title = 'من متوسط يوم كامل في آخر 7 أيام';
+                ring.style.setProperty('--p', Math.min(100, share)); ring.appendChild(el('span', share + '%')); ring.title = L('من متوسط يوم كامل في آخر 7 أيام', 'Of an average full day over the last 7 days');
                 li.appendChild(ring);
             }
             list.appendChild(li);
@@ -161,18 +168,18 @@
         var items = [], names = {};
         (today.branch_cards || []).forEach(function (b) { names[b.value] = b.name; });
         (today.forecasts || []).slice(0, 2).forEach(function (f) {
-            var when = f.days < 1 ? 'النهارده' : f.days < 2 ? 'خلال يوم' : 'خلال ' + Math.ceil(f.days) + ' أيام';
-            items.push({tone: 'red', text: 'نقص متوقع في ' + f.name + ' - ' + (f.branch_name || names[f.branch] || ''), sub: when, url: links.stock});
+            var when = f.days < 1 ? L('النهارده', 'Today') : f.days < 2 ? L('خلال يوم', 'Within a day') : L('خلال ' + Math.ceil(f.days) + ' أيام', 'Within ' + Math.ceil(f.days) + ' days');
+            items.push({tone: 'red', text: L('نقص متوقع في ', 'Expected shortage of ') + f.name + ' - ' + (f.branch_name || names[f.branch] || ''), sub: when, url: links.stock});
         });
         var stock = stockCounts();
-        if (stock && stock.low) items.push({tone: 'amber', icon: 'box', text: 'مخزون منخفض (' + number.format(stock.low + stock.out) + ' صنف)', sub: stock.out ? 'منها ' + number.format(stock.out) + ' خلصت أو بالسالب' : '', url: links.stock});
+        if (stock && stock.low) items.push({tone: 'amber', icon: 'box', text: L('مخزون منخفض (', 'Low stock (') + number.format(stock.low + stock.out) + L(' صنف)', ' items)'), sub: stock.out ? L('منها ' + number.format(stock.out) + ' خلصت أو بالسالب', number.format(stock.out) + ' out or negative') : '', url: links.stock});
         if (week && today.branch_cards) {
             var best = null;
             week.branch_cards.forEach(function (b) { var t = (today.branch_cards.find(function (x) { return x.value === b.value; }) || {}).sales; if (!t || !b.sales || b.sales.gross_cents <= 0) return; var c = Math.round((t.gross_cents - b.sales.gross_cents / 7) / (b.sales.gross_cents / 7) * 100); if (c >= 15 && (!best || c > best.c)) best = {c: c, name: b.name}; });
-            if (best) items.push({tone: 'green', text: 'مبيعات ' + best.name + ' أعلى بـ' + best.c + '%', sub: 'من متوسط الأسبوع', url: links.sales});
+            if (best) items.push({tone: 'green', text: L('مبيعات ' + best.name + ' أعلى بـ' + best.c + '%', best.name + ' sales up ' + best.c + '%'), sub: L('من متوسط الأسبوع', 'on the weekly average'), url: links.sales});
         }
-        var labels = {pending_expenses: function (a) { return a.value + ' مصروف مستني الاعتماد'; }, late_orders: function (a) { return a.value + ' طلب متأخر أكتر من ساعة ونص'; },
-            missing_recipes: function (a) { return a.value + ' صنف في المينيو من غير وصفة'; }, print_pending: function (a) { return a.value + ' طباعة متأخرة'; }};
+        var labels = {pending_expenses: function (a) { return a.value + L(' مصروف مستني الاعتماد', ' expenses awaiting approval'); }, late_orders: function (a) { return a.value + L(' طلب متأخر أكتر من ساعة ونص', ' orders late by over 90 minutes'); },
+            missing_recipes: function (a) { return a.value + L(' صنف في المينيو من غير وصفة', ' menu items without a recipe'); }, print_pending: function (a) { return a.value + L(' طباعة متأخرة', ' late print jobs'); }};
         (today.alerts || []).forEach(function (a) { if (labels[a.kind]) items.push({tone: a.tone === 'red' ? 'red' : 'amber', text: labels[a.kind](a), url: a.url}); });
         // Three at most, one of each colour first: shortage (red), stock (amber), a branch doing well (green), then the rest.
         var shown = [], rest = [];
@@ -181,7 +188,7 @@
         var warnings = items.filter(function (a) { return a.tone !== 'green'; }).length; alertTotal = warnings;
         [$('[data-hv2-bell-count]'), $('[data-hv3-alert-count]')].forEach(function (count) { if (count) { count.textContent = warnings > 9 ? '9+' : String(warnings); count.hidden = !warnings; } });
         list.replaceChildren();
-        if (!items.length) { list.appendChild(alertItem({tone: 'green', text: 'كله تمام، مفيش حاجة محتاجة انتباهك دلوقتي.'})); return; }
+        if (!items.length) { list.appendChild(alertItem({tone: 'green', text: L('كله تمام، مفيش حاجة محتاجة انتباهك دلوقتي.', 'All good, nothing needs your attention right now.')})); return; }
         shown.forEach(function (a) { list.appendChild(alertItem(a)); });
     }
 
@@ -203,13 +210,13 @@
     function renderStock() {
         var box = $('[data-hv3-stock]'); if (!box || !today) return;
         var c = stockCounts();
-        if (!c) { box.replaceChildren(el('p', 'المخزون مش متسجل للفروع دي.', 'hv3-muted')); return; }
+        if (!c) { box.replaceChildren(el('p', L('المخزون مش متسجل للفروع دي.', 'Stock is not tracked for these branches.'), 'hv3-muted')); return; }
         var donut = el('div', undefined, 'hv3-donut'), safe = Math.round(c.safe / c.total * 100);
         donut.style.setProperty('--safe', c.safe / c.total * 100); donut.style.setProperty('--low', c.low / c.total * 100);
-        donut.append(el('b', safe + '%'), el('small', 'متوفر'));
-        donut.setAttribute('role', 'img'); donut.setAttribute('aria-label', safe + '% من الأصناف متوفرة');
+        donut.append(el('b', safe + '%'), el('small', L('متوفر', 'in stock')));
+        donut.setAttribute('role', 'img'); donut.setAttribute('aria-label', safe + L('% من الأصناف متوفرة', '% of items in stock'));
         var rows = el('div', undefined, 'hv3-stock-rows');
-        [['is-safe', 'أصناف آمنة', c.safe], ['is-low', 'أصناف قليلة', c.low], ['is-out', 'أصناف ناقصة', c.out]].forEach(function (r) {
+        [['is-safe', L('أصناف آمنة', 'Safe items'), c.safe], ['is-low', L('أصناف قليلة', 'Low items'), c.low], ['is-out', L('أصناف ناقصة', 'Missing items'), c.out]].forEach(function (r) {
             var row = el('div', undefined, 'hv3-stock-row ' + r[0]); row.append(el('i'), el('span', r[1]), el('b', number.format(r[2]))); rows.appendChild(row);
         });
         var link = safeURL(links.stock), wrap = link ? el('a') : el('div'); if (link) { wrap.href = link; wrap.style.cssText = 'display:contents;color:inherit;text-decoration:none'; }
@@ -237,38 +244,38 @@
             var shown = drawers.total_cents;
             if (branch && drawers.branches && drawers.branches[branch]) shown = drawers.branches[branch].expected_cents;
             value.textContent = pounds(shown);
-            card.querySelector('b').textContent = branch ? 'رصيد الدرج' : 'رصيد الأدراج';
+            card.querySelector('b').textContent = branch ? L('رصيد الدرج', 'Drawer balance') : L('رصيد الأدراج', 'Drawer balance');
         }
-        if (!drawers.ready) { box.replaceChildren(el('dt', 'الأدراج مش متاحة دلوقتي.')); return; }
+        if (!drawers.ready) { box.replaceChildren(el('dt', L('الأدراج مش متاحة دلوقتي.', 'Drawers are not available right now.'))); return; }
         var names = {}; ((today && today.branch_cards) || (boot.initial && boot.initial.branches) || []).forEach(function (b) { names[b.value] = b.name; });
         var rows = Object.keys(drawers.branches || {}).map(function (k) { return {name: names[k] || k, cents: (drawers.branches[k] || {}).expected_cents}; })
             .filter(function (r) { return typeof r.cents === 'number' && (!branch || r.name === names[branch]); }).sort(function (a, b) { return b.cents - a.cents; });
         // Every drawer that holds money is listed; empty ones are not. Past four, the rest are summed in one row.
         var list = rows.filter(function (r) { return r.cents !== 0; });
-        if (list.length > 4) { var rest = list.slice(3).reduce(function (sum, r) { return sum + r.cents; }, 0); list = list.slice(0, 3).concat([{name: 'باقي الفروع', cents: rest}]); }
+        if (list.length > 4) { var rest = list.slice(3).reduce(function (sum, r) { return sum + r.cents; }, 0); list = list.slice(0, 3).concat([{name: L('باقي الفروع', 'Other branches'), cents: rest}]); }
         box.replaceChildren();
-        if (!list.length) { box.appendChild(el('dt', 'كل الأدراج فاضية.')); return; }
+        if (!list.length) { box.appendChild(el('dt', L('كل الأدراج فاضية.', 'All drawers are empty.'))); return; }
         list.forEach(function (r) { box.append(el('dt', r.name), el('dd', pounds(r.cents))); });
-        if (rows.length > 1 && !branch) { box.append(el('dt', 'الإجمالي'), el('dd', pounds(drawers.total_cents))); box.lastChild.previousSibling.style.color = '#ffc04d'; box.lastChild.style.color = '#ffc04d'; }
+        if (rows.length > 1 && !branch) { box.append(el('dt', L('الإجمالي', 'Total')), el('dd', pounds(drawers.total_cents))); box.lastChild.previousSibling.style.color = '#ffc04d'; box.lastChild.style.color = '#ffc04d'; }
     }
 
     function renderOwnerSummary() {
         var att = $('[data-hv3-attendance]'), top = $('[data-hv3-top]');
         if (!summary) {
-            if (att) att.replaceChildren(el('p', 'الحضور هيظهر بعد تحديث السيرفر.', 'hv3-muted'));
-            if (top) top.replaceChildren(el('li', 'الأصناف هتظهر بعد تحديث السيرفر.', 'hv3-muted'));
+            if (att) att.replaceChildren(el('p', L('الحضور هيظهر بعد تحديث السيرفر.', 'Attendance shows after a server update.'), 'hv3-muted'));
+            if (top) top.replaceChildren(el('li', L('الأصناف هتظهر بعد تحديث السيرفر.', 'Items show after a server update.'), 'hv3-muted'));
             return;
         }
         var a = summary.attendance || {};
         if (att) {
-            if (!a.available) att.replaceChildren(el('p', 'الحضور مش متسجل للفروع دي.', 'hv3-muted'));
+            if (!a.available) att.replaceChildren(el('p', L('الحضور مش متسجل للفروع دي.', 'Attendance is not recorded for these branches.'), 'hv3-muted'));
             else {
-                var total = el('div', undefined, 'hv3-att-total'); total.append(svgIcon('M9 8a3 3 0 1 0 0-.1 M3 20v-1a6 6 0 0 1 12 0v1 M17 5a3 3 0 0 1 0 6 M21 20v-1a5 5 0 0 0-4-5 M3 8a2.5 2.5 0 0 1 2-3.5'), el('b', number.format(a.total || 0)), el('small', 'موظف'));
+                var total = el('div', undefined, 'hv3-att-total'); total.append(svgIcon('M9 8a3 3 0 1 0 0-.1 M3 20v-1a6 6 0 0 1 12 0v1 M17 5a3 3 0 0 1 0 6 M21 20v-1a5 5 0 0 0-4-5 M3 8a2.5 2.5 0 0 1 2-3.5'), el('b', number.format(a.total || 0)), el('small', L('موظف', 'staff')));
                 var rows = el('div', undefined, 'hv3-att-rows');
-                [['is-present', '✓', 'حاضر', a.present], ['is-absent', '✕', 'غياب', a.absent], ['is-late', '◷', 'تأخير', a.late]].concat(a.leave ? [['is-leave', '•', 'إجازة', a.leave]] : []).forEach(function (r) {
+                [['is-present', '✓', L('حاضر', 'Present'), a.present], ['is-absent', '✕', L('غياب', 'Absent'), a.absent], ['is-late', '◷', L('تأخير', 'Late'), a.late]].concat(a.leave ? [['is-leave', '•', L('إجازة', 'On leave'), a.leave]] : []).forEach(function (r) {
                     var row = el('div', undefined, 'hv3-att-row ' + r[0]); row.append(el('i', r[1]), el('span', r[2]), el('b', number.format(r[3] || 0))); rows.appendChild(row);
                 });
-                if (a.unrecorded) rows.title = number.format(a.unrecorded) + ' لسه محدش سجّل حضورهم';
+                if (a.unrecorded) rows.title = number.format(a.unrecorded) + L(' لسه محدش سجّل حضورهم', ' not checked in yet');
                 var link = safeURL(links.employees), wrap = link ? el('a') : el('div'); if (link) { wrap.href = link; wrap.style.cssText = 'display:contents;color:inherit;text-decoration:none'; }
                 wrap.append(rows, total); att.replaceChildren(wrap);
             }
@@ -276,9 +283,9 @@
         var p = summary.top_products || {};
         if (top) {
             var items = Array.isArray(p.items) ? p.items.slice(0, 3) : [];
-            if (!p.available || !items.length) top.replaceChildren(el('li', 'لسه مفيش فواتير مربوطة بالمخزون النهارده.', 'hv3-muted'));
+            if (!p.available || !items.length) top.replaceChildren(el('li', L('لسه مفيش فواتير مربوطة بالمخزون النهارده.', 'No stock-linked invoices yet today.'), 'hv3-muted'));
             else top.replaceChildren.apply(top, items.map(function (item, i) {
-                var li = el('li'), count = el('b', number.format(item.sales_count)); count.appendChild(el('small', 'طلب'));
+                var li = el('li'), count = el('b', number.format(item.sales_count)); count.appendChild(el('small', L('طلب', 'orders')));
                 li.append(el('i', String(i + 1)), el('span', item.name), count); return li;
             }));
         }

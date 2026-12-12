@@ -128,8 +128,10 @@
 #go-hud.hud-v2 .hv2-dot{fill:#fff;stroke:#ff9b22;stroke-width:2.5}#go-hud.hud-v2 .hv2-dot.is-today{r:6}
 #go-hud.hud-v2 .hv3-bubble rect{fill:#ffc531;filter:drop-shadow(0 0 8px rgba(255,197,49,.7))}
 #go-hud.hud-v2 .hv3-bubble text{fill:#1d1300;font-size:15px;font-weight:800;font-family:inherit}
-#go-hud.hud-v2 .hv3-store-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;flex:1}
-#go-hud.hud-v2 .hv3-store{display:grid;justify-items:center;align-content:start;gap:2px;padding:6px 6px 8px;border:1px solid rgba(63,224,255,.25);border-radius:14px;background:rgba(2,20,40,.55);text-align:center;min-width:0}
+/* Five branch cards fit the row; more scroll sideways (first card on the right, as the page is RTL). */
+#go-hud.hud-v2 .hv3-store-list{--hv3-cards:5;list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - (var(--hv3-cards) - 1) * 12px) / var(--hv3-cards));gap:12px;flex:1;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:rgba(63,224,255,.45) transparent}
+#go-hud.hud-v2 .hv3-store{display:grid;justify-items:center;align-content:start;gap:2px;padding:6px 6px 8px;border:1px solid rgba(63,224,255,.25);border-radius:14px;background:rgba(2,20,40,.55);text-align:center;min-width:0;scroll-snap-align:start}
+#go-hud.hud-v2 .hv3-store.is-toscanini{border-color:rgba(214,166,94,.55);background:rgba(62,10,23,.55)}
 #go-hud.hud-v2 .hv3-store img{width:100%;max-width:132px;aspect-ratio:128/56;object-fit:cover;border-radius:8px}
 #go-hud.hud-v2 .hv3-store strong{font-size:16px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 #go-hud.hud-v2 .hv3-store-money{display:flex;gap:8px;align-items:baseline;justify-content:center;font-size:13.5px;font-weight:700;color:#fff;flex-wrap:wrap}
@@ -262,7 +264,7 @@
     #go-hud.hud-v2 .hv2-kpi{min-height:112px}#go-hud.hud-v2 .hv2-kpi b{font-size:21px}
     #go-hud.hud-v2 .hud-columns{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
     #go-hud.hud-v2 .hv2-panels,#go-hud.hud-v2 .hv3-lower{grid-template-columns:1fr}
-    #go-hud.hud-v2 .hv3-store-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+    #go-hud.hud-v2 .hv3-store-list{--hv3-cards:2}
     #go-hud.hud-v2 .hv2-action,#go-hud.hud-v2 .hv3-quick{flex:1 1 140px;font-size:15px;min-height:48px}
 }
 
@@ -365,3 +367,14 @@ body>.select2-container--open,body>.select2-container--open .select2-dropdown{z-
     #go-hud.hud-v2 .hv2-kpi small .hv2-month strong{font-size:13px}
     #go-hud.hud-v2 .hv2-kpi span{font-size:14px}
 }
+
+/* English (lang="en", laid out left to right): the command bar's label, and alert arrows point the reading way. */
+#go-hud.hud-v2:lang(en) .hud-command-toggle::after{content:"Ask GO …"}
+#go-hud.hud-v2:lang(en) .hv2-alert::after{left:auto;right:14px;transform:translateY(-50%) rotate(-135deg)}
+#go-hud.hud-v2:lang(en) .hv3-drawers-body dd{text-align:right}
+@media (max-width:700px){#go-hud.hud-v2:lang(en) .hud-command-toggle::after{content:"Ask GO"}}
+@media (max-width:420px){#go-hud.hud-v2:lang(en) .hud-command-toggle::after{content:"GO"}}
+
+/* Branch cards: a long branch name takes two lines instead of being cut, and Toscanini's logo is never cropped. */
+#go-hud.hud-v2 .hv3-store strong{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;line-height:1.2}
+#go-hud.hud-v2 .hv3-store.is-toscanini img{object-fit:contain;background:#4a0d1c}
