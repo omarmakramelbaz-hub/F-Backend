@@ -165,6 +165,8 @@ class TakeawayCatalog
                 } catch (\InvalidArgumentException $error) { /* Unconfigured preparation. */ }
             }
         }
+        // A service (barber) item uses its prepared prices as price choices: the cashier and the receipt show the price itself.
+        if (!$featureId && $labels && \App\Support\ServiceBranches::is($branch)) $labels = [$this->priceLabel($price)];
         return [$price, $featureId || $clean ? 'f:'.$featureId.':'.($clean ?: 'base') : '', implode(' / ', $labels)];
     }
 
@@ -206,8 +208,8 @@ class TakeawayCatalog
                 : [''=>'Whole', 'extra_clean'=>'Cleaned', 'extra_clear'=>'Filleted'];
             foreach ($price === null ? [] : $labels as $clean => $label) {
                 try {
-                    [$cents, $id] = $this->price($branch, $row, ['feature_id'=>0, 'product_clean'=>$clean], false);
-                    $product['preparation_options'][] = ['id'=>$id, 'label'=>$label, 'price'=>Money::decimal($cents),
+                    [$cents, $id, $priced] = $this->price($branch, $row, ['feature_id'=>0, 'product_clean'=>$clean], false);
+                    $product['preparation_options'][] = ['id'=>$id, 'label'=>\App\Support\ServiceBranches::is($branch) ? ($priced ?: $this->priceLabel($cents)) : $label, 'price'=>Money::decimal($cents),
                         'feature_id'=>0, 'product_clean'=>$clean];
                 } catch (\Throwable $error) { /* Only configured, valid preparations are offered. */ }
             }
@@ -288,6 +290,11 @@ class TakeawayCatalog
     private function nameColumn(array $branch): string
     {
         return $branch['kind'] === 'gs' ? 'name' : ($this->access->has('resturant_products', 'product_name') ? 'product_name' : 'name_ar');
+    }
+
+    private function priceLabel(int $cents): string
+    {
+        return number_format($cents / 100, $cents % 100 ? 2 : 0).' '.(app()->getLocale() === 'ar' ? 'ج' : 'EGP');
     }
 
     private function validPrice(int $price): void

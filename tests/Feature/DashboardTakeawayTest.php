@@ -221,6 +221,22 @@ class DashboardTakeawayTest extends TestCase
         $this->assertSame('select',$goods[1]['quantity_mode']);
     }
 
+    public function test_a_service_item_offers_its_prices_as_choices(): void
+    {
+        DB::table('resturants')->insert(['id'=>364,'user_id'=>10,'parent_id'=>null,'name'=>'توسكانيني']);
+        DB::table('resturant_products')->insert(['id'=>9,'resturant_id'=>364,'product_id'=>501,'category_id'=>1,'product_name'=>'فرد شعر بروتين',
+            'product_price'=>'500.00','status'=>'show','price'=>'{"extra_clean":"250.00","extra_clear":"500.00"}','created_at'=>now(),'updated_at'=>now()]);
+        $this->actingAs($this->actor(),'admin');
+        app()->setLocale('ar');
+        $item = collect($this->getJson(route('takeaway.catalog',['branch'=>'f:364','per_page'=>40]))->assertOk()->json('items'))->keyBy('id')[9];
+        $this->assertSame([['', '500 ج', '500.00'], ['f:0:extra_clean', '750 ج', '750.00'], ['f:0:extra_clear', '1,000 ج', '1000.00']],
+            array_map(fn($o)=>[$o['id'], $o['label'], $o['price']], $item['preparation_options']));
+        $catalog = app(\App\Services\Dashboard\TakeawayCatalog::class);
+        $branch = app(TakeawayAccess::class)->branch('f:364', $this->actor());
+        $line = $catalog->line($branch, DB::table('resturant_products')->find(9), ['quantity_millis'=>1000, 'quantity_mode'=>'piece', 'option_id'=>'f:0:extra_clear']);
+        $this->assertSame('1,000 ج', $line['option_label']);
+    }
+
     public function test_callcenter_order_admin_can_sell_across_branches_without_financial_settings_grant(): void
     {
         $access = app(TakeawayAccess::class);
