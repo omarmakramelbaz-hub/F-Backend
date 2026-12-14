@@ -90,7 +90,7 @@ class HomeController extends Controller
         // account shares one answer for a few seconds. A person's refresh, or a change of filters, always reads fresh.
         if($request->attributes->get('go_pulse')===true){
             $user=auth('admin')->user();$query=$request->query();ksort($query);
-            $key='home-overview:'.($user?$user->id:0).':'.sha1(json_encode($query));
+            $key='home-overview:'.($user?$user->id:0).':'.app()->getLocale().':'.sha1(json_encode($query));
             $cached=\Illuminate\Support\Facades\Cache::get($key);
             if(is_string($cached))return response($cached,200,['Content-Type'=>'application/json','Cache-Control'=>'private, no-store']);
             $response=$this->overviewResponse($request,$overview);
@@ -149,6 +149,8 @@ class HomeController extends Controller
             $request->session()->regenerate();
             session()->forget('id_user');
             session()->put('id_user', auth('admin')->id());
+            // A sign-in from now on: an unknown device waits for the owner's approval.
+            $request->session()->put(\App\Services\Dashboard\DashboardDeviceGate::LOGIN_FLAG, time());
             $request->session()->forget('go_hud_intro');
             $request->session()->put('go_hologram_login',[
                 'nonce'=>(string)\Illuminate\Support\Str::uuid(),'name'=>(string)$user->name,

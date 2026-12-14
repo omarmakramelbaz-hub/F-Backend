@@ -21,7 +21,8 @@ class IsAdmin
             if(config('desktop_dashboard.local')===true&&getenv('DESKTOP_DASHBOARD_WORKSPACE_LOCAL')==='true')
                 return app(\App\Services\Dashboard\DesktopDashboardWorkspaceReadAuthority::class)
                     ->run($request,fn()=>$next($request));
-            return $next($request);
+            // Only the devices the owner approved open the dashboard.
+            return app(\App\Services\Dashboard\DashboardDeviceGate::class)->handle($request,Auth::guard('admin')->user(),$next);
         }else{
             // A page's background request (polling, saving) whose session ended: a short answer the page recognises
             // (it opens the sign-in page once), instead of rendering the sign-in page for every poll.
