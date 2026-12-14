@@ -14,6 +14,7 @@ const rules = require('./rules.cjs');
 const money = require('./money.cjs');
 const { startUpdates } = require('./updater.cjs');
 const { posHandlers } = require('./handlers/pos.cjs');
+const { clearKeepingDevice } = require('./device-cookie.cjs');
 const { PageCache } = require('./offline/cache.cjs');
 const { DashboardOffline, warmUpScript, WARM_PAGES, REFRESHED_DATA } = require('./offline/interceptor.cjs');
 const { HomeOffline } = require('./offline/home.cjs');
@@ -795,7 +796,7 @@ async function resetDashboard() {
   dashboardShown = false;
   dashboardSignedIn = false;
   dashboardTarget = null;
-  try { await session.fromPartition('persist:dashboard').clearStorageData(); } catch { /* nothing stored yet */ }
+  try { await clearKeepingDevice(session.fromPartition('persist:dashboard'), new URL(SERVER).origin); } catch { /* nothing stored yet */ }
 }
 
 // The button on the "nothing saved for this account yet" page.
