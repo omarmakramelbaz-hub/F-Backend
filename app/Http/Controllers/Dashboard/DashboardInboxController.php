@@ -18,7 +18,9 @@ class DashboardInboxController extends Controller
             'notifications' => $notes->map(function ($note) {
                 return ['id' => $note->id, 'title' => (string) ($note->data['title'] ?? ''),
                     'created_at' => optional($note->created_at)->toIso8601String(),
-                    'url' => url('/admin/notifications').'#'.$note->id];
+                    // A notice about a dashboard page (a device waiting for approval) opens that page.
+                    'url' => is_string($note->data['url'] ?? null) && preg_match('#\A/admin/[a-z0-9/-]+\z#', $note->data['url'])
+                        ? url($note->data['url']) : url('/admin/notifications').'#'.$note->id];
             })->values()])->header('Cache-Control', 'no-store, private');
     }
 

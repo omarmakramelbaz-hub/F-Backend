@@ -149,6 +149,8 @@ class HomeController extends Controller
             $request->session()->regenerate();
             session()->forget('id_user');
             session()->put('id_user', auth('admin')->id());
+            // A sign-in from now on: an unknown device waits for the owner's approval.
+            $request->session()->put(\App\Services\Dashboard\DashboardDeviceGate::LOGIN_FLAG, time());
             $request->session()->forget('go_hud_intro');
             $request->session()->put('go_hologram_login',[
                 'nonce'=>(string)\Illuminate\Support\Str::uuid(),'name'=>(string)$user->name,

@@ -86,6 +86,10 @@
                     @if(in_array(auth('admin')->user()->account_type,['admin','vendor','resturant_owner']))
                     <li class="nav-item"><a href="{{ route('employees.index') }}" class="nav-link {{ request()->is('admin/employees*')?'active':'' }}"><i class="nav-icon fas fa-user-clock"></i><p>الموظفون والرواتب</p></a></li>
                     @endif
+                    @if(\App\Services\Dashboard\DashboardAccountRole::isOwner(auth('admin')->user()) && app(\App\Services\Dashboard\DashboardDeviceGate::class)->ready())
+                    @php($pendingDevices = app(\App\Services\Dashboard\DashboardDeviceGate::class)->pendingCount())
+                    <li class="nav-item"><a href="{{ route('dashboard-devices.index') }}" class="nav-link {{ request()->is('admin/dashboard-devices*')?'active':'' }}"><i class="nav-icon fas fa-mobile-alt"></i><p>أجهزة الدخول @if($pendingDevices)<span class="badge badge-warning">{{ $pendingDevices }}</span>@endif</p></a></li>
+                    @endif
                     <li class="nav-item">
                         <a href="{{ route('branch-orders.index') }}" class="nav-link {{ request()->is('admin/branch-orders') ? 'active' : '' }}">
                             <i class="nav-icon fas fa-store"></i><p>{{ __('branch_orders.title') }}</p>
