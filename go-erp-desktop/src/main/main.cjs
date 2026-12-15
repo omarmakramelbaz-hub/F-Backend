@@ -14,7 +14,18 @@ const rules = require('./rules.cjs');
 const money = require('./money.cjs');
 const { startUpdates } = require('./updater.cjs');
 const { posHandlers } = require('./handlers/pos.cjs');
-const { clearKeepingDevice } = require('./device-cookie.cjs');
+const { clearKeepingDevice, restoreDevice, watchDevice } = require('./device-cookie.cjs');
+
+/** The device cookie's copy, encrypted for this Windows user when the system allows it (device-cookie.cjs). */
+function deviceCopy() {
+  const file = path.join(app.getPath('userData'), 'device-cookie.json');
+  let crypt;
+  try {
+    if (safeStorage.isEncryptionAvailable()) crypt = { encrypt: (text) => safeStorage.encryptString(text).toString('base64'),
+      decrypt: (data) => safeStorage.decryptString(Buffer.from(data, 'base64')) };
+  } catch { /* plain copy */ }
+  return { file, crypt };
+}
 const { PageCache } = require('./offline/cache.cjs');
 const { DashboardOffline, warmUpScript, WARM_PAGES, REFRESHED_DATA } = require('./offline/interceptor.cjs');
 const { HomeOffline } = require('./offline/home.cjs');
@@ -796,7 +807,8 @@ async function resetDashboard() {
   dashboardShown = false;
   dashboardSignedIn = false;
   dashboardTarget = null;
-  try { await clearKeepingDevice(session.fromPartition('persist:dashboard'), new URL(SERVER).origin); } catch { /* nothing stored yet */ }
+  const copy = deviceCopy();
+  try { await clearKeepingDevice(session.fromPartition('persist:dashboard'), new URL(SERVER).origin, copy.file, copy.crypt); } catch { /* nothing stored yet */ }
 }
 
 // The button on the "nothing saved for this account yet" page.
@@ -934,8 +946,16 @@ app.on('web-contents-created', (_event, contents) => {
   });
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
+  // Before the dashboard opens: the computer keeps its approved device cookie across updates (device-cookie.cjs).
+  try {
+    const copy = deviceCopy();
+    const dashboardSession = session.fromPartition('persist:dashboard');
+    watchDevice(dashboardSession, new URL(SERVER).origin, copy.file, copy.crypt);
+    const device = await restoreDevice(dashboardSession, new URL(SERVER).origin, copy.file, copy.crypt);
+    if (device === 'restored') console.log('[goerp] device cookie put back from its copy');
+  } catch { /* the dashboard asks for approval as before */ }
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => callback(false));
   store = new Store(db.open(path.join(app.getPath('userData'), 'goerp.sqlite')), { now });
   const readOffset = () => { const value = Number(store.get('server_offset_ms')); clockOffset = Number.isFinite(value) ? value : 0; };
@@ -1006,7 +1026,10 @@ function checkForUpdates() {
   let updater;
   try { updater = require('electron-updater').autoUpdater; } catch { return; }
   startUpdates({ updater, signedIn: () => !!current, pending: () => sync && sync.status().pending,
-    idle: () => require('electron').powerMonitor.getSystemIdleTime(), stopSync: () => sync && sync.stop() });
+    idle: () => require('electron').powerMonitor.getSystemIdleTime(), stopSync: () => {
+      sync && sync.stop();
+      session.fromPartition('persist:dashboard').cookies.flushStore().catch(() => {});
+    } });
 }
 
 app.on('second-instance', () => { if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); } });
