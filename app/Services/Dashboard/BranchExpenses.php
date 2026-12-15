@@ -188,7 +188,10 @@ class BranchExpenses
             elseif($v['action']==='void'){$this->postCash($row,$actor,1);if(preg_match('/^employee:[1-9][0-9]*$/D',(string)($row->cost_center??'')))app(BranchPayroll::class)->voidAdvanceFromExpense($row,(int)$actor->id,$v['reason']);}
             if($v['action']!=='approve')$this->stockPurchases()->reverse($row,$actor);
             DB::table('branch_expenses')->where('id',$id)->update(['status'=>['approve'=>'approved','reject'=>'rejected','void'=>'voided'][$v['action']],'revision'=>(int)$row->revision+1,'reviewer_id'=>$actor->id,'reviewed_at'=>now('UTC'),'review_reason'=>$v['reason'],'updated_at'=>now('UTC')]);
-            $this->record($v,$actor,$id,$hash,$v['action']);return $this->show($id,$actor)+['replayed'=>false];
+            $this->record($v,$actor,$id,$hash,$v['action']);
+            // A void of an expense counted in the latest closed shift corrects that shift, not the next one.
+            if($v['action']==='void')app(ShiftAmendment::class)->expenseVoided((int)DB::table('branch_expense_commands')->where('branch',$v['branch'])->where('actor_id',$actor->id)->where('request_key',$v['idempotency_key'])->value('id'),(int)$actor->id);
+            return $this->show($id,$actor)+['replayed'=>false];
         },3);
     }
     /** An expense item for employees' advances: its name speaks of an advance («سلفة», «سلف موظفين»…). */
