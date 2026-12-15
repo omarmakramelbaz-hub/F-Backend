@@ -535,7 +535,6 @@ class DashboardTakeawayTest extends TestCase
         $this->get($sale['receipt_url'])->assertOk()->assertSee("window.addEventListener('load'",false);
         $this->actingAs($this->actor(11),'admin')->get($sale['receipt_url'],['Accept'=>'application/json'])->assertNotFound();
     }
-}
 
     private function voids(): \App\Services\Dashboard\TakeawayVoid
     {
