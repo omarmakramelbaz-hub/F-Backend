@@ -100,5 +100,8 @@ return [
     'bill_locked' => 'Bill issued — collection only',
     'register_print_only' => 'The cash register balance appears only in the printout after the shift is closed.',
     'barber' => 'Barber', 'barber_choose' => 'Choose the barber', 'barber_required' => 'Choose the barber who served the customer before completing the sale.',
+    'void_title' => 'Cancel invoice', 'void_hint' => 'For an invoice recorded by mistake: it leaves sales and net profit, its goods return to stock and its cash leaves the drawer.',
+    'void_reason' => 'Reason', 'void_button' => 'Cancel invoice', 'void_confirm' => 'Cancel invoice :number of :total? This cannot be undone.',
+    'voided_title' => 'Invoice cancelled', 'voided_body' => 'Invoice :number (:total EGP) left sales and net profit, its goods returned to stock and :cash EGP left the drawer.',
 ];
 

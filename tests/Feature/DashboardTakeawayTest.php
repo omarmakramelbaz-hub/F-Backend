@@ -119,7 +119,7 @@ class DashboardTakeawayTest extends TestCase
     private function dropFixtures(): void
     {
         // Child tables precede their parents, including the real POS foreign keys.
-        foreach (['takeaway_till_entries','takeaway_order_items','takeaway_orders','takeaway_tills',
+        foreach (['takeaway_order_voids','takeaway_till_entries','takeaway_order_items','takeaway_orders','takeaway_tills',
             'model_has_roles','model_has_permissions','role_has_permissions','permissions','roles',
             'go_store_products','go_stores','order_board_clocks','carts','orders','wallets','settings',
             'pending_vendors','product_features','resturant_products','categories','resturants','users'] as $table) Schema::dropIfExists($table);
@@ -535,5 +535,49 @@ class DashboardTakeawayTest extends TestCase
         $this->get($sale['receipt_url'])->assertOk()->assertSee("window.addEventListener('load'",false);
         $this->actingAs($this->actor(11),'admin')->get($sale['receipt_url'],['Accept'=>'application/json'])->assertNotFound();
     }
-}
 
+    private function voids(): \App\Services\Dashboard\TakeawayVoid
+    {
+        require_once database_path('migrations/2026_12_15_120000_create_takeaway_order_voids.php'); (new \CreateTakeawayOrderVoids)->up();
+        return app(\App\Services\Dashboard\TakeawayVoid::class);
+    }
+
+    public function test_owner_cancels_a_mistaken_invoice_and_it_leaves_sales_and_the_drawer(): void
+    {
+        $voids = $this->voids();
+        $payload = $this->payment($this->cart()); $sale = $this->service()->checkout($payload,$this->actor());
+        $id = (int) $sale['receipt']['id'];
+        $this->assertSame(1250,(int) DB::table('takeaway_tills')->where('branch','f:100')->value('balance_cents'));
+        // Only the owner cancels an invoice; a reason is required.
+        foreach ([10,3,12] as $other) $this->denied(fn()=>$voids->void($id,'اتضربت بالغلط',$this->actor($other)),403);
+        try { $voids->void($id,' ',$this->actor(1)); $this->fail('A reason is required.'); } catch (ValidationException $e) { $this->assertArrayHasKey('reason',$e->errors()); }
+
+        $result = $voids->void($id,'اتضربت بالغلط',$this->actor(1));
+        $this->assertTrue($result['success']); $this->assertSame('12.50',$result['total']); $this->assertSame('12.50',$result['cash']);
+        $this->assertSame(0,DB::table('takeaway_orders')->count()); $this->assertSame(0,DB::table('takeaway_order_items')->count());
+        $this->assertSame(0,(int) DB::table('takeaway_tills')->where('branch','f:100')->value('balance_cents'));
+        $entries = DB::table('takeaway_till_entries')->orderBy('id')->get();
+        $this->assertSame(['sale','void'],$entries->pluck('kind')->all()); $this->assertNull($entries[0]->order_id);
+        $this->assertSame(-1250,(int) $entries[1]->amount_cents); $this->assertSame(0,(int) $entries[1]->balance_cents);
+        $saved = DB::table('takeaway_order_voids')->first();
+        $this->assertSame($id,(int) $saved->order_id); $this->assertSame(1,(int) $saved->voided_by); $this->assertSame('اتضربت بالغلط',$saved->reason);
+        $this->assertSame(1250,(int) $saved->total_cents); $this->assertSame('ملاحظة الفاتورة',json_decode($saved->snapshot,true)['order']['notes']);
+
+        // Never twice, and the same operation number never records the invoice again.
+        $this->denied(fn()=>$voids->void($id,'مرة تانية',$this->actor(1)),404);
+        $this->denied(fn()=>$this->service()->checkout($payload,$this->actor()),409);
+        $this->assertSame(0,DB::table('takeaway_orders')->count());
+    }
+
+    public function test_an_invoice_counted_in_a_closed_shift_cannot_be_cancelled(): void
+    {
+        $voids = $this->voids();
+        Schema::create('branch_shift_sources', function (Blueprint $t) {$t->id(); $t->string('branch'); $t->string('source'); $t->string('source_id');});
+        $sale = $this->service()->checkout($this->payment($this->cart()),$this->actor());
+        $id = (int) $sale['receipt']['id'];
+        DB::table('branch_shift_sources')->insert(['branch'=>'f:100','source'=>'pos','source_id'=>(string) $id]);
+        $this->denied(fn()=>$voids->void($id,'اتضربت بالغلط',$this->actor(1)),422);
+        $this->assertSame(1,DB::table('takeaway_orders')->count()); $this->assertSame(1250,(int) DB::table('takeaway_tills')->where('branch','f:100')->value('balance_cents'));
+        Schema::drop('branch_shift_sources');
+    }
+}

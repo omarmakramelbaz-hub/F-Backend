@@ -96,6 +96,8 @@ class TakeawayService
                 abort_unless(hash_equals($existing->request_hash, $requestHash), 409, 'تم استخدام رقم العملية لفاتورة مختلفة.');
                 return $this->checkoutResult($existing, $actor, true);
             }
+            // The owner cancelled the invoice saved under this operation number: a retry never records it again.
+            abort_if(app(TakeawayVoid::class)->cancelled($branch['value'], (int) $actor->id, $payment['idempotency_key']), 409, 'الفاتورة دي اتلغت من المالك؛ ابدأ فاتورة جديدة.');
             // Exact legacy retries are read-only; every new dashboard collection needs its current checkbox.
             if ($requireServiceConsent && !in_array($payment['service_consent'] ?? null, [true, 1, '1'], true)) {
                 throw ValidationException::withMessages(['service_consent'=>'يجب تأكيد موافقة العميل على متابعة الخدمة قبل إنهاء الفاتورة.']);

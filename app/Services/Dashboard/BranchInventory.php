@@ -382,6 +382,26 @@ class BranchInventory
         $quoted=$mapped?array_combine(array_keys($mapped),$this->snapshots($branch,array_values($mapped))):[];
         $all=$quoted+$unlinked;ksort($all);return array_values($all);
     }
+    /**
+     * A cancelled sale gives back exactly what it took, from the branch it took it from (a store's sale takes Shubra's
+     * stock). Its movements and recipe record are kept, marked «_voided», so neither the cost of goods sold nor the stock
+     * forecasts count it any more. The caller holds the transaction.
+     */
+    public function voidSale(string $type,string $source,int $actorId): void
+    {
+        abort_unless(DB::transactionLevel()>0,503,'إلغاء الفاتورة يحتاج معاملة.');
+        if($this->installed()&&Schema::hasTable('branch_inventory_movements')){
+            $ingredients=$this->ingredientList();
+            foreach(DB::table('branch_inventory_movements')->where('source_type',$type)->where('source_id',$source)->orderBy('id')->get() as $m){
+                $r=DB::table('branch_inventory')->where('id',$m->stock_id)->lockForUpdate()->first();if(!$r)continue;
+                $i=$ingredients[(int)$m->ingredient_id]??['id'=>(int)$m->ingredient_id,'name'=>$m->name,'unit'=>$m->unit];
+                $this->move($r,$i,-(int)$m->quantity_units,$type.'_void',$source,$actorId,'','إلغاء فاتورة');
+            }
+            DB::table('branch_inventory_movements')->where('source_type',$type)->where('source_id',$source)->update(['source_type'=>$type.'_voided','updated_at'=>now('UTC')]);
+            DB::table('branch_recipe_sales')->where('source_type',$type)->where('source_id',$source)->update(['source_type'=>$type.'_voided','updated_at'=>now('UTC')]);
+        }
+        app(BranchStock::class)->voidSale($type,$source,$actorId);
+    }
     private function consume(string $branch,string $type,string $source,array $lines,?int $actor): void
     {
         if(DB::table('branch_recipe_sales')->where('branch',$branch)->where('source_type',$type)->where('source_id',$source)->exists())return;
