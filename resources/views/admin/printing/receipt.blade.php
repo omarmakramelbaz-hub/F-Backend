@@ -74,6 +74,21 @@
     @if(!empty($receipt['notes']))<p class="ft-note"><strong>{{ $kitchenCopy ? __('receipt.preparation_notes') : __('takeaway.order_notes') }}:</strong> {{ $receipt['notes'] }}</p>@endif
     <footer class="ft-footer">@if($kitchenCopy){{ __('pos_service.kitchen_copy') }}@else<strong>{{ __('takeaway.receipt_thanks') }}</strong>@if($unpaid)<p>{{ __('pos_service.unpaid') }}</p>@endif @endif</footer>
 </main>
+@if($preview && !empty($voidAction))
+<section class="ft-void" style="max-width:380px;margin:18px auto;padding:14px;border:1px solid #e5b4b4;border-radius:10px;background:#fff7f7;font-family:inherit">
+    <strong style="display:block;color:#a11;margin-bottom:6px">{{ __('takeaway.void_title') }}</strong>
+    @if(!empty($voidAction['blocker']))
+        <p style="margin:0;color:#555">{{ $voidAction['blocker'] }}</p>
+    @else
+        <p style="margin:0 0 8px;color:#555;font-size:13px">{{ __('takeaway.void_hint') }}</p>
+        <form method="post" action="{{ $voidAction['url'] }}" onsubmit="return confirm(@js(__('takeaway.void_confirm', ['number'=>$receipt['number'] ?? '', 'total'=>$receipt['total'] ?? ''])))">
+            @csrf
+            <input name="reason" required minlength="3" maxlength="300" placeholder="{{ __('takeaway.void_reason') }}" style="width:100%;box-sizing:border-box;padding:8px;border:1px solid #ccc;border-radius:6px;margin-bottom:8px">
+            <button type="submit" style="width:100%;padding:9px;border:0;border-radius:6px;background:#b3261e;color:#fff;font-weight:bold;cursor:pointer">{{ __('takeaway.void_button') }}</button>
+        </form>
+    @endif
+</section>
+@endif
 @if(!$preview && ($receipt['can_reprint'] ?? true))<div class="controls"><button type="button" onclick="window.print()">{{ __('takeaway.print_invoice') }}</button></div>@endif
 @if(!$preview && !request()->boolean('dashboard_print'))<script>window.addEventListener('load',function(){window.print();});</script>@endif
 </body>

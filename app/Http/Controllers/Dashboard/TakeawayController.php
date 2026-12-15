@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Services\Dashboard\TakeawayAccess;
 use App\Services\Dashboard\TakeawayCatalog;
 use App\Services\Dashboard\TakeawayService;
+use App\Services\Dashboard\TakeawayVoid;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class TakeawayController extends Controller
 {
@@ -67,9 +69,24 @@ class TakeawayController extends Controller
         return response()->json($service->receipts($values, auth('admin')->user()));
     }
 
-    public function details(int $id, TakeawayService $service)
+    public function details(int $id, TakeawayService $service, TakeawayVoid $void)
     {
-        return view('admin.takeaway.receipt', ['receipt'=>$service->receipt($id, auth('admin')->user()), 'preview'=>true]);
+        $actor = auth('admin')->user();
+        $receipt = $service->receipt($id, $actor);
+        $voidAction = null;
+        if ($void->canVoid($actor)) {
+            $blocker = $void->blocker(DB::table('takeaway_orders')->where('id', $id)->first());
+            $voidAction = ['url'=>route('takeaway.void', ['id'=>$id]), 'blocker'=>$blocker];
+        }
+        return view('admin.takeaway.receipt', ['receipt'=>$receipt, 'preview'=>true, 'voidAction'=>$voidAction]);
+    }
+
+    /** The owner cancels an invoice recorded by mistake. */
+    public function void(Request $request, int $id, TakeawayVoid $void)
+    {
+        $result = $void->void($id, $request->input('reason'), auth('admin')->user());
+        if ($request->expectsJson()) return response()->json($result);
+        return response()->view('admin.takeaway.voided', ['result'=>$result]);
     }
 
     public function print(Request $request, int $id, TakeawayService $service)
