@@ -75,7 +75,7 @@
     <footer class="ft-footer">@if($kitchenCopy){{ __('pos_service.kitchen_copy') }}@else<strong>{{ __('takeaway.receipt_thanks') }}</strong>@if($unpaid)<p>{{ __('pos_service.unpaid') }}</p>@endif @endif</footer>
 </main>
 @if($preview && !empty($voidAction))
-<section class="ft-void" style="max-width:380px;margin:18px auto;padding:14px;border:1px solid #e5b4b4;border-radius:10px;background:#fff7f7;font-family:inherit">
+<section class="ft-void" @if(empty($voidAction['blocker'])) data-void-url="{{ $voidAction['url'] }}" data-void-hint="{{ __('takeaway.void_hint') }}" data-void-confirm="{{ __('takeaway.void_confirm', ['number'=>$receipt['number'] ?? '', 'total'=>$receipt['total'] ?? '']) }}" @endif style="max-width:380px;margin:18px auto;padding:14px;border:1px solid #e5b4b4;border-radius:10px;background:#fff7f7;font-family:inherit">
     <strong style="display:block;color:#a11;margin-bottom:6px">{{ __('takeaway.void_title') }}</strong>
     @if(!empty($voidAction['blocker']))
         <p style="margin:0;color:#555">{{ $voidAction['blocker'] }}</p>
