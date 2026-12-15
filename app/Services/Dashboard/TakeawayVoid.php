@@ -11,8 +11,8 @@ use Illuminate\Validation\ValidationException;
  * The owner cancels a cashier invoice recorded by mistake. Everything the sale did is undone in one transaction:
  * its cash leaves the drawer again (a «void» entry beside the original sale entry), the goods it took return to the
  * stock, and the invoice leaves the sales, the profit, the barber's commission and the customer's history. A full copy
- * stays in takeaway_order_voids with who cancelled it and why. An invoice already counted in a closed shift is not
- * cancelled: that shift's report and cash count would no longer match.
+ * stays in takeaway_order_voids with who cancelled it and why. An invoice counted in the branch's latest closed shift
+ * is taken out of that same shift's report (ShiftAmendment); one in an older shift is not cancelled.
  */
 class TakeawayVoid
 {
@@ -30,11 +30,8 @@ class TakeawayVoid
     /** Why this invoice cannot be cancelled, or null when it can. */
     public function blocker(object $order): ?string
     {
-        if (Schema::hasTable('branch_shift_sources') && DB::table('branch_shift_sources')->where('source', 'pos')
-            ->where('source_id', $order->id)->where('branch', $order->branch)->exists()) {
-            return 'الفاتورة دخلت في تقفيل وردية؛ لا يمكن إلغاؤها بعد التقفيل.';
-        }
-        return null;
+        $closing = app(ShiftAmendment::class)->closing($order->branch, 'pos', $order->id);
+        return $closing ? app(ShiftAmendment::class)->blocker($closing) : null;
     }
 
     public function void(int $id, $reason, $actor): array
@@ -76,6 +73,11 @@ class TakeawayVoid
                 ]);
                 // The sale entry stays in the register history; only its link to the removed invoice goes.
                 DB::table('takeaway_till_entries')->where('id', $sale->id)->update(['order_id'=>null, 'updated_at'=>$now]);
+            }
+
+            // Counted in the latest closed shift: that shift's report loses it, the next shift never sees it.
+            if ($closing = app(ShiftAmendment::class)->closing($order->branch, 'pos', $order->id)) {
+                app(ShiftAmendment::class)->invoiceVoided($closing, $order, $cash, $this->number($order), (int) $owner->id);
             }
 
             // The stock it took, and its cost of goods sold.
