@@ -48,6 +48,23 @@ class FasakhanstaStoreFulfillment
             array_filter(self::sourceRestaurantIdsForBranch(self::RESTAURANT_ID), fn ($id) => (int) $id !== self::RESTAURANT_ID))));
     }
 
+    /** A store's branch value (Shubra prepares, collects and stocks its orders); never Shubra itself. */
+    public static function isStoreBranch(string $branch): bool
+    {
+        return $branch !== self::BRANCH && self::branch($branch) === self::BRANCH;
+    }
+
+    /**
+     * The branches whose orders these branches work: Shubra works its stores' WhatsApp, Meta and website
+     * orders too (shows them, prints them, collects them in its drawer); any other branch only its own.
+     */
+    public static function served(array $branches): array
+    {
+        $branches = array_values(array_unique($branches));
+        return in_array(self::BRANCH, $branches, true)
+            ? array_values(array_unique(array_merge($branches, self::storeBranches()))) : $branches;
+    }
+
     private static function isStore(object $row): bool
     {
         $id = (int) $row->id;

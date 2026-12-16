@@ -539,7 +539,7 @@
     }
     function dispatchControl(ticket, container) {
         if (!canWrite() || ticket.payment_status === 'paid' || ['new','preparing'].indexOf(ticket.status) < 0) return;
-        var companies=boardCompanies.filter(function(company){return company.branch===ticket.branch.value;});
+        var companies=boardCompanies.filter(function(company){return company.branch===ticket.branch.value||company.branch===ticket.fulfillment_branch;}); // a store's order goes out with Shubra's companies
         var label=element('label','ph-board-company',text('assign_company')), select=element('select'); select.dataset.phoneBoardCompany=String(ticket.id); select.setAttribute('aria-label',text('assign_company')+' #'+ticket.id);
         var placeholder=element('option','',text(companies.length?'choose_company':'no_companies')); placeholder.value='';select.appendChild(placeholder);
         companies.forEach(function(company){var option=element('option','',company.name);option.value=String(company.id);select.appendChild(option);});

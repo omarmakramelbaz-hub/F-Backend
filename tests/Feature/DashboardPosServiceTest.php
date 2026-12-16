@@ -57,13 +57,13 @@ class DashboardPosServiceTest extends TestCase
     private function key(int $n): string{return sprintf('00000000-0000-4000-8000-%012d',$n);}
     private function table(string $branch='f:100',int $key=1): array{return app(PosServiceTable::class)->configure(['branch'=>$branch,'name'=>'Table '.$key,'capacity'=>4,'active'=>true,'idempotency_key'=>$this->key($key)],$this->actor(12))['table'];}
     private function cart(string $branch='f:100',int $product=1): array{return ['branch'=>$branch,'items'=>[['product_id'=>$product,'quantity'=>'1.000','quantity_mode'=>'piece']],'discount'=>'0.00','discount_reason'=>''];}
-    private function savePayload(string $channel='dine',int $key=2): array
+    private function savePayload(string $channel='dine',int $key=2,string $branch='f:100',int $product=1,int $actor=10): array
     {
-        $cart=$this->cart();$v=$cart+['idempotency_key'=>$this->key($key),'notes'=>'Note'];
+        $cart=$this->cart($branch,$product);$v=$cart+['idempotency_key'=>$this->key($key),'notes'=>'Note'];
         if($channel==='dine')$v+=['table_id'=>$this->table()['id'],'waiter_name'=>'Waiter','guest_count'=>2];
         else $v+=['customer_name'=>'Customer','customer_phone'=>'010 1234 5678','address'=>'Street 1','area'=>'Area','delivery_notes'=>'Door 2','delivery_fee'=>'20.00'];
-        if($channel==='phone'){$v+=['latitude'=>30+rad2deg(1000/\App\Services\Dashboard\BranchDeliveryTariff::EARTH_RADIUS),'longitude'=>31,'location_confirmed'=>true];$v['delivery_quote_hash']=app(\App\Services\Dashboard\PhoneDelivery::class)->quote($v,$this->actor())['delivery']['delivery_quote_hash'];}
-        $v['quote_hash']=$this->tickets()->quote($channel,$v,$this->actor())['quote_hash'];return $v;
+        if($channel==='phone'){$v+=['latitude'=>30+rad2deg(1000/\App\Services\Dashboard\BranchDeliveryTariff::EARTH_RADIUS),'longitude'=>31,'location_confirmed'=>true];$v['delivery_quote_hash']=app(\App\Services\Dashboard\PhoneDelivery::class)->quote($v,$this->actor($actor))['delivery']['delivery_quote_hash'];}
+        $v['quote_hash']=$this->tickets()->quote($channel,$v,$this->actor($actor))['quote_hash'];return $v;
     }
     private function saved(string $channel='dine'): array{return $this->tickets()->save($channel,$this->savePayload($channel),$this->actor())['ticket'];}
     private function settlePayload(array $ticket,int $key=10,string $method='cash'): array{return ['branch'=>$ticket['branch']['value'],'expected_revision'=>$ticket['revision'],'idempotency_key'=>$this->key($key),'quote_hash'=>$ticket['quote_hash'],'payment_method'=>$method,'cash_received'=>'500.00','payment_confirmed'=>true,
@@ -636,6 +636,32 @@ class DashboardPosServiceTest extends TestCase
         $result=$s->voidEntry($v,$this->actor(1));$this->assertFalse($result['replayed']);$this->assertTrue($s->voidEntry($v,$this->actor(1))['replayed']);$this->assertSame(1,(int)DB::table('branch_employee_entries')->where('id',$entry['id'])->value('voided_by'));$this->assertSame(1,DB::table('branch_employee_entries')->count());
     }
 
+    public function test_shubra_works_its_stores_whatsapp_orders_from_printer_to_collection(): void
+    {
+        DB::table('users')->insert([['id'=>40,'name'=>'Shubra','account_type'=>'vendor','app_scope'=>'fasakhansta','status'=>'accepted'],['id'=>41,'name'=>'Store','account_type'=>'vendor','app_scope'=>'fasakhansta','status'=>'accepted']]);
+        DB::table('resturants')->insert([['id'=>301,'user_id'=>40,'parent_id'=>null,'name'=>'Shubra'],['id'=>312,'user_id'=>41,'parent_id'=>301,'name'=>'Store']]);
+        DB::table('resturant_products')->insert(['id'=>3,'resturant_id'=>312,'product_name'=>'Store fish','product_price'=>'100.00','price'=>'{}','status'=>'show']);
+        // The store's order (sent to its branch from WhatsApp) prints on Shubra's printer.
+        $v=$this->savePayload('phone',1600,'f:312',3,1);$v['send_to_kitchen']=true;$ticket=$this->tickets()->save('phone',$v,$this->actor(1))['ticket'];
+        $printing=app(\App\Services\Dashboard\PosBranchPrinting::class);$job=$printing->listing(['branch'=>'f:301'],$this->actor(40))['jobs'][0];
+        $this->assertSame($ticket['id'],$printing->claim(['branch'=>'f:301','job_id'=>$job['id'],'claim_token'=>$this->key(1601)],$this->actor(40))['ticket_id']);
+        $this->denied(fn()=>$printing->listing(['branch'=>'f:312'],$this->actor(11)),404);
+        // It is on Shubra's delivery board and goes out with Shubra's delivery company.
+        $board=app(\App\Services\Dashboard\PhoneDeliveryBoard::class);
+        $company=app(\App\Services\Dashboard\DeliveryCompanies::class)->save(['branch'=>'f:301','idempotency_key'=>$this->key(1602),'name'=>'شركة شبرا','phone'=>'01012345678','active'=>true],$this->actor(40))['company']['id'];
+        $item=$board->listing(['branch'=>'f:301'],$this->actor(40))['columns']['preparing']['items'][0];
+        $this->assertSame($ticket['id'],$item['id']);$this->assertSame('f:301',$item['fulfillment_branch']);
+        $this->assertSame(0,$board->listing(['branch'=>'f:100'],$this->actor())['columns']['preparing']['pagination']['total']);
+        $current=$this->tickets()->show('phone',$ticket['id'],$this->actor(40))['ticket'];
+        $board->dispatch(['branch'=>'f:312','ticket_id'=>$ticket['id'],'company_id'=>$company,'expected_revision'=>$current['revision'],'idempotency_key'=>$this->key(1603)],$this->actor(40));
+        // Shubra collects it: the sale stays the store's, the courier's batch is Shubra's.
+        $sent=$this->tickets()->show('phone',$ticket['id'],$this->actor(40))['ticket'];
+        $batch=$board->finish(['branch'=>'f:312','items'=>[['id'=>$sent['id'],'revision'=>$sent['revision'],'quote_hash'=>$sent['quote_hash']]],'courier_name'=>'محمد','total'=>$sent['total'],'payment_method'=>'cash','cash_received'=>$sent['total'],'payment_confirmed'=>true,'idempotency_key'=>$this->key(1604)],$this->actor(40))['batch'];
+        $this->assertSame('f:301',$batch['branch']['value']);$this->assertSame('f:312',DB::table('takeaway_orders')->value('branch'));
+        $this->assertTrue($board->receipt($batch['id'],$this->actor(40))['delivery_breakdown_complete']);
+        // Another branch's account never sees or works the store's orders.
+        $this->denied(fn()=>$this->tickets()->show('phone',$ticket['id'],$this->actor(11)),404);
+    }
     private function dispatchPhone(int $number=1000,?int $company=null): array
     {
         if(!$company)$company=app(\App\Services\Dashboard\DeliveryCompanies::class)->save(['branch'=>'f:100','idempotency_key'=>$this->key($number),'name'=>'شركة التوصيل','phone'=>'01012345678','active'=>true],$this->actor())['company']['id'];
