@@ -30,7 +30,7 @@ class PhoneDeliveryBoard
     public function listing(array $values,$actor): array
     {
         $v=Validator::make($values,['branch'=>['nullable','regex:/^(all|(f|gs):[1-9][0-9]{0,18})$/D'],'delivery_company_id'=>'nullable|integer|min:1','preparing_page'=>'nullable|integer|min:1','courier_page'=>'nullable|integer|min:1','finished_page'=>'nullable|integer|min:1'])->validate();
-        $this->ready(); $scope=$v['branch']??'all';$branches=$this->ops->branches($scope,$actor);$branchValues=array_column($branches,'value');$columns=[];
+        $this->ready(); $scope=$v['branch']??'all';$branches=$this->ops->branches($scope,$actor);$branchValues=FasakhanstaStoreFulfillment::served(array_column($branches,'value'));$columns=[]; // Shubra works its stores' orders too
         $base=DB::table('pos_service_tickets as t')->leftJoin('phone_delivery_dispatches as d','d.ticket_id','=','t.id')->whereIn('t.branch',$branchValues)->where('t.channel','phone');
         // Website orders are handled on the app orders board only.
         self::withoutWebsite($base,'t');
@@ -55,6 +55,8 @@ class PhoneDeliveryBoard
                 $item['courier_company']=json_decode($row->handoff_company??$row->delivery_company_snapshot??'null',true);
                 $item['batch_print_url']=isset($batches[$row->id])?route('phone-orders.batch-print',['id'=>$batches[$row->id]]):null;
                 $item['completed_at']=$completed[(int)$row->id]??null;
+                // A store's order goes out with Shubra's delivery companies.
+                $item['fulfillment_branch']=FasakhanstaStoreFulfillment::branch((string)$row->branch);
                 return $item;
             })->all();
             $columns[$stage]=['items'=>$items,'pagination'=>['page'=>$page,'last_page'=>$last,'total'=>$count]];
@@ -116,7 +118,9 @@ class PhoneDeliveryBoard
             abort_unless($row,404); $this->ops->revision($row,$v);
             abort_unless($row->payment_status==='unpaid'&&in_array($row->status,['new','preparing'],true),409,'الطلب انتقل من مرحلة التجهيز. حدّث القائمة.');
             abort_unless(count(json_decode($row->cart_snapshot,true)['items']??[]),422,'الفاتورة فارغة.');
-            $company=app(DeliveryCompanies::class)->snapshot($v['company_id'],$branch['value']);
+            // A store's order goes out with a delivery company of Shubra, which prepares it.
+            $companyBranch=DB::table('branch_delivery_companies')->where('id',$v['company_id'])->value('branch')===$branch['value']?$branch['value']:FasakhanstaStoreFulfillment::branch($branch['value']);
+            $company=app(DeliveryCompanies::class)->snapshot($v['company_id'],$companyBranch);
             DB::table('phone_delivery_dispatches')->insert(['ticket_id'=>$row->id,'branch'=>$branch['value'],'company_id'=>$company['id'],'company_snapshot'=>json_encode($company,JSON_UNESCAPED_UNICODE),'actor_id'=>$actor->id,'created_at'=>now('UTC'),'updated_at'=>now('UTC')]);
             // Do not change customer, company printed on an issued bill, cart, quote, or bill lock.
             DB::table('pos_service_tickets')->where('id',$row->id)->update(['status'=>'out_for_delivery','revision'=>(int)$row->revision+1,'updated_at'=>now('UTC')]);
@@ -134,8 +138,11 @@ class PhoneDeliveryBoard
         // Keep the legacy argument compatible; follow-up permission is recorded only at order composition.
         return $this->ops->write('phone.batch',$v,$actor,function($branch,$actor)use($v,$expected,$received){
             abort_unless($v['payment_method']==='cash',422,'الدفع متاح كاش فقط.');
+            // One courier brings Shubra's and its stores' orders together: the batch is Shubra's, each order keeps its own branch.
+            $home=FasakhanstaStoreFulfillment::branch($branch['value']);
+            if($home!==$branch['value'])$branch=$this->ops->access->branch($home,$actor,true);
             $requested=collect($v['items'])->keyBy('id');
-            $rows=DB::table('pos_service_tickets')->where('branch',$branch['value'])->where('channel','phone')->whereIn('id',$requested->keys())->orderBy('id')->lockForUpdate()->get();
+            $rows=DB::table('pos_service_tickets')->whereIn('branch',FasakhanstaStoreFulfillment::served([$branch['value']]))->where('channel','phone')->whereIn('id',$requested->keys())->orderBy('id')->lockForUpdate()->get();
             abort_unless($rows->count()===$requested->count(),404);
             $dispatches=DB::table('phone_delivery_dispatches')->whereIn('ticket_id',$requested->keys())->get()->keyBy('ticket_id');
             $total=0; $company=null;
@@ -155,7 +162,7 @@ class PhoneDeliveryBoard
             $lines=[];
             foreach($rows as $row){
                 $quote=json_decode($row->quote_snapshot,true);
-                $result=$this->tickets->settle('phone',(int)$row->id,['branch'=>$branch['value'],'expected_revision'=>(int)$row->revision,'idempotency_key'=>(string)Str::uuid(),'quote_hash'=>$quote['quote_hash'],'payment_method'=>$v['payment_method'],'cash_received'=>$v['payment_method']==='cash'?$quote['total']:null,'payment_confirmed'=>true,'payment_reference'=>$v['payment_reference']??''],$actor);
+                $result=$this->tickets->settle('phone',(int)$row->id,['branch'=>$row->branch,'expected_revision'=>(int)$row->revision,'idempotency_key'=>(string)Str::uuid(),'quote_hash'=>$quote['quote_hash'],'payment_method'=>$v['payment_method'],'cash_received'=>$v['payment_method']==='cash'?$quote['total']:null,'payment_confirmed'=>true,'payment_reference'=>$v['payment_reference']??''],$actor);
                 $lines[]=['ticket_id'=>(int)$row->id,'order_id'=>(int)$result['receipt']['id'],'total'=>$quote['total']];
             }
             $snapshot=['branch'=>$branch,'cashier'=>['id'=>(int)$actor->id,'name'=>$actor->name],'company'=>$company,'courier_name'=>trim($v['courier_name']??''),'created_at'=>now('Africa/Cairo')->toIso8601String(),'items'=>$lines,'total'=>Money::decimal($total),'payment_method'=>$v['payment_method'],'cash_received'=>Money::decimal($received),'change'=>Money::decimal($v['payment_method']==='cash'?$received-$total:0),'payment_reference'=>$v['payment_reference']??'','idempotency_key'=>$v['idempotency_key']];
@@ -171,7 +178,7 @@ class PhoneDeliveryBoard
         $batch=json_decode($row->snapshot,true)+['id'=>(int)$row->id];
         // Settled receipts retain the charged fee, including manual and free delivery.
         // This also supports batches closed before the breakdown was introduced.
-        $receipts=DB::table('takeaway_orders')->where('branch',$row->branch)->where('channel','phone')
+        $receipts=DB::table('takeaway_orders')->whereIn('branch',FasakhanstaStoreFulfillment::served([$row->branch]))->where('channel','phone')
             ->whereIn('id',array_column($batch['items'],'order_id'))
             ->get(['id','branch','channel','ticket_id','total_cents','delivery_cents']);
         return PhoneDeliveryBatchReceipt::present($batch,$receipts);

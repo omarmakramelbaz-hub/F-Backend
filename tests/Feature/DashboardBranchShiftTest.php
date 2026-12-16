@@ -163,5 +163,28 @@ class DashboardBranchShiftTest extends TestCase
         $this->sale(962,'takeaway',2000,2000);$this->assertSame(12000,$this->shifts()->ownerBalances(['f:100'],$this->actor(1))['f:100']['expected_cents']);
         $next=$this->shifts()->close($this->closing(963,'120.00',$closed['id']),$this->actor(1))['closing'];$this->assertSame('100.00',$this->shifts()->receipt($next['id'],$this->actor(1))['opening_cash']);$this->assertSame($paper,$this->shifts()->receipt($closed['id'],$this->actor(1)));
     }
+    public function test_shubra_shift_counts_its_stores_orders_and_their_cash_once(): void
+    {
+        DB::table('users')->insert([['id'=>40,'name'=>'Shubra','account_type'=>'vendor','app_scope'=>'fasakhansta','status'=>'accepted'],['id'=>41,'name'=>'Store','account_type'=>'vendor','app_scope'=>'fasakhansta','status'=>'accepted']]);
+        DB::table('resturants')->insert([['id'=>301,'user_id'=>40,'parent_id'=>null,'name'=>'Shubra'],['id'=>312,'user_id'=>41,'parent_id'=>301,'name'=>'Store']]);
+        $close=fn(int $key,string $count,int $previous)=>$this->shifts()->close(['branch'=>'f:301','idempotency_key'=>$this->key($key),'previous_closing_id'=>$previous,'review_token'=>$this->shifts()->data(['branch'=>'f:301'],$this->actor(1))['review_token'],'counted_cash'=>$count,'notes'=>'Verified cash count'],$this->actor(1))['closing'];
+        // A store's WhatsApp order, collected by Shubra: its sale and its cash are in Shubra's shift.
+        $this->sale(970,'phone',30000,30000,2000,'f:301');$this->sale(971,'phone',50000,50000,3000,'f:312');
+        $first=$close(972,'750.00',0);$paper=$this->shifts()->receipt($first['id'],$this->actor(1));
+        $this->assertSame('800.00',$paper['sales_total']);$this->assertSame('50.00',$paper['delivery_total']);$this->assertSame(2,$paper['channels']['phone']['count']);
+        $this->assertSame('750.00',$paper['expected_cash']);$this->assertSame('0.00',$paper['variance']);
+        // The next shift counts only the store's new order, never the one already closed.
+        Carbon::setTestNow(now()->addMinute());$this->sale(973,'phone',10000,10000,0,'f:312');
+        $next=$this->shifts()->receipt($close(974,'850.00',$first['id'])['id'],$this->actor(1));
+        $this->assertSame('100.00',$next['sales_total']);$this->assertSame('850.00',$next['expected_cash']);$this->assertSame('0.00',$next['variance']);
+        // A store has no shift or drawer of its own.
+        $this->denied(fn()=>$this->shifts()->data(['branch'=>'f:312'],$this->actor(1)),422);
+        $this->assertSame(0,$this->shifts()->ownerBalances(['f:312'],$this->actor(1))['f:312']['expected_cents']);
+        $this->assertNotContains('f:312',array_column($this->shifts()->branches($this->actor(1)),'value'));
+        // Shubra's account works the store's orders; another branch's account does not.
+        $access=app(\App\Services\Dashboard\TakeawayAccess::class);
+        $this->assertSame('f:312',$access->branch('f:312',$this->actor(40))['value']);
+        $this->denied(fn()=>$access->branch('f:312',$this->actor(10)),404);$this->denied(fn()=>$access->branch('f:100',$this->actor(40)),404);
+    }
 
 }

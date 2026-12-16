@@ -18,7 +18,8 @@ class ShiftAmendment
     public function closing(string $branch, string $source, $sourceId): ?object
     {
         if (!Schema::hasTable('branch_shift_sources') || !Schema::hasTable('branch_shift_closings')) return null;
-        $id = DB::table('branch_shift_sources')->where('branch', $branch)->where('source', $source)->where('source_id', $sourceId)->value('closing_id');
+        // A store's order is counted in Shubra's shift (BranchShiftClosing::build).
+        $id = DB::table('branch_shift_sources')->whereIn('branch', array_values(array_unique([$branch, FasakhanstaStoreFulfillment::branch($branch)])))->where('source', $source)->where('source_id', $sourceId)->value('closing_id');
         return $id ? DB::table('branch_shift_closings')->where('id', $id)->first() : null;
     }
 

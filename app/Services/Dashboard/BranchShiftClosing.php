@@ -18,11 +18,14 @@ class BranchShiftClosing
         catch(\Symfony\Component\HttpKernel\Exception\HttpException $error){return false;}
     }
     private function manager($actor) {abort_unless($this->canClose($actor),403,'تقفيل الوردية متاح للأونر والأدمن فقط.');return $this->access->actor($actor);}
-    public function branches($actor): array {if(!$this->canClose($actor))return [];return array_values(array_filter($this->access->branches($actor),fn($b)=>$b['kind']==='f'));}
+    public function branches($actor): array {if(!$this->canClose($actor))return [];return array_values(array_filter($this->access->branches($actor),fn($b)=>$b['kind']==='f'&&!FasakhanstaStoreFulfillment::isStoreBranch($b['value'])));}
     private function branch(string $value,$actor,bool $lock=false): array
     {
         abort_unless(Schema::hasTable('branch_shift_sources')&&Schema::hasTable('branch_expense_commands')&&$this->access->ready(),503,'صفحة تقفيل الوردية تحتاج تحديث قاعدة البيانات.');
-        $branch=$this->access->branch($value,$actor,$lock);abort_unless($branch['kind']==='f',404);return $branch;
+        $branch=$this->access->branch($value,$actor,$lock);abort_unless($branch['kind']==='f',404);
+        // A store's orders and cash close with Shubra's shift, never in a shift of their own.
+        abort_if(FasakhanstaStoreFulfillment::isStoreBranch($branch['value']),422,'أوردرات المتجر وفلوسه بتتقفل مع وردية فرع شبرا.');
+        return $branch;
     }
     /** Owner-only live expected cash, using exactly the shift reconciliation formula. */
     public function ownerBalances(array $branches,$actor): array
@@ -30,7 +33,10 @@ class BranchShiftClosing
         $actor=$this->access->actor($actor);
         abort_unless((int)$actor->id===1&&$actor->account_type==='admin'&&empty($actor->owner_resturant_id),403);
         $out=[];
-        foreach($branches as $value){$branch=$this->branch($value,$actor);$built=$this->build($branch,$this->latest($value));$out[$value]=['expected_cents'=>$built['expected'],'as_of'=>now('Africa/Cairo')->toIso8601String()];}
+        foreach($branches as $value){
+            // A store's cash is in Shubra's drawer (counted in Shubra's expected cash), never a drawer of its own.
+            if(FasakhanstaStoreFulfillment::isStoreBranch($value)){$this->access->branch($value,$actor);$out[$value]=['expected_cents'=>0,'as_of'=>now('Africa/Cairo')->toIso8601String()];continue;}
+            $branch=$this->branch($value,$actor);$built=$this->build($branch,$this->latest($value));$out[$value]=['expected_cents'=>$built['expected'],'as_of'=>now('Africa/Cairo')->toIso8601String()];}
         return $out;
     }
     private function latest(string $branch){return DB::table('branch_shift_closings')->where('branch',$branch)->orderByDesc('sequence')->first();}
@@ -95,7 +101,7 @@ class BranchShiftClosing
         if(Schema::hasTable('pos_service_tickets')){
             $columns=['id','channel','status','table_snapshot'];
             if(Schema::hasColumns('pos_service_tickets',['shift_sequence','shift_order_number']))$columns=array_merge($columns,['shift_sequence','shift_order_number']);
-            $query=DB::table('pos_service_tickets')->where('branch',$value)->whereIn('channel',['dine','phone'])
+            $query=DB::table('pos_service_tickets')->whereIn('branch',FasakhanstaStoreFulfillment::served([$value]))->whereIn('channel',['dine','phone']) // Shubra's open orders include its stores'
                 ->where(function($q){$q->whereNull('payment_status')->orWhere('payment_status','!=','paid');})
                 ->where(function($q){$q->whereNull('status')->orWhereNotIn('status',['paid','cancelled','canceled']);})->orderBy('id');
             if($lock)$query->lockForUpdate();
@@ -213,8 +219,21 @@ class BranchShiftClosing
         $anchor=$last?(int)($lastSnapshot['till_reset']['after_cents']??$last->till_balance_cents):0;
         $opening=$last?(isset($lastSnapshot['till_reset'])?(int)$lastSnapshot['till_reset']['after_cents']:(int)$last->expected_cents):$balance-(int)DB::table('takeaway_till_entries')->where('branch',$value)->where('created_at','>=',$activated)->sum('amount_cents');
         $movement=$last?$balance-$anchor:$balance-$opening;
+        // Shubra collects its stores' WhatsApp, Meta and website orders: their sales and cash are Shubra's shift's
+        // (the stores' own drawers are never counted as a balance).
+        $stores=array_values(array_diff(FasakhanstaStoreFulfillment::served([$value]),[$value]));
         $channels=array_fill_keys(['dine','takeaway','phone','app'],['count'=>0,'gross_cents'=>0,'delivery_cents'=>0]);$sources=[];$cashDelivery=0;$appCash=0;$cashSales=0;$nonCash=0;$appOutside=0;$appPending=0;
-        $receipts=$this->unclaimed(DB::table('takeaway_orders')->where('branch',$value)->where('created_at','>=',$activated),$value,'pos','takeaway_orders.id')->orderBy('id')->get();
+        $receipts=$this->unclaimed(DB::table('takeaway_orders')->where(function($q)use($value,$stores,$activated,$started){
+            $q->where(fn($own)=>$own->where('branch',$value)->where('created_at','>=',$activated));
+            if($stores)$q->orWhere(fn($store)=>$store->whereIn('branch',$stores)->where('created_at','>=',$started));
+        }),$value,'pos','takeaway_orders.id')->orderBy('id')->get();
+        if($stores){
+            // A store order's cash as its drawer recorded it, once with its receipt; then the stores' other drawer
+            // entries (a void's refund) made after the last close.
+            $storeOrders=$receipts->filter(fn($row)=>$row->branch!==$value)->pluck('id')->all();
+            if($storeOrders)$movement+=(int)DB::table('takeaway_till_entries')->whereIn('branch',$stores)->where('kind','sale')->whereIn('order_id',$storeOrders)->sum('amount_cents');
+            $movement+=(int)DB::table('takeaway_till_entries')->whereIn('branch',$stores)->where('kind','!=','sale')->where('created_at','>',$started)->sum('amount_cents');
+        }
         foreach($receipts as $row){$kind=in_array($row->channel,['dine','phone'],true)?$row->channel:'takeaway';$total=(int)$row->total_cents;$delivery=(int)$row->delivery_cents;$channels[$kind]['count']++;$channels[$kind]['gross_cents']+=$total;$channels[$kind]['delivery_cents']+=$delivery;$sources[]=['source'=>'pos','source_id'=>$row->id];
             $cash=$row->payment_method==='cash'?$total:0;if($row->payment_method==='mixed')foreach(json_decode($row->tenders_snapshot??'[]',true)?:[] as $part)if($part['method']==='cash')$cash+=(int)$part['amount_cents'];
             $cashSales+=$cash;$nonCash+=$total-$cash;$cashDelivery+=$row->payment_method==='cash'?$delivery:0;
@@ -276,7 +295,7 @@ class BranchShiftClosing
     }
     public function receipt(int $id,$actor): array
     {
-        $actor=$this->manager($actor);$row=DB::table('branch_shift_closings')->where('id',$id)->first();abort_unless($row,404);$this->branch($row->branch,$actor);return json_decode($row->snapshot,true)+$this->stub($row);
+        $actor=$this->manager($actor);$row=DB::table('branch_shift_closings')->where('id',$id)->first();abort_unless($row,404);$this->access->branch($row->branch,$actor);return json_decode($row->snapshot,true)+$this->stub($row);
     }
     private function stub(object $row): array {return ['id'=>(int)$row->id,'number'=>'SHIFT-'.str_pad((string)$row->id,6,'0',STR_PAD_LEFT),'sequence'=>(int)$row->sequence,'branch'=>$row->branch,'started_at'=>$this->time($row->started_at),'closed_at'=>$this->time($row->closed_at),'print_url'=>route('branch-shifts.print',['id'=>$row->id])];}
     private function time($time): string {return Carbon::parse($time,'UTC')->setTimezone('Africa/Cairo')->format('Y-m-d H:i:s');}

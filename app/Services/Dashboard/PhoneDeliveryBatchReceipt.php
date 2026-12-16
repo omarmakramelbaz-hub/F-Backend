@@ -20,7 +20,8 @@ final class PhoneDeliveryBatchReceipt
             $receipt = $byId[(int) ($line['order_id'] ?? 0)] ?? null;
             $total = Money::minor($line['total']);
             // Never borrow amounts from another ticket, branch, channel or a changed receipt.
-            if (!$receipt || $receipt->branch !== $batch['branch']['value'] || $receipt->channel !== 'phone'
+            // A Shubra batch also carries its stores' orders (FasakhanstaStoreFulfillment::served).
+            if (!$receipt || !in_array($receipt->branch, FasakhanstaStoreFulfillment::served([$batch['branch']['value']]), true) || $receipt->channel !== 'phone'
                 || (int) $receipt->ticket_id !== (int) $line['ticket_id']
                 || (int) $receipt->total_cents !== $total || !isset($receipt->delivery_cents)
                 || (int) $receipt->delivery_cents < 0 || (int) $receipt->delivery_cents > $total) {
