@@ -430,7 +430,7 @@
         } catch (error) { if (disposed || generation !== customerGeneration || error.name === 'AbortError') return; resultBox.textContent = error.message || text('lookup_error'); }
     }
     function validTicket(ticket, id, summary, expectedBranch) {
-        var scope=expectedBranch||boardScope(),inScope=ticket&&ticket.branch&&(scope==='all'?(boot.branches||[]).some(function(b){return b.value===ticket.branch.value;}):ticket.branch.value===scope);
+        var scope=expectedBranch||boardScope(),inScope=ticket&&ticket.branch&&(scope==='all'?(boot.branches||[]).some(function(b){return b.value===ticket.branch.value;}):ticket.branch.value===scope||ticket.fulfillment_branch===scope); // Shubra's board holds its stores' orders
         return ticket && Number.isSafeInteger(Number(ticket.id)) && Number(ticket.id) > 0 && (id === undefined || Number(ticket.id) === Number(id)) && ticket.channel === 'phone' && ['new', 'preparing', 'out_for_delivery', 'finished', 'cancelled'].includes(ticket.status) && ['unpaid', 'paid'].includes(ticket.payment_status) && inScope && Number.isSafeInteger(Number(ticket.revision)) && Number(ticket.revision) > 0 && (summary || Array.isArray(ticket.items) && ticket.items.length) && scaled(ticket.total, 2) !== null;
     }
     async function fetchTicket(id, signal) {

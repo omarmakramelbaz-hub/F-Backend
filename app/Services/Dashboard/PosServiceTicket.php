@@ -61,7 +61,8 @@ class PosServiceTicket
     public function show(string $channel,int $id,$actor): array
     {
         $this->tables->requireReady();$row=DB::table('pos_service_tickets')->where('id',$id)->where('channel',$channel)->first();abort_unless($row,404);$this->access->branch($row->branch,$actor);
-        return ['success'=>true,'ticket'=>$this->present($row,true,$actor)];
+        // A store's order is worked from Shubra's board (FasakhanstaStoreFulfillment::served).
+        return ['success'=>true,'ticket'=>$this->present($row,true,$actor)+['fulfillment_branch'=>FasakhanstaStoreFulfillment::branch((string)$row->branch)]];
     }
     public function save(string $channel,array $values,$actor,bool $requireServiceConsent=false): array
     {
