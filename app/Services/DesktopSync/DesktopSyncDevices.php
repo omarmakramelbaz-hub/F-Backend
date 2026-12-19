@@ -3,6 +3,7 @@
 namespace App\Services\DesktopSync;
 
 use App\Models\User;
+use App\Services\Dashboard\DashboardLoginIdentity;
 use App\Services\Dashboard\TakeawayAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -21,23 +22,24 @@ class DesktopSyncDevices
             && Schema::hasTable('desktop_sync_operations');
     }
 
-    /** Same identity rules as the dashboard login page: mobile (leading zero optional) or email. */
-    public function findUser(string $login): ?User
-    {
-        $login = trim($login);
-        if (str_starts_with($login, '0')) $login = substr($login, 1);
-        if ($login === '') return null;
-        return User::query()->where(function ($query) use ($login) {
-            $query->where('mobile', $login)->orWhere('email', $login);
-        })->whereIn('account_type', self::ACCOUNT_TYPES)->first();
-    }
-
+    /**
+     * Same identity rules as the dashboard login page (HomeController::signin): email, or a mobile written in any
+     * local or +20 form. Several dashboard accounts can share an email or a mobile, so the one whose password matches
+     * is chosen (an exact email match first); taking the first row refused a correct password for the other accounts.
+     */
     public function authenticateUser(string $login, string $password): User
     {
-        $user = $this->findUser($login);
-        abort_unless($user && is_string($user->password) && Hash::check($password, $user->password), 401,
-            'رقم الموبايل أو البريد أو كلمة المرور غير صحيحة.');
-        return $user;
+        $login = trim($login);
+        $mobiles = $login === '' ? [] : DashboardLoginIdentity::mobileVariants($login);
+        $candidates = $login === '' ? collect() : User::query()->where(function ($query) use ($login, $mobiles) {
+            $query->where('email', $login)->orWhere('mobile', $login);
+            if ($mobiles !== []) $query->orWhereIn('mobile', $mobiles);
+        })->whereIn('account_type', self::ACCOUNT_TYPES)->orderBy('id')->limit(10)->get()
+            ->sortBy(fn ($candidate) => strcasecmp((string) $candidate->email, $login) === 0 ? 0 : 1)->values();
+        foreach ($candidates as $user) {
+            if (is_string($user->password) && Hash::check($password, $user->password)) return $user;
+        }
+        abort(401, 'رقم الموبايل أو البريد أو كلمة المرور غير صحيحة.');
     }
 
     /** Branches this account may operate, in the dashboard's own "f:<id>" / "gs:<id>" form. */

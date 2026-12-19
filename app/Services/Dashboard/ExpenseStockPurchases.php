@@ -17,7 +17,26 @@ class ExpenseStockPurchases
         'purchase_vinegar' => 'خل',
         'purchase_tahini' => 'طحينة',
         'purchase_baladi_bread' => 'خبز بلدي',
+        'purchase_pepsi' => 'بيبسي',
+        'purchase_chips' => 'شيبسي',
+        'purchase_water' => 'مياه معدنية',
     ];
+    /** The stock goods an item fills when the goods are not named like the item («مياه» alone is the water bill). */
+    private const INGREDIENTS = ['purchase_water' => 'مياه'];
+    /** Goods counted one by one: a loaf, a can, a bag, a bottle. */
+    private const PIECES = ['purchase_baladi_bread', 'purchase_pepsi', 'purchase_chips', 'purchase_water'];
+
+    /** The stock goods a purchase item fills. */
+    public static function ingredientName(string $key): string
+    {
+        return self::INGREDIENTS[$key] ?? self::CATEGORIES[$key];
+    }
+
+    /** @return string[] the stock goods every purchase item fills */
+    public static function ingredientNames(): array
+    {
+        return array_map(fn ($key) => self::ingredientName($key), array_keys(self::CATEGORIES));
+    }
 
     private ?bool $available = null;
     private ?bool $receiptTable = null;
@@ -55,6 +74,10 @@ class ExpenseStockPurchases
             'purchase_vinegar'=>['خل', 'الخل', 'vinegar'],
             'purchase_tahini'=>['طحينه', 'الطحينه', 'tahini'],
             'purchase_baladi_bread'=>['خبز بلدي', 'الخبز البلدي', 'عيش بلدي', 'العيش البلدي', 'خبز', 'عيش', 'رغيف عيش', 'رغيف خبز', 'baladi bread'],
+            'purchase_pepsi'=>['بيبسي', 'البيبسي', 'بيبسي كانز', 'كانز بيبسي', 'pepsi'],
+            'purchase_chips'=>['شيبسي', 'الشيبسي', 'شيبس', 'chips', 'chipsy'],
+            // Never plain «مياه»: that is the water bill.
+            'purchase_water'=>['مياه معدنيه', 'المياه المعدنيه', 'ميه معدنيه', 'مياه معدني', 'ماء معدني', 'mineral water'],
         ] as $key => $names) {
             if (in_array($label, $names, true)) return $key;
         }
@@ -63,7 +86,7 @@ class ExpenseStockPurchases
 
     public function unit(?string $categoryKey): string
     {
-        return $categoryKey === 'purchase_baladi_bread' ? 'piece' : 'kg';
+        return in_array($categoryKey, self::PIECES, true) ? 'piece' : 'kg';
     }
 
     /** The trusted category decides the stock link; posted stock identifiers never do. */
@@ -88,19 +111,19 @@ class ExpenseStockPurchases
     private function units($value, string $unit = 'kg'): int
     {
         if (!is_string($value) && !is_int($value)) {
-            throw ValidationException::withMessages(['quantity_kg'=>$unit === 'piece' ? 'أدخل عدد أرغفة الخبز البلدي قبل تسجيل المصروف.' : 'أدخل عدد الكيلوات لهذا الصنف قبل تسجيل المصروف.']);
+            throw ValidationException::withMessages(['quantity_kg'=>$unit === 'piece' ? 'أدخل العدد لهذا الصنف قبل تسجيل المصروف.' : 'أدخل عدد الكيلوات لهذا الصنف قبل تسجيل المصروف.']);
         }
         $value = \App\Support\Quantity::text($value);
         if (!preg_match('/^[0-9]{1,7}(?:\.[0-9]{1,3})?$/D', $value)) {
-            throw ValidationException::withMessages(['quantity_kg'=>$unit === 'piece' ? 'أدخل عددًا صحيحًا موجبًا من أرغفة الخبز البلدي.' : 'أدخل كمية موجبة بالكيلو حتى ثلاث منازل عشرية.']);
+            throw ValidationException::withMessages(['quantity_kg'=>$unit === 'piece' ? 'أدخل عددًا صحيحًا موجبًا لهذا الصنف.' : 'أدخل كمية موجبة بالكيلو حتى ثلاث منازل عشرية.']);
         }
         $parts = explode('.', $value);
         $units = (int)$parts[0] * 1000000 + (int)str_pad($parts[1] ?? '', 6, '0');
         if ($units <= 0 || $units > 1000000000000) {
-            throw ValidationException::withMessages(['quantity_kg'=>$unit === 'piece' ? 'عدد الأرغفة يجب أن يكون أكبر من صفر وحتى مليون رغيف.' : 'عدد الكيلوات يجب أن يكون أكبر من صفر وحتى مليون كيلو.']);
+            throw ValidationException::withMessages(['quantity_kg'=>$unit === 'piece' ? 'العدد يجب أن يكون أكبر من صفر وحتى مليون.' : 'عدد الكيلوات يجب أن يكون أكبر من صفر وحتى مليون كيلو.']);
         }
         if ($unit === 'piece' && $units % 1000000 !== 0) {
-            throw ValidationException::withMessages(['quantity_kg'=>'عدد أرغفة الخبز البلدي يجب أن يكون عددًا صحيحًا.']);
+            throw ValidationException::withMessages(['quantity_kg'=>'العدد يجب أن يكون عددًا صحيحًا.']);
         }
         return $units;
     }
@@ -129,7 +152,7 @@ class ExpenseStockPurchases
             return;
         }
         abort_unless(in_array($expense->status, ['pending', 'approved'], true), 409, 'حالة المصروف لا تسمح بتوريد بضاعة.');
-        $ingredients = DB::table('stock_ingredients')->where('name', self::CATEGORIES[$key])->get();
+        $ingredients = DB::table('stock_ingredients')->where('name', self::ingredientName($key))->get();
         abort_unless($ingredients->count() === 1 && $ingredients->first()->unit === $unit, 503, 'وحدة صنف البضاعة لا تطابق بند المشتريات؛ راجع إعداد المخزون.');
         $ingredient = $ingredients->first();
         $movementId = app(BranchInventory::class)->expenseMovement($expense->branch, (int)$ingredient->id, $units, $expenseId, (int)$actor->id, false, (string)($expense->supplier ?? ''));

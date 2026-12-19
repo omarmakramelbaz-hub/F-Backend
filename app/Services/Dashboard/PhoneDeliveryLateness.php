@@ -36,6 +36,9 @@ class PhoneDeliveryLateness
         if (!$branches || !Schema::hasTable('pos_service_tickets')) return ['success'=>true, 'orders'=>[], 'policy'=>self::policy()];
         $now = now('UTC');
         $names = array_column($branches, 'name', 'value');
+        // Shubra hears its stores' late orders too: it prepares and delivers them.
+        $stores = array_diff(FasakhanstaStoreFulfillment::served(array_keys($names)), array_keys($names));
+        if ($stores) foreach (DB::table('resturants')->whereIn('id', array_map(fn ($b) => (int) substr($b, 2), $stores))->get(['id', 'name']) as $store) $names['f:'.$store->id] = (string) $store->name;
         $rows = DB::table('pos_service_tickets')->whereIn('branch', array_keys($names))->where('channel', 'phone')->where('payment_status', 'unpaid')
             ->where('created_at', '>=', $now->copy()->subHours(self::WATCH_HOURS)->toDateTimeString())
             ->where(function ($late) use ($now) {

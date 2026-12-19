@@ -17,15 +17,15 @@ button{font-family:inherit;cursor:pointer}
 .wrap{max-width:720px;margin:0 auto}
 
 /* hero */
-.hero{position:relative;color:#fff;min-height:330px;display:flex;align-items:flex-end;background:#2a070d url('/storage/resturants/3605/hair.jpg') center 30%/cover}
+.hero{position:relative;color:#fff;min-height:220px;display:flex;align-items:flex-end;background:#2a070d url('/storage/resturants/3605/hair.jpg') center 30%/cover}
 .hero:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(42,7,13,.35) 0,rgba(42,7,13,.75) 55%,var(--wine) 100%)}
-.hero .in{position:relative;padding:26px 20px 24px;width:100%;max-width:720px;margin:0 auto;display:flex;align-items:center;gap:16px}
+.hero .in{position:relative;padding:18px 20px 20px;width:100%;max-width:720px;margin:0 auto;display:flex;align-items:center;gap:16px}
 .hero img{width:84px;height:84px;border-radius:50%;border:2px solid var(--gold);flex:none}
 .hero h1{font-family:'Playfair Display',serif;font-size:34px;letter-spacing:2px;color:var(--gold2);line-height:1}
 .hero h1 small{display:block;font-family:Cairo,sans-serif;font-size:17px;letter-spacing:0;color:#fff;margin-top:6px;font-weight:700}
 .hero p{font-size:14px;opacity:.85;margin-top:4px}
 
-.cta{display:block;margin:-2px 16px 0;position:relative;z-index:2;background:linear-gradient(135deg,var(--gold),#b98d1c);color:var(--wine);border:0;border-radius:18px;padding:16px 18px;font-size:20px;font-weight:900;box-shadow:0 10px 24px rgba(74,12,22,.25);width:calc(100% - 32px);max-width:688px;margin-inline:auto;display:flex;align-items:center;justify-content:center;gap:10px;transform:translateY(-22px)}
+.cta{display:block;margin:14px 16px 0;position:relative;z-index:2;background:linear-gradient(135deg,rgba(212,175,55,.5),rgba(185,141,28,.5));border:1.5px solid rgba(212,175,55,.75)!important;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:var(--wine);border:0;border-radius:18px;padding:16px 18px;font-size:20px;font-weight:900;box-shadow:0 10px 24px rgba(74,12,22,.25);width:calc(100% - 32px);max-width:688px;margin-inline:auto;display:flex;align-items:center;justify-content:center;gap:10px;transform:none}
 .cta svg{width:28px;height:28px}
 
 /* services */
@@ -37,8 +37,14 @@ button{font-family:inherit;cursor:pointer}
 .svc:first-child{border-top:0}
 .svc .ck{width:24px;height:24px;border-radius:8px;border:2px solid #cdbca5;flex:none;display:grid;place-items:center;transition:.15s}
 .svc .nm{flex:1;font-weight:700}
+.svc .inc{display:block;margin-top:3px;font-size:13px;font-weight:600;line-height:1.5;color:var(--muted)}
 .svc .pr{font-weight:900;color:var(--wine);white-space:nowrap}
 .svc .pr small{font-size:12px;color:var(--muted);font-weight:700}
+.svc .sp{width:56px;height:56px;border-radius:12px;object-fit:cover;flex:none;background:#f3ead9}
+.opts{display:none;gap:8px;padding:0 16px 14px;background:#fff8e6}.opts.show{display:flex}
+.opts button{flex:1;border:2px solid #cdbca5;background:#fff;border-radius:12px;padding:10px 4px;font-size:16px;font-weight:900;color:var(--wine)}
+.opts button small{font-size:12px;font-weight:700}
+.opts button.on{background:var(--wine);border-color:var(--wine);color:var(--gold2)}
 .svc.on{background:#fff8e6}
 .svc.on .ck{background:var(--wine);border-color:var(--wine)}
 .svc.on .ck:after{content:"";width:6px;height:11px;border:solid var(--gold2);border-width:0 3px 3px 0;transform:rotate(45deg) translate(-1px,-1px)}
@@ -89,6 +95,16 @@ button{font-family:inherit;cursor:pointer}
 .sheet footer .nx{background:#efe5d6;color:var(--wine)}
 .foot{text-align:center;color:var(--muted);font-size:13px;margin:26px 0 8px}
 .foot a{color:var(--wine);font-weight:800;text-decoration:none}
+.pay{margin:12px 16px 0;padding:12px;background:#fff;border:1px solid var(--line);border-radius:18px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pay h2{grid-column:1/-1;margin:0;font-size:16px;color:var(--wine)}
+.pay>p{display:none}
+.pay a.pm{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 8px;border:1px solid var(--line);border-radius:14px;text-decoration:none;color:var(--ink);text-align:center}
+.pay a.pm img{width:100%;max-width:120px;height:40px;object-fit:contain;border-radius:6px}
+.pay a.pm b{display:block;font-size:15px}
+.pay a.pm small{display:block;color:var(--muted);font-size:12px}
+.pay a.pm .go{display:none}
+.pay a.ip{background:#f6f0fa;border-color:#ddd2e9}
+.pay a.vf{background:#fff3f1;border-color:#f1d2cd}
 </style>
 </head>
 <body>
@@ -99,11 +115,17 @@ button{font-family:inherit;cursor:pointer}
 </div></section>
 
 <div class="wrap">
-  <button class="cta" id="openPicker" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg>اختار قصة الشعر والدقن</button>
+  <button class="cta" id="openPicker" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg>كتالوج قصات توسكانيني</button>
   <div class="picked" id="picked"></div>
+  <section class="pay" aria-labelledby="payTitle">
+    <h2 id="payTitle">ادفع أونلاين</h2>
+    <p>دوس على الخدمة وهتفتحلك صفحة التحويل لحسابنا على طول.</p>
+    <a class="pm ip" href="https://ipn.eg/S/omarmakramelmorsy/instapay/1EVULF" target="_blank" rel="noopener noreferrer"><img src="/toscanini/pay-instapay.png" alt="إنستا باي"><span><b>إنستا باي</b><small>افتح رابط التحويل</small></span><span class="go" aria-hidden="true">↗</span></a>
+    <a class="pm vf" href="http://vf.eg/vfcash?id=mt&amp;qrId=SMdtgE" target="_blank" rel="noopener noreferrer"><img src="/toscanini/pay-vodafone-cash.png" alt="فودافون كاش"><span><b>فودافون كاش</b><small>افتح رابط التحويل</small></span><span class="go" aria-hidden="true">↗</span></a>
+  </section>
   <div id="services"></div>
   <p class="note">الأسعار بالجنيه المصري وممكن تختلف حسب طول الشعر. اختيار القصة والخدمات بيتبعت للمحل على الواتساب، وبعدها هنرد عليك بالميعاد.</p>
-  <p class="foot">توسكانيني · <a href="tel:01050007771" dir="ltr">0105 000 7771</a></p>
+  <p class="foot">توسكانيني ·<a href="tel:01050007771" dir="ltr">0105 000 7771</a></p>
 </div>
 
 <div class="bar"><div class="in">
@@ -124,11 +146,12 @@ button{font-family:inherit;cursor:pointer}
 <script>
 (function(){
 var WA='201050007771';
+var PHOTOS={'فرد شعر بروتين':'protein','حلاقة شعر أطفال':'kids'};
 var SERVICES=[
- ['خدمات الشعر',[['شعر',150],['غسيل واستشوار',100],['حمام زيت',100],['حمام كريم',100],['صبغة شعر',150],['بخار شعر',100],['فرد شعر عادي',150],['فرد شعر بروتين',250],['كيرلي ستايل',200]]],
+ ['خدمات الشعر',[['شعر',150],['حلاقة شعر أطفال',80],['غسيل واستشوار',100],['حمام زيت',100],['حمام كريم',100],['صبغة شعر',150],['بخار شعر',100],['فرد شعر عادي',150],['فرد شعر بروتين',[500,750,1000]],['كيرلي ستايل',200]]],
  ['خدمات الدقن',[['دقن',100],['صبغة دقن',100],['شمع',100],['خيط',50]]],
- ['خدمات البشرة',[['فوطة سخنة وفوطة باردة',50],['ماسك صنفرة',100],['ماسك قناع',100],['تنظيف بشرة بالبخار',100],['تنظيف بشرة بالليزر',100]]],
- ['الباقات',[['باقة كلاسيك',200],['باقة بريميوم',300],['باقة VIP',400],['باقة توسكانيني VIP',500],['الباقة الشهرية',1500],['الباقة السنوية',12000]]]
+ ['خدمات البشرة',[['فوطة سخنة وفوطة باردة',50],['ماسك صنفرة',100],['ماسك قناع',100],['تنظيف بشرة بالبخار',100],['تنظيف بشرة بالليزر',200]]],
+ ['الباقات',[['باقة كلاسيك',200,'شعر + دقن + استشوار'],['باقة بريميوم',300,'شعر + دقن + تنظيف بشرة + فوطة سخنة وباردة'],['باقة VIP',400,'شعر + دقن + حمام كريم + ماسك للبشرة + تنظيف بشرة'],['باقة توسكانيني VIP',500,'زيارة واحدة'],['الباقة الشهرية',1500,'زيارات غير محدودة طوال الشهر'],['الباقة السنوية',12000,'50 زيارة على مدار السنة']]]
 ];
 /* ---------- styles: one photo per style in /toscanini/styles/{key}.jpg ---------- */
 function photo(k,alt){return '<img src="/toscanini/styles/'+k+'.jpg" alt="'+alt+'" loading="lazy" decoding="async" onerror="this.onerror=null;this.className=\'ph\';this.src=\'/storage/resturants/3604/logo.png\'">';}
@@ -152,6 +175,15 @@ var HAIR={
  undercut:{grp:'قصات عادية',ar:'أندركت',en:'Undercut'},
  mullet:{grp:'قصات عادية',ar:'موليت مودرن',en:'Modern Mullet'},
  longflow:{grp:'قصات عادية',ar:'شعر طويل',en:'Long Flow'},
+ twoblock:{grp:'قصات عادية',ar:'تو بلوك كوري',en:'Korean Two-Block'},
+ curtains:{grp:'قصات عادية',ar:'فرق من النص',en:'Curtains (Middle Part)'},
+ edgar:{grp:'قصات عادية',ar:'إدجار كت',en:'Edgar Cut'},
+ caesar:{grp:'قصات عادية',ar:'سيزر كت',en:'Caesar Cut'},
+ flattop:{grp:'قصات عادية',ar:'فلات توب',en:'Flat Top'},
+ manbun:{grp:'قصات عادية',ar:'مان بن (ربطة)',en:'Man Bun'},
+ dropfade:{grp:'قصات عادية',ar:'دروب فيد',en:'Drop Fade'},
+ messytaper:{grp:'قصات عادية',ar:'تيبر بفرينج مبعثر',en:'Messy Fringe Taper'},
+ wolfcut:{grp:'قصات عادية',ar:'وولف كت',en:'Wolf Cut'},
  curlytop:{grp:'قصات كيرلي',ar:'كيرلي توب',en:'Curly Top Fade'},
  curlyhigh:{grp:'قصات كيرلي',ar:'كيرلي هاي فيد',en:'Curly High Fade'},
  curlytaper:{grp:'قصات كيرلي',ar:'كيرلي تيبر',en:'Curly Taper'},
@@ -161,7 +193,29 @@ var HAIR={
  curlyundercut:{grp:'قصات كيرلي',ar:'كيرلي أندركت',en:'Curly Undercut'},
  curlymedium:{grp:'قصات كيرلي',ar:'كيرلي متوسط',en:'Medium Curls'},
  sponge:{grp:'قصات كيرلي',ar:'سبونج تويست',en:'Sponge Twists'},
- afro:{grp:'قصات كيرلي',ar:'أفرو',en:'Afro'}
+ afro:{grp:'قصات كيرلي',ar:'أفرو',en:'Afro'},
+ broccoli:{grp:'قصات كيرلي',ar:'بروكلي (بيرم)',en:'Broccoli Perm'},
+ dyeplatinum:{grp:'قصات بصبغة',ar:'بلاتيني',en:'Platinum Blonde'},
+ dyeashblonde:{grp:'قصات بصبغة',ar:'أشقر رمادي',en:'Ash Blonde'},
+ dyesilver:{grp:'قصات بصبغة',ar:'رمادي فضي',en:'Silver Grey'},
+ dyehighlights:{grp:'قصات بصبغة',ar:'هايلايت كراميل',en:'Caramel Highlights'},
+ dyefrosted:{grp:'قصات بصبغة',ar:'أطراف مصبوغة',en:'Frosted Tips'},
+ dyehoney:{grp:'قصات بصبغة',ar:'بني عسلي',en:'Honey Brown'},
+ dyecopper:{grp:'قصات بصبغة',ar:'أحمر نحاسي',en:'Copper Red'},
+ kidclassic:{grp:'قصات أطفال',ar:'كلاسيك أطفال',en:'Kids Classic'},
+ kidfade:{grp:'قصات أطفال',ar:'فيد أطفال',en:'Kids Fade'},
+ kidsidepart:{grp:'قصات أطفال',ar:'سايد بارت أطفال',en:'Kids Side Part'},
+ kidspiky:{grp:'قصات أطفال',ar:'سبايكي',en:'Spiky'},
+ kidfauxhawk:{grp:'قصات أطفال',ar:'فوكس هوك',en:'Faux Hawk'},
+ kidfringe:{grp:'قصات أطفال',ar:'فرينج أطفال',en:'Kids Fringe'},
+ kidbowl:{grp:'قصات أطفال',ar:'قصة البول',en:'Bowl Cut'},
+ kidbuzz:{grp:'قصات أطفال',ar:'باز كت أطفال',en:'Kids Buzz Cut'},
+ kiddesign:{grp:'قصات أطفال',ar:'فيد برسمة',en:'Fade with Design'},
+ kidcurlytop:{grp:'قصات أطفال',ar:'كيرلي توب أطفال',en:'Kids Curly Top'},
+ kidcurlycrop:{grp:'قصات أطفال',ar:'كيرلي قصير أطفال',en:'Kids Curly Crop'},
+ kiddyeblonde:{grp:'قصات أطفال ملونة',ar:'أشقر بلاتيني أطفال',en:'Kids Platinum Blonde'},
+ kiddyeblue:{grp:'قصات أطفال ملونة',ar:'خصل زرقا أطفال',en:'Kids Blue Streaks'},
+ kiddyered:{grp:'قصات أطفال ملونة',ar:'خصل حمرا أطفال',en:'Kids Red Streaks'}
 };
 var BEARD={
  clean:{grp:'أشكال الدقن',ar:'حليق',en:'Clean Shave'},
@@ -177,20 +231,42 @@ var BEARD={
  anchor:{grp:'أشكال الدقن',ar:'أنكور',en:'Anchor'},
  chinstrap:{grp:'أشكال الدقن',ar:'شين ستراب',en:'Chin Strap'},
  mustache:{grp:'أشكال الدقن',ar:'شنب بس',en:'Mustache'},
+ longbeard:{grp:'أشكال الدقن',ar:'دقن طويلة',en:'Long Beard'},
+ pointed:{grp:'أشكال الدقن',ar:'دقن مدببة',en:'Pointed Beard'},
+ handlebar:{grp:'أشكال الدقن',ar:'دقن بشنب هاندل بار',en:'Beard + Handlebar'},
+ imperial:{grp:'أشكال الدقن',ar:'جوتي بشنب هاندل بار',en:'Imperial'},
+ chincurtain:{grp:'أشكال الدقن',ar:'شين كيرتن',en:'Chin Curtain'},
+ outline:{grp:'أشكال الدقن',ar:'دقن خط رفيع بشنب',en:'Thin Outline Beard'},
+ extgoatee:{grp:'أشكال الدقن',ar:'جوتي ممتد',en:'Extended Goatee'},
+ chinpuff:{grp:'أشكال الدقن',ar:'سكسوكة من غير شنب',en:'Chin Puff'},
+ beardstache:{grp:'أشكال الدقن',ar:'شنب تقيل بدقن خفيفة',en:'Beardstache'},
  fadebeard:{grp:'تدريج الدقن',ar:'دقن متدرجة مع الفيد',en:'Faded Beard'},
  highcheekfade:{grp:'تدريج الدقن',ar:'تدريج عالي على الخد',en:'High Cheek Fade'},
  lowcheekfade:{grp:'تدريج الدقن',ar:'تدريج واطي على الخد',en:'Low Cheek Fade'},
  sharpline:{grp:'تدريج الدقن',ar:'تحديد حاد',en:'Sharp Line-up'},
  naturalline:{grp:'تدريج الدقن',ar:'تحديد طبيعي',en:'Natural Line'},
  neckfade:{grp:'تدريج الدقن',ar:'تدريج الرقبة',en:'Neck Fade'},
- shortfade:{grp:'تدريج الدقن',ar:'دقن قصيرة متدرجة',en:'Short Faded Beard'}
+ shortfade:{grp:'تدريج الدقن',ar:'دقن قصيرة متدرجة',en:'Short Faded Beard'},
+ extgoateefade:{grp:'تدريج الدقن',ar:'جوتي ممتد بتدريج الخد',en:'Extended Goatee Fade'},
+ beardline1:{grp:'رسم في الدقن',ar:'خط واحد',en:'Single Line Design'},
+ beardline2:{grp:'رسم في الدقن',ar:'خطين',en:'Double Line Design'},
+ beardcurve:{grp:'رسم في الدقن',ar:'خط منحني',en:'Curved Line Design'},
+ beardzigzag:{grp:'رسم في الدقن',ar:'برق',en:'Zigzag Design'},
+ beardcrown:{grp:'رسم في الدقن',ar:'تاج',en:'Crown Design'},
+ beardwave:{grp:'رسم في الدقن',ar:'موجة',en:'Wave Design'}
 };
 /* ---------- state ---------- */
 var picked={},style={hair:null,beard:null},tab='hair';
 var box=document.getElementById('services');
 SERVICES.forEach(function(g){var sec=document.createElement('section');sec.className='sec';sec.innerHTML='<h2>'+g[0]+'</h2>';var l=document.createElement('div');l.className='list';
- g[1].forEach(function(it){var b=document.createElement('button');b.type='button';b.className='svc';b.innerHTML='<span class="ck"></span><span class="nm"></span><span class="pr"></span>';b.querySelector('.nm').textContent=it[0];b.querySelector('.pr').innerHTML=it[1].toLocaleString('en')+' <small>ج</small>';b.setAttribute('aria-pressed','false');
-  b.onclick=function(){var on=!picked[it[0]];if(on)picked[it[0]]=it[1];else delete picked[it[0]];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);update();};l.appendChild(b);});
+ g[1].forEach(function(it){var multi=Array.isArray(it[1]),b=document.createElement('button');b.type='button';b.className='svc';b.innerHTML='<span class="ck"></span><span class="nm"></span><span class="pr"></span>';b.querySelector('.nm').textContent=it[0];if(it[2]){var inc=document.createElement('span');inc.className='inc';inc.textContent=it[2];b.querySelector('.nm').appendChild(inc);}
+  if(PHOTOS[it[0]]){var im=document.createElement('img');im.className='sp';im.alt=it[0];im.loading='lazy';im.decoding='async';im.src='/toscanini/services/'+PHOTOS[it[0]]+'.jpg';im.onerror=function(){im.remove();};b.insertBefore(im,b.querySelector('.nm'));}
+  var pr=b.querySelector('.pr');function label(v){pr.innerHTML=(multi&&v==null?'من ':'')+(v==null?(multi?it[1][0]:it[1]):v).toLocaleString('en')+' <small>ج</small>';}label(null);b.setAttribute('aria-pressed','false');l.appendChild(b);
+  if(!multi){b.onclick=function(){var on=!picked[it[0]];if(on)picked[it[0]]=it[1];else delete picked[it[0]];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);update();};return;}
+  /* a service with several prices: tapping it shows the prices, tapping one picks it */
+  var o=document.createElement('div');o.className='opts';it[1].forEach(function(v){var c=document.createElement('button');c.type='button';c.innerHTML=v.toLocaleString('en')+' <small>ج</small>';
+   c.onclick=function(){picked[it[0]]=v;o.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===c);});b.classList.add('on');b.setAttribute('aria-pressed','true');label(v);update();};o.appendChild(c);});l.appendChild(o);
+  b.onclick=function(){if(picked[it[0]]!=null){delete picked[it[0]];o.classList.remove('show');o.querySelectorAll('button').forEach(function(x){x.classList.remove('on');});b.classList.remove('on');b.setAttribute('aria-pressed','false');label(null);update();}else o.classList.toggle('show');};});
  sec.appendChild(l);box.appendChild(sec);});
 function update(){var names=Object.keys(picked),t=names.reduce(function(s,k){return s+picked[k];},0);
  document.getElementById('total').textContent=t.toLocaleString('en')+' ج';

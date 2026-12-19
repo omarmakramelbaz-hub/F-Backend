@@ -14,6 +14,9 @@
         <div class="wa-inbox-brand"><span class="wa-inbox-icon"><i class="fas fa-comments" aria-hidden="true"></i></span><div><h1 id="meta-message-hub-title">{{ $waInbox['labels']['title'] }}</h1><p>{{ app()->getLocale() === 'ar' ? 'فسخانستا · واتساب / ماسنجر / إنستجرام' : 'Fasakhansta · WhatsApp / Messenger / Instagram' }}</p></div></div>
         <div class="wa-inbox-tools">@if(!empty($waInbox['connection_url']))<a href="{{ $waInbox['connection_url'] }}" class="wa-inbox-button"><i class="fas fa-link" aria-hidden="true"></i> {{ app()->getLocale() === 'ar' ? 'ربط ميتا' : 'Connect Meta' }}</a>@endif<span class="wa-inbox-unread-total" data-hub-unread hidden></span><button type="button" class="wa-inbox-button wa-icon-button" data-hub-refresh title="{{ $waInbox['labels']['refresh'] }}" aria-label="{{ $waInbox['labels']['refresh'] }}"><i class="fas fa-sync-alt" aria-hidden="true"></i></button></div>
     </header>
+    @if($whatsAppInbox)
+    @include('admin.whatsapp.connection-alert')
+    @endif
     @include('admin.meta.channels', ['metaMessageHub' => true])
     <div class="wa-inbox-workspace">
         <aside class="wa-inbox-threads" aria-labelledby="meta-hub-conversations-title"><header class="wa-inbox-panel-heading"><h2 id="meta-hub-conversations-title">{{ $waInbox['labels']['conversations'] }}</h2><span class="wa-inbox-count" data-hub-count></span></header><p class="wa-inbox-list-status" data-hub-status role="status" aria-live="polite">{{ $waInbox['labels']['loading'] }}</p><div class="wa-inbox-thread-scroll" tabindex="0"><ol class="wa-inbox-thread-list" data-hub-threads></ol></div><footer class="wa-inbox-list-footer"><button type="button" class="wa-inbox-button" data-hub-more hidden>{{ $waInbox['labels']['more_conversations'] }}</button></footer></aside>

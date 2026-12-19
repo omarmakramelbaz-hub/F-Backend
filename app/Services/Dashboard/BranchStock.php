@@ -142,6 +142,16 @@ class BranchStock
     {
         if($this->installed()&&str_starts_with($branch,'f:')&&$lines)$this->consume($branch,$type,$source,$lines,$actor);
     }
+    /** A cancelled sale gives back the counted goods it took; its movements stay, marked «_voided». */
+    public function voidSale(string $type,string $source,int $actorId): void
+    {
+        if(!$this->installed())return;
+        foreach(DB::table('branch_stock_movements')->where('source_type',$type)->where('source_id',$source)->orderBy('id')->get() as $m){
+            $r=DB::table('branch_stock')->where('id',$m->stock_id)->lockForUpdate()->first();if(!$r)continue;
+            $this->move($r,-(int)$m->quantity_units,$type.'_void',$source,(string)$m->product_name,$actorId,'','إلغاء فاتورة');
+        }
+        DB::table('branch_stock_movements')->where('source_type',$type)->where('source_id',$source)->update(['source_type'=>$type.'_voided','updated_at'=>now('UTC')]);
+    }
     private function consume(string $branch,string $type,string $source,array $lines,?int $actor): void
     {
         $ids=array_values(array_unique(array_column($lines,'product_id')));sort($ids,SORT_NUMERIC);

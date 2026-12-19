@@ -7,6 +7,8 @@
             $quantity = $item['display_quantity'] ?? (($item['quantity_mode'] ?? '') === 'piece' ? explode('.', (string) $item['quantity'])[0] : $item['quantity']);
             if (strpos((string) $quantity, '.') !== false) $quantity = rtrim(rtrim((string) $quantity, '0'), '.');
             $unit = $item['quantity_unit'] ?? (isset($item['quantity_mode']) ? __('takeaway.'.($item['quantity_mode'] === 'weight' ? 'kg' : 'piece')) : '');
+            // A service (Toscanini's haircut) is counted, never weighed: no unit.
+            if (\App\Support\ServiceBranches::is($receipt['branch'] ?? null)) $unit = '';
         @endphp
         <tr>
             <td><span class="ft-item-label"><strong class="ft-item-name">{{ $item['name'] }}</strong>@if(!empty($item['option_label']))<span class="ft-option"> · {{ $item['option_label'] }}</span>@endif</span></td>

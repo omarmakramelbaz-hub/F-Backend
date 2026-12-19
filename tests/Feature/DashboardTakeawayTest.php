@@ -119,7 +119,7 @@ class DashboardTakeawayTest extends TestCase
     private function dropFixtures(): void
     {
         // Child tables precede their parents, including the real POS foreign keys.
-        foreach (['takeaway_till_entries','takeaway_order_items','takeaway_orders','takeaway_tills',
+        foreach (['branch_shift_sources','branch_shift_closings','branch_expense_commands','branch_expenses','takeaway_order_voids','takeaway_till_entries','takeaway_order_items','takeaway_orders','takeaway_tills',
             'model_has_roles','model_has_permissions','role_has_permissions','permissions','roles',
             'go_store_products','go_stores','order_board_clocks','carts','orders','wallets','settings',
             'pending_vendors','product_features','resturant_products','categories','resturants','users'] as $table) Schema::dropIfExists($table);
@@ -207,6 +207,34 @@ class DashboardTakeawayTest extends TestCase
         $items = collect($this->getJson(route('takeaway.catalog',['branch'=>'f:100','per_page'=>40]))->assertOk()->json('items'))->keyBy('id');
         $this->assertSame('شعر + دقن + استشوار',$items[7]['contents']);
         $this->assertArrayNotHasKey('contents',$items[1]);
+    }
+
+    public function test_a_service_branch_sells_by_the_piece_and_others_keep_the_cashier_choice(): void
+    {
+        DB::table('resturants')->insert(['id'=>364,'user_id'=>10,'parent_id'=>null,'name'=>'توسكانيني']);
+        DB::table('resturant_products')->insert(['id'=>8,'resturant_id'=>364,'product_id'=>501,'category_id'=>1,'product_name'=>'قص شعر',
+            'product_price'=>'150.00','status'=>'show','price'=>'{}','created_at'=>now(),'updated_at'=>now()]);
+        $this->actingAs($this->actor(),'admin');
+        $service = collect($this->getJson(route('takeaway.catalog',['branch'=>'f:364','per_page'=>40]))->assertOk()->json('items'))->keyBy('id');
+        $this->assertSame('piece',$service[8]['quantity_mode']);
+        $goods = collect($this->getJson(route('takeaway.catalog',['branch'=>'f:100','per_page'=>40]))->assertOk()->json('items'))->keyBy('id');
+        $this->assertSame('select',$goods[1]['quantity_mode']);
+    }
+
+    public function test_a_service_item_offers_its_prices_as_choices(): void
+    {
+        DB::table('resturants')->insert(['id'=>364,'user_id'=>10,'parent_id'=>null,'name'=>'توسكانيني']);
+        DB::table('resturant_products')->insert(['id'=>9,'resturant_id'=>364,'product_id'=>501,'category_id'=>1,'product_name'=>'فرد شعر بروتين',
+            'product_price'=>'500.00','status'=>'show','price'=>'{"extra_clean":"250.00","extra_clear":"500.00"}','created_at'=>now(),'updated_at'=>now()]);
+        $this->actingAs($this->actor(),'admin');
+        app()->setLocale('ar');
+        $item = collect($this->getJson(route('takeaway.catalog',['branch'=>'f:364','per_page'=>40]))->assertOk()->json('items'))->keyBy('id')[9];
+        $this->assertSame([['', '500 ج', '500.00'], ['f:0:extra_clean', '750 ج', '750.00'], ['f:0:extra_clear', '1,000 ج', '1000.00']],
+            array_map(fn($o)=>[$o['id'], $o['label'], $o['price']], $item['preparation_options']));
+        $catalog = app(\App\Services\Dashboard\TakeawayCatalog::class);
+        $branch = app(TakeawayAccess::class)->branch('f:364', $this->actor());
+        $line = $catalog->line($branch, DB::table('resturant_products')->find(9), ['quantity_millis'=>1000, 'quantity_mode'=>'piece', 'option_id'=>'f:0:extra_clear']);
+        $this->assertSame('1,000 ج', $line['option_label']);
     }
 
     public function test_callcenter_order_admin_can_sell_across_branches_without_financial_settings_grant(): void
@@ -507,5 +535,88 @@ class DashboardTakeawayTest extends TestCase
         $this->get($sale['receipt_url'])->assertOk()->assertSee("window.addEventListener('load'",false);
         $this->actingAs($this->actor(11),'admin')->get($sale['receipt_url'],['Accept'=>'application/json'])->assertNotFound();
     }
-}
 
+    private function voids(): \App\Services\Dashboard\TakeawayVoid
+    {
+        require_once database_path('migrations/2026_12_15_120000_create_takeaway_order_voids.php'); (new \CreateTakeawayOrderVoids)->up();
+        return app(\App\Services\Dashboard\TakeawayVoid::class);
+    }
+
+    public function test_owner_cancels_a_mistaken_invoice_and_it_leaves_sales_and_the_drawer(): void
+    {
+        $voids = $this->voids();
+        $payload = $this->payment($this->cart()); $sale = $this->service()->checkout($payload,$this->actor());
+        $id = (int) $sale['receipt']['id'];
+        $this->assertSame(1250,(int) DB::table('takeaway_tills')->where('branch','f:100')->value('balance_cents'));
+        // Only the owner cancels an invoice; a reason is required.
+        foreach ([10,3,12] as $other) $this->denied(fn()=>$voids->void($id,'اتضربت بالغلط',$this->actor($other)),403);
+        try { $voids->void($id,' ',$this->actor(1)); $this->fail('A reason is required.'); } catch (ValidationException $e) { $this->assertArrayHasKey('reason',$e->errors()); }
+
+        $result = $voids->void($id,'اتضربت بالغلط',$this->actor(1));
+        $this->assertTrue($result['success']); $this->assertSame('12.50',$result['total']); $this->assertSame('12.50',$result['cash']);
+        $this->assertSame(0,DB::table('takeaway_orders')->count()); $this->assertSame(0,DB::table('takeaway_order_items')->count());
+        $this->assertSame(0,(int) DB::table('takeaway_tills')->where('branch','f:100')->value('balance_cents'));
+        $entries = DB::table('takeaway_till_entries')->orderBy('id')->get();
+        $this->assertSame(['sale','void'],$entries->pluck('kind')->all()); $this->assertNull($entries[0]->order_id);
+        $this->assertSame(-1250,(int) $entries[1]->amount_cents); $this->assertSame(0,(int) $entries[1]->balance_cents);
+        $saved = DB::table('takeaway_order_voids')->first();
+        $this->assertSame($id,(int) $saved->order_id); $this->assertSame(1,(int) $saved->voided_by); $this->assertSame('اتضربت بالغلط',$saved->reason);
+        $this->assertSame(1250,(int) $saved->total_cents); $this->assertSame('ملاحظة الفاتورة',json_decode($saved->snapshot,true)['order']['notes']);
+
+        // Never twice, and the same operation number never records the invoice again.
+        $this->denied(fn()=>$voids->void($id,'مرة تانية',$this->actor(1)),404);
+        $this->denied(fn()=>$this->service()->checkout($payload,$this->actor()),409);
+        $this->assertSame(0,DB::table('takeaway_orders')->count());
+    }
+
+    private function closing(int $sequence, int $expected, int $till, array $snapshot): int
+    {
+        return DB::table('branch_shift_closings')->insertGetId(['branch'=>'f:100','sequence'=>$sequence,'actor_id'=>10,'request_key'=>$this->key(900 + $sequence),
+            'request_hash'=>str_repeat('a',64),'activated_at'=>now('UTC'),'started_at'=>now('UTC'),'closed_at'=>now('UTC'),'counted_cents'=>$expected,
+            'expected_cents'=>$expected,'variance_cents'=>0,'till_balance_cents'=>$till,'snapshot'=>json_encode($snapshot),'created_at'=>now('UTC'),'updated_at'=>now('UTC')]);
+    }
+
+    public function test_an_invoice_in_the_latest_closed_shift_is_taken_out_of_that_shift(): void
+    {
+        $voids = $this->voids();
+        require_once database_path('migrations/2026_10_04_030000_create_branch_expenses.php'); (new \CreateBranchExpenses)->up();
+        require_once database_path('migrations/2026_10_04_100000_create_branch_shift_closings.php'); (new \CreateBranchShiftClosings)->up();
+        $old = (int) $this->service()->checkout($this->payment($this->cart(),1),$this->actor())['receipt']['id'];
+        $new = (int) $this->service()->checkout($this->payment($this->cart(),2),$this->actor())['receipt']['id'];
+        $this->assertSame(2500,(int) DB::table('takeaway_tills')->where('branch','f:100')->value('balance_cents'));
+        $first = $this->closing(1,1250,1250,['sales_total'=>'12.50']);
+        $report = ['channels'=>['takeaway'=>['count'=>1,'gross'=>'12.50','delivery'=>'0.00','net'=>'12.50']],'sales_total'=>'12.50','delivery_total'=>'0.00',
+            'expenses_total'=>'5.00','net_sales'=>'7.50','cash_sales'=>'12.50','noncash_sales'=>'0.00','cash_delivery'=>'0.00','cash_expenses'=>'5.00',
+            'expected_cash'=>'20.00','variance'=>'0.00','variance_label'=>'مطابق','next_shift_opening_cash'=>'20.00'];
+        $latest = $this->closing(2,2000,2000,$report);
+        DB::table('branch_shift_sources')->insert([['closing_id'=>$first,'branch'=>'f:100','source'=>'pos','source_id'=>$old],['closing_id'=>$latest,'branch'=>'f:100','source'=>'pos','source_id'=>$new]]);
+
+        // An older shift is never rewritten.
+        $this->denied(fn()=>$voids->void($old,'اتضربت بالغلط',$this->actor(1)),422);
+        $this->assertSame(2,DB::table('takeaway_orders')->count());
+
+        // The latest shift loses the sale; its opening cash for the next shift and the drawer anchor move with it.
+        $voids->void($new,'اتضربت بالغلط',$this->actor(1));
+        $this->assertSame(1,DB::table('takeaway_orders')->count());
+        $this->assertSame(1250,(int) DB::table('takeaway_tills')->where('branch','f:100')->value('balance_cents'));
+        $row = DB::table('branch_shift_closings')->where('id',$latest)->first(); $s = json_decode($row->snapshot,true);
+        $this->assertSame([750,750,1250],[(int) $row->expected_cents,(int) $row->till_balance_cents,(int) $row->variance_cents]);
+        $this->assertSame(['0.00','0.00',0,'-5.00','0.00','7.50','زيادة'],[$s['sales_total'],$s['cash_sales'],$s['channels']['takeaway']['count'],$s['net_sales'],$s['channels']['takeaway']['net'],$s['expected_cash'],$s['variance_label']]);
+        $this->assertSame('invoice_void',$s['amendments'][0]['kind']);
+        $this->assertSame(1250,(int) DB::table('branch_shift_closings')->where('id',$first)->value('expected_cents'));
+
+        // The balancing expense, voided after the close, returns to the same shift: the count matches again.
+        $expense = DB::table('branch_expenses')->insertGetId(['branch'=>'f:100','actor_id'=>10,'occurred_on'=>'2026-10-03','category'=>'custom_1','description'=>'تسوية','amount_cents'=>500,'payment_method'=>'cash','status'=>'voided','created_at'=>now('UTC'),'updated_at'=>now('UTC')]);
+        $command = fn(string $kind, int $n, string $status) => DB::table('branch_expense_commands')->insertGetId(['branch'=>'f:100','actor_id'=>10,'request_key'=>$this->key(800 + $n),'request_hash'=>str_repeat('b',64),'expense_id'=>$expense,'kind'=>$kind,'revision'=>$n,'snapshot'=>json_encode(['status'=>$status,'amount_cents'=>500,'payment_method'=>'cash']),'created_at'=>now('UTC'),'updated_at'=>now('UTC')]);
+        $approve = $command('approve',1,'approved'); $void = $command('void',2,'voided');
+        DB::table('branch_shift_sources')->insert(['closing_id'=>$latest,'branch'=>'f:100','source'=>'expense','source_id'=>$approve]);
+        $amend = app(\App\Services\Dashboard\ShiftAmendment::class);
+        $this->assertTrue($amend->expenseVoided($void,1));
+        $this->assertFalse($amend->expenseVoided($void,1));
+        $row = DB::table('branch_shift_closings')->where('id',$latest)->first(); $s = json_decode($row->snapshot,true);
+        $this->assertSame([1250,1250,750],[(int) $row->expected_cents,(int) $row->till_balance_cents,(int) $row->variance_cents]);
+        $this->assertSame(['0.00','0.00','0.00'],[$s['expenses_total'],$s['cash_expenses'],$s['net_sales']]);
+        $this->assertSame($latest,(int) DB::table('branch_shift_sources')->where('source','expense')->where('source_id',$void)->value('closing_id'));
+        foreach (['branch_shift_sources','branch_shift_closings','branch_expense_commands','branch_expenses'] as $table) Schema::drop($table);
+    }
+}

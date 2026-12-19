@@ -115,12 +115,13 @@ class TakeawayAccess
             if ($lock) $query->lockForUpdate();
             $row = $query->first();
             abort_unless($row, 404);
-            if ($actor->account_type === 'admin') {
-                abort_unless(empty($actor->owner_resturant_id) || (int) $actor->owner_resturant_id === $id, 404);
-            } elseif ($actor->account_type === 'resturant_owner') {
-                $parent = (int) ($actor->owner_resturant_id ?? 0);
-                abort_unless($parent > 0 && ($id === $parent || (int) ($row->parent_id ?? 0) === $parent), 404);
-            } else abort_unless((int) $row->user_id === (int) $actor->id, 404);
+            $allowed = $this->coversRestaurant($actor, $row);
+            // Shubra prepares and collects its stores' orders: an account that covers Shubra works a store's orders too.
+            if (!$allowed && FasakhanstaStoreFulfillment::isStoreBranch('f:'.$id)) {
+                $shubra = DB::table('resturants')->where('id', FasakhanstaStoreFulfillment::RESTAURANT_ID)->first();
+                $allowed = $shubra && $this->coversRestaurant($actor, $shubra);
+            }
+            abort_unless($allowed, 404);
             return $this->present($kind, $row);
         }
         abort_unless($this->goReady() && empty($actor->owner_resturant_id)
@@ -133,6 +134,18 @@ class TakeawayAccess
         abort_unless($owner && $row && ($owner->app_scope ?? '') === 'go_partner'
             && ($owner->status ?? '') === 'accepted' && $this->storeOwner($owner), 404);
         return $this->present($kind, $row);
+    }
+
+    /** Whether the account's own relationship covers this restaurant (its admin, its owner, or its vendor). */
+    private function coversRestaurant(User $actor, object $row): bool
+    {
+        $id = (int) $row->id;
+        if ($actor->account_type === 'admin') return empty($actor->owner_resturant_id) || (int) $actor->owner_resturant_id === $id;
+        if ($actor->account_type === 'resturant_owner') {
+            $parent = (int) ($actor->owner_resturant_id ?? 0);
+            return $parent > 0 && ($id === $parent || (int) ($row->parent_id ?? 0) === $parent);
+        }
+        return (int) $row->user_id === (int) $actor->id;
     }
 
     public function permissions($actor): array

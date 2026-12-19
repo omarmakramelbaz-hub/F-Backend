@@ -335,8 +335,7 @@ final class DesktopDashboardPrintEffects
             default=>abort(422),};
         $html=preg_replace('~<script\b[^>]*>.*?</script>~is','',$html);
         $html=preg_replace('/\s+on[a-z]+=(?:"[^"]*"|\x27[^\x27]*\x27)/i','',$html);
-        $logo=public_path('dashboard/branding/fasakhansta-logo-transparent.png');
-        $html=preg_replace_callback('~(<img\b[^>]*\bsrc=)["\x27]([^"\x27]+)["\x27]~i',function($m)use($logo){abort_unless(str_ends_with($m[2],'/dashboard/branding/fasakhansta-logo-transparent.png')&&is_file($logo),503);return $m[1].'"data:image/png;base64,'.base64_encode(file_get_contents($logo)).'"';},$html);
+        $html=\App\Support\ReceiptBranding::inlineLogos($html);
         abort_unless(is_string($html)&&strlen($html)<3*1024*1024,413);return $html;
     }
     private function canonical($value): string

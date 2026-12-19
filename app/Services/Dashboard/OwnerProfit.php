@@ -95,7 +95,7 @@ class OwnerProfit
                     ->where('p.cost_cents', '>', 0)->pluck('i.name')->map(fn ($n) => trim((string) $n))->all()
                 : [];
         }
-        return in_array(ExpenseStockPurchases::CATEGORIES[$key], $this->costed, true);
+        return in_array(ExpenseStockPurchases::ingredientName($key), $this->costed, true);
     }
 
     /** Expense categories that are sales transfers. */

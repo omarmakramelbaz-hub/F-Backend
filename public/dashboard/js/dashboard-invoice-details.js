@@ -3,6 +3,36 @@
     if (window.DashboardInvoiceDetails) window.DashboardInvoiceDetails.close();
     var active;
     function close() { if (active) { active.abort.abort(); active.dialog.close(); active.dialog.remove(); if (active.focus && active.focus.isConnected) active.focus.focus(); active = null; } }
+    function voidControls(box, current, ar) {
+        var url = new URL(box.getAttribute('data-void-url'), location.href), tokenInput = box.querySelector('input[name="_token"]');
+        var meta = document.querySelector('meta[name="csrf-token"]'), token = (meta && meta.content) || (tokenInput && tokenInput.value) || '';
+        if (url.origin !== location.origin || !/\/receipts\/[1-9][0-9]*\/void$/.test(url.pathname) || !token) return null;
+        var panel = document.createElement('section'), heading = document.createElement('strong'), hint = document.createElement('small'), row = document.createElement('span'), reason = document.createElement('input'), submit = document.createElement('button'), status = document.createElement('small');
+        panel.setAttribute('style', 'display:block;box-sizing:border-box;height:150px;padding:12px 18px;background:#fff7f7;border-top:1px solid #e5b4b4;overflow:auto');
+        heading.setAttribute('style', 'display:block;color:#a11;margin-bottom:4px'); heading.textContent = ar ? 'إلغاء الفاتورة' : 'Cancel invoice';
+        hint.setAttribute('style', 'display:block;color:#555;margin-bottom:8px'); hint.textContent = box.getAttribute('data-void-hint') || '';
+        row.setAttribute('style', 'display:flex;gap:8px');
+        reason.type = 'text'; reason.maxLength = 300; reason.placeholder = ar ? 'سبب الإلغاء' : 'Reason'; reason.setAttribute('style', 'flex:1;padding:7px;border:1px solid #ccc;border-radius:7px;font:inherit');
+        submit.type = 'button'; submit.textContent = ar ? 'إلغاء الفاتورة' : 'Cancel invoice'; submit.setAttribute('style', 'background:#b3261e;color:#fff;border-color:#b3261e;font-weight:bold');
+        status.setAttribute('style', 'display:block;margin-top:6px;color:#a11');
+        submit.addEventListener('click', async function () {
+            var text = reason.value.trim();
+            if (text.length < 3) { status.textContent = ar ? 'اكتب سبب الإلغاء (3 حروف على الأقل).' : 'Write a reason (at least 3 characters).'; reason.focus(); return; }
+            if (!window.confirm(box.getAttribute('data-void-confirm') || (ar ? 'تأكيد إلغاء الفاتورة؟' : 'Cancel this invoice?'))) return;
+            submit.disabled = true; reason.disabled = true; status.textContent = ar ? 'جاري الإلغاء…' : 'Cancelling…';
+            try {
+                var body = new FormData(); body.append('reason', text); body.append('_token', token);
+                var response = await fetch(url.href, { method: 'POST', body: body, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' } });
+                var data = await response.json().catch(function () { return {}; });
+                if (!response.ok || !data.success) throw new Error((data.errors && data.errors.reason && data.errors.reason[0]) || data.message || (ar ? 'تعذر إلغاء الفاتورة.' : 'Could not cancel the invoice.'));
+                if (active !== current) return;
+                panel.replaceChildren(heading, status); status.style.color = '#166534';
+                status.textContent = ar ? ('اتلغت الفاتورة ' + data.number + ' (' + data.total + ' ج). اتشالت من المبيعات وصافي الربح.') : ('Invoice ' + data.number + ' cancelled.');
+            } catch (error) { submit.disabled = false; reason.disabled = false; status.textContent = error.message; }
+        });
+        row.append(reason, submit); panel.append(heading, hint, row, status);
+        return panel;
+    }
     async function open(url) {
         if (!url) return;
         var target = new URL(url, location.href);
@@ -23,11 +53,15 @@
             var html = await response.text(), documentCopy = new DOMParser().parseFromString(html, 'text/html');
             if (!documentCopy.documentElement.hasAttribute('data-dashboard-invoice-details')) throw new Error('Invalid invoice');
             if (active !== current) return;
+            // The owner's «cancel invoice» form cannot live in the sandboxed copy; it is rebuilt here, outside it.
+            var voidBox = documentCopy.querySelector('.ft-void[data-void-url]'), voidPanel = voidBox ? voidControls(voidBox, current, ar) : null;
+            if (voidPanel) voidBox.remove();
             // Details use a script-free, sandboxed document; opening it can never invoke printing.
             documentCopy.querySelectorAll('script,iframe,object,embed,form,base,meta[http-equiv]').forEach(function (el) { el.remove(); });
             documentCopy.querySelectorAll('*').forEach(function (el) { Array.from(el.attributes).forEach(function (attr) { if (/^on/i.test(attr.name)) el.removeAttribute(attr.name); }); });
             var frame = document.createElement('iframe'); frame.title = title.textContent; frame.setAttribute('sandbox', ''); frame.srcdoc = '<!doctype html>' + documentCopy.documentElement.outerHTML;
             message.replaceWith(frame);
+            if (voidPanel) { frame.style.height = 'calc(100% - 60px - 150px)'; frame.after(voidPanel); }
         } catch (_) { if (active === current) message.textContent = ar ? 'تعذر تحميل تفاصيل الفاتورة. أغلق النافذة وحاول مرة أخرى.' : 'Could not load invoice details. Close and try again.'; }
         finally { clearTimeout(timeout); }
     }

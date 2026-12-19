@@ -430,7 +430,7 @@
         } catch (error) { if (disposed || generation !== customerGeneration || error.name === 'AbortError') return; resultBox.textContent = error.message || text('lookup_error'); }
     }
     function validTicket(ticket, id, summary, expectedBranch) {
-        var scope=expectedBranch||boardScope(),inScope=ticket&&ticket.branch&&(scope==='all'?(boot.branches||[]).some(function(b){return b.value===ticket.branch.value;}):ticket.branch.value===scope);
+        var scope=expectedBranch||boardScope(),inScope=ticket&&ticket.branch&&(scope==='all'?(boot.branches||[]).some(function(b){return b.value===ticket.branch.value;}):ticket.branch.value===scope||ticket.fulfillment_branch===scope); // Shubra's board holds its stores' orders
         return ticket && Number.isSafeInteger(Number(ticket.id)) && Number(ticket.id) > 0 && (id === undefined || Number(ticket.id) === Number(id)) && ticket.channel === 'phone' && ['new', 'preparing', 'out_for_delivery', 'finished', 'cancelled'].includes(ticket.status) && ['unpaid', 'paid'].includes(ticket.payment_status) && inScope && Number.isSafeInteger(Number(ticket.revision)) && Number(ticket.revision) > 0 && (summary || Array.isArray(ticket.items) && ticket.items.length) && scaled(ticket.total, 2) !== null;
     }
     async function fetchTicket(id, signal) {
@@ -539,7 +539,7 @@
     }
     function dispatchControl(ticket, container) {
         if (!canWrite() || ticket.payment_status === 'paid' || ['new','preparing'].indexOf(ticket.status) < 0) return;
-        var companies=boardCompanies.filter(function(company){return company.branch===ticket.branch.value;});
+        var companies=boardCompanies.filter(function(company){return company.branch===ticket.branch.value||company.branch===ticket.fulfillment_branch;}); // a store's order goes out with Shubra's companies
         var label=element('label','ph-board-company',text('assign_company')), select=element('select'); select.dataset.phoneBoardCompany=String(ticket.id); select.setAttribute('aria-label',text('assign_company')+' #'+ticket.id);
         var placeholder=element('option','',text(companies.length?'choose_company':'no_companies')); placeholder.value='';select.appendChild(placeholder);
         companies.forEach(function(company){var option=element('option','',company.name);option.value=String(company.id);select.appendChild(option);});

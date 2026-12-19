@@ -139,6 +139,11 @@ class DesktopSyncOperations
             return ['receipt' => ['id' => (int) $receipt['id'], 'number' => (string) $receipt['number'],
                 'business_date' => (string) $receipt['business_date'], 'total' => (string) $receipt['total'], 'already_saved' => true]];
         }
+        // The owner cancelled this invoice after it reached the dashboard: the device's copy is done, never saved again.
+        if ($voided = app(\App\Services\Dashboard\TakeawayVoid::class)->cancelled($branch, (int) $actor->id, $id)) {
+            return ['receipt' => ['id' => (int) $voided->order_id, 'number' => (string) $voided->number, 'business_date' => (string) $voided->business_date,
+                'total' => \App\Services\GoServices\Money::decimal((int) $voided->total_cents), 'already_saved' => true, 'voided' => true]];
+        }
         $permissions = $this->access->permissions($actor);
         abort_unless($permissions['can_checkout'], 403, 'الحساب غير مسموح له بالبيع.');
         $snapshot = $this->state->snapshot($device, $data['snapshot_id']);
