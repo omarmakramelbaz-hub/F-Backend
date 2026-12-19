@@ -7,10 +7,12 @@ use Illuminate\Support\Facades\{DB, Schema};
 
 /**
  * A cashier invoice or an approved expense cancelled after its shift was closed is corrected inside that same
- * shift, not carried into the next one. Only the branch's latest closed shift is corrected: the next, still open,
- * shift reads its opening cash (expected_cents) and drawer anchor (till_balance_cents) from it, so the
- * cancellation's cash movement stays out of the next count. An older shift, or one whose drawer was reset, is never
- * rewritten. Every correction is listed in the shift's report under «amendments».
+ * shift, not carried into the next one. Each shift opens with the expected cash (expected_cents) and drawer anchor
+ * (till_balance_cents) of the one before it, so an invoice cancelled in an older shift also moves the opening and
+ * expected cash of every shift closed after it; their sales stay as they are. The open shift reads both from the
+ * latest closing, so the cancellation's cash movement stays out of its count. A shift whose drawer was reset, or that
+ * has such a shift after it, is never rewritten. An expense is corrected only in the latest closed shift. Every
+ * correction is saved in the shift's snapshot under «amendments».
  */
 class ShiftAmendment
 {
@@ -26,10 +28,16 @@ class ShiftAmendment
     /** Why this closed shift cannot be corrected, or null when it can. */
     public function blocker(object $closing): ?string
     {
-        $latest = DB::table('branch_shift_closings')->where('branch', $closing->branch)->orderByDesc('sequence')->value('id');
-        if ((int) $latest !== (int) $closing->id) return 'الفاتورة في وردية اتقفلت وبعدها وردية تانية اتقفلت؛ لا يمكن تعديلها.';
-        if (isset((json_decode($closing->snapshot, true) ?: [])['till_reset'])) return 'الوردية دي اتصفّر فيها الدرج؛ لا يمكن تعديلها.';
+        $snapshots = DB::table('branch_shift_closings')->where('branch', $closing->branch)->where('sequence', '>=', $closing->sequence)->orderBy('sequence')->pluck('snapshot');
+        foreach ($snapshots as $snapshot) {
+            if (isset((json_decode($snapshot, true) ?: [])['till_reset'])) return 'الدرج اتصفّر في الوردية دي أو في وردية بعدها؛ لا يمكن تعديلها.';
+        }
         return null;
+    }
+
+    private function isLatest(object $closing): bool
+    {
+        return !DB::table('branch_shift_closings')->where('branch', $closing->branch)->where('sequence', '>', $closing->sequence)->exists();
     }
 
     /** A cancelled cashier invoice leaves its closed shift's sales, cash and expected cash. */
@@ -59,7 +67,7 @@ class ShiftAmendment
         $closingId = DB::table('branch_shift_sources')->where('branch', $void->branch)->where('source', 'expense')->whereIn('source_id', $counted)->value('closing_id');
         if (!$closingId) return false;
         $closing = DB::table('branch_shift_closings')->where('id', $closingId)->first();
-        if (!$closing || $this->blocker($closing)) return false;
+        if (!$closing || !$this->isLatest($closing) || $this->blocker($closing)) return false;
         $row = json_decode($void->snapshot, true) ?: [];
         $amount = (int) ($row['amount_cents'] ?? 0); $cash = ($row['payment_method'] ?? '') === 'cash' ? $amount : 0;
         $this->apply($closing, ['expenses'=>-$amount, 'cash_expenses'=>-$cash, 'till'=>$cash, 'expected'=>$cash],
@@ -70,7 +78,16 @@ class ShiftAmendment
 
     private function apply(object $closing, array $d, array $note, int $actorId): void
     {
-        $closing = DB::table('branch_shift_closings')->where('id', $closing->id)->lockForUpdate()->first();
+        $rows = DB::table('branch_shift_closings')->where('branch', $closing->branch)->where('sequence', '>=', $closing->sequence)->orderBy('sequence')->lockForUpdate()->get();
+        $note += ['by'=>$actorId, 'at'=>now('UTC')->toDateTimeString()];
+        $this->correct($rows->shift(), $d, $note);
+        // The shifts closed after it opened with this cash: only their opening and expected cash move.
+        $carried = ['opening'=>$d['expected'] ?? 0, 'till'=>$d['till'] ?? 0, 'expected'=>$d['expected'] ?? 0];
+        foreach ($rows as $later) $this->correct($later, $carried, $note + ['from_sequence'=>(int) $closing->sequence]);
+    }
+
+    private function correct(object $closing, array $d, array $note): void
+    {
         $s = json_decode($closing->snapshot, true) ?: [];
         $add = function (string $key, int $cents) use (&$s) { if ($cents !== 0 || isset($s[$key])) $s[$key] = Money::decimal($this->cents($s[$key] ?? 0) + $cents); };
         if (isset($d['channel'])) {
@@ -84,11 +101,12 @@ class ShiftAmendment
         $add('net_sales', $gross - $delivery - $expenses);
         $add('cash_sales', $d['cash_sales'] ?? 0); $add('noncash_sales', $d['noncash_sales'] ?? 0);
         $add('cash_delivery', $d['cash_delivery'] ?? 0); $add('cash_expenses', $d['cash_expenses'] ?? 0);
+        $add('opening_cash', $d['opening'] ?? 0);
         $expected = (int) $closing->expected_cents + (int) ($d['expected'] ?? 0);
         $variance = (int) $closing->counted_cents - $expected;
         $s['expected_cash'] = Money::decimal($expected); $s['next_shift_opening_cash'] = Money::decimal($expected);
         $s['variance'] = Money::decimal($variance); $s['variance_label'] = $variance === 0 ? 'مطابق' : ($variance > 0 ? 'زيادة' : 'عجز');
-        $s['amendments'][] = $note + ['by'=>$actorId, 'at'=>now('UTC')->toDateTimeString()];
+        $s['amendments'][] = $note;
         DB::table('branch_shift_closings')->where('id', $closing->id)->update([
             'expected_cents'=>$expected, 'variance_cents'=>$variance,
             'till_balance_cents'=>(int) $closing->till_balance_cents + (int) ($d['till'] ?? 0),

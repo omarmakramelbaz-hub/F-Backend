@@ -591,9 +591,11 @@ class DashboardTakeawayTest extends TestCase
         $latest = $this->closing(2,2000,2000,$report);
         DB::table('branch_shift_sources')->insert([['closing_id'=>$first,'branch'=>'f:100','source'=>'pos','source_id'=>$old],['closing_id'=>$latest,'branch'=>'f:100','source'=>'pos','source_id'=>$new]]);
 
-        // An older shift is never rewritten.
+        // A drawer reset at or after the invoice's shift stops the correction.
+        DB::table('branch_shift_closings')->where('id',$latest)->update(['snapshot'=>json_encode($report+['till_reset'=>['after_cents'=>0]])]);
         $this->denied(fn()=>$voids->void($old,'اتضربت بالغلط',$this->actor(1)),422);
         $this->assertSame(2,DB::table('takeaway_orders')->count());
+        DB::table('branch_shift_closings')->where('id',$latest)->update(['snapshot'=>json_encode($report)]);
 
         // The latest shift loses the sale; its opening cash for the next shift and the drawer anchor move with it.
         $voids->void($new,'اتضربت بالغلط',$this->actor(1));
@@ -617,6 +619,37 @@ class DashboardTakeawayTest extends TestCase
         $this->assertSame([1250,1250,750],[(int) $row->expected_cents,(int) $row->till_balance_cents,(int) $row->variance_cents]);
         $this->assertSame(['0.00','0.00','0.00'],[$s['expenses_total'],$s['cash_expenses'],$s['net_sales']]);
         $this->assertSame($latest,(int) DB::table('branch_shift_sources')->where('source','expense')->where('source_id',$void)->value('closing_id'));
+        foreach (['branch_shift_sources','branch_shift_closings','branch_expense_commands','branch_expenses'] as $table) Schema::drop($table);
+    }
+
+    public function test_an_invoice_in_an_older_closed_shift_is_corrected_there_and_in_every_later_shift(): void
+    {
+        $voids = $this->voids();
+        require_once database_path('migrations/2026_10_04_030000_create_branch_expenses.php'); (new \CreateBranchExpenses)->up();
+        require_once database_path('migrations/2026_10_04_100000_create_branch_shift_closings.php'); (new \CreateBranchShiftClosings)->up();
+        $wrong = (int) $this->service()->checkout($this->payment($this->cart(),1),$this->actor())['receipt']['id'];
+        $this->service()->checkout($this->payment($this->cart(),2),$this->actor());
+        $sold = ['channels'=>['takeaway'=>['count'=>1,'gross'=>'12.50','delivery'=>'0.00','net'=>'12.50']],'sales_total'=>'12.50','net_sales'=>'12.50','cash_sales'=>'12.50'];
+        $before = $this->closing(1,1000,0,['expected_cash'=>'10.00','next_shift_opening_cash'=>'10.00']);
+        // The mistaken sale left the drawer 12.50 short, and the next two shifts carried the same shortage.
+        $ids = [$this->closing(2,2250,1250,$sold+['opening_cash'=>'10.00']),$this->closing(3,3500,2500,$sold+['opening_cash'=>'22.50']),$this->closing(4,3500,2500,['sales_total'=>'0.00','opening_cash'=>'35.00'])];
+        foreach ($ids as $id) DB::table('branch_shift_closings')->where('id',$id)->update(['counted_cents'=>DB::raw('expected_cents - 1250'),'variance_cents'=>-1250]);
+        DB::table('branch_shift_sources')->insert(['closing_id'=>$ids[0],'branch'=>'f:100','source'=>'pos','source_id'=>$wrong]);
+
+        $voids->void($wrong,'اتضربت بالغلط',$this->actor(1));
+        $rows = array_map(fn($id)=>DB::table('branch_shift_closings')->where('id',$id)->first(),$ids);
+        $this->assertSame([[1000,0,0],[2250,1250,0],[2250,1250,0]],array_map(fn($r)=>[(int) $r->expected_cents,(int) $r->till_balance_cents,(int) $r->variance_cents],$rows));
+        $s = array_map(fn($r)=>json_decode($r->snapshot,true),$rows);
+        $this->assertSame(['10.00','10.00','22.50'],array_column($s,'opening_cash'));
+        $this->assertSame(['10.00','22.50','22.50'],array_column($s,'next_shift_opening_cash'));
+        // Only the invoice's own shift loses the sale.
+        $this->assertSame(['0.00','12.50','0.00'],array_column($s,'sales_total'));
+        $this->assertSame([0,1],[$s[0]['channels']['takeaway']['count'],$s[1]['channels']['takeaway']['count']]);
+        $this->assertSame(['مطابق','مطابق','مطابق'],array_column($s,'variance_label'));
+        $this->assertArrayNotHasKey('from_sequence',$s[0]['amendments'][0]); $this->assertSame(2,$s[2]['amendments'][0]['from_sequence']);
+        // The open shift starts level: the drawer and its anchor moved together.
+        $this->assertSame((int) $rows[2]->till_balance_cents,(int) DB::table('takeaway_tills')->where('branch','f:100')->value('balance_cents'));
+        $this->assertSame(1000,(int) DB::table('branch_shift_closings')->where('id',$before)->value('expected_cents'));
         foreach (['branch_shift_sources','branch_shift_closings','branch_expense_commands','branch_expenses'] as $table) Schema::drop($table);
     }
 }
