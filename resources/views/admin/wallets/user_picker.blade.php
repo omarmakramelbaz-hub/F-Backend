@@ -1,23 +1,32 @@
-{{-- Searchable wallet picker. The native <select> stays the submitted, required
-     field (and keeps the withdraw page's change handler working); the list is
-     only a richer way to choose from it. Users arrive sorted by balance. --}}
-@php($t = fn ($ar, $en) => app()->getLocale() === 'ar' ? $ar : $en)
-@php($money = fn ($v) => number_format((float) $v, fmod((float) $v, 1) == 0 ? 0 : 2, '.', ','))
-@php($pickerUsers = collect($walletUsers))
-@php($withBalance = $pickerUsers->filter(fn ($u) => (float) $u->balance > 0))
-@php($negative = $pickerUsers->filter(fn ($u) => (float) $u->balance < 0))
-<div class="wpk" data-wallet-picker>
-    <select name="{{ $field }}" class="form-select wpk-native {{ $selectClass ?? '' }}" required tabindex="-1" aria-hidden="true">
-        <option value="">@lang('main.choose')</option>
-        @foreach($pickerUsers as $value)
-            <option value="{{ $value->id }}" data-balance="{{ $value->balance }}" @if($value->id == old($field)) selected @endif>{{ $value->name }} / {{ $value->mobile }} / {{ $value->balance }}</option>
-        @endforeach
-    </select>
+{{-- Searchable wallet picker. There are 11k+ accounts, so the server sends one
+     compact JSON list (id, name, mobile, type, balance — already sorted by
+     balance) and the browser draws only the top matches. The hidden input is
+     the submitted, required field; it fires "change" and carries
+     data-balance for the withdraw page's maximum. --}}
+@php
+    $t = fn ($ar, $en) => app()->getLocale() === 'ar' ? $ar : $en;
+    $money = fn ($v) => number_format((float) $v, fmod((float) $v, 1) == 0 ? 0 : 2, '.', ',');
+    $pickerRows = []; $posCount = 0; $posSum = 0.0; $negCount = 0;
+    foreach ($walletUsers as $value) {
+        $b = (float) $value->balance;
+        if ($b > 0) { $posCount++; $posSum += $b; } elseif ($b < 0) { $negCount++; }
+        $pickerRows[] = [(int) $value->id, trim((string) $value->name), (string) $value->mobile, (string) $value->account_type, $b];
+    }
+    $pickerText = [
+        'types' => ['user' => __('main.user'), 'vendor' => __('main.vendor'), 'delegate' => __('main.delegate')],
+        'noName' => $t('بدون اسم', 'No name'), 'egp' => __('main.egp'),
+        'more' => $t('يظهر أول :n — اكتب للبحث عن الباقي', 'Showing the first :n — type to find the rest'),
+    ];
+@endphp
+<div class="wpk" data-wallet-picker data-old="{{ old($field) }}">
+    <input type="text" name="{{ $field }}" class="wpk-native {{ $selectClass ?? '' }}" value="" required tabindex="-1" aria-hidden="true" autocomplete="off">
+    <script type="application/json" class="wpk-data">@json($pickerRows)</script>
+    <script type="application/json" class="wpk-text">@json($pickerText)</script>
 
     <div class="wpk-stats">
-        <div class="wpk-stat"><span>{{ $t('محافظ فيها رصيد', 'Wallets in credit') }}</span><b>{{ $withBalance->count() }}</b></div>
-        <div class="wpk-stat"><span>{{ $t('إجمالي الأرصدة', 'Total credit') }}</span><b>{{ $money($withBalance->sum('balance')) }} <small>@lang('main.egp')</small></b></div>
-        <div class="wpk-stat {{ $negative->isNotEmpty() ? 'is-neg' : '' }}"><span>{{ $t('محافظ بالسالب', 'Negative wallets') }}</span><b>{{ $negative->count() }}</b></div>
+        <div class="wpk-stat"><span>{{ $t('محافظ فيها رصيد', 'Wallets in credit') }}</span><b>{{ $posCount }}</b></div>
+        <div class="wpk-stat"><span>{{ $t('إجمالي الأرصدة', 'Total credit') }}</span><b>{{ $money($posSum) }} <small>@lang('main.egp')</small></b></div>
+        <div class="wpk-stat {{ $negCount ? 'is-neg' : '' }}"><span>{{ $t('محافظ بالسالب', 'Negative wallets') }}</span><b>{{ $negCount }}</b></div>
     </div>
 
     <div class="wpk-chosen" hidden>
@@ -29,28 +38,14 @@
         <div class="wpk-tools">
             <input type="search" class="form-control wpk-search" placeholder="{{ $t('ابحث بالاسم أو رقم الموبايل', 'Search by name or mobile') }}" autocomplete="off">
             <div class="wpk-chips" role="tablist">
-                <button type="button" class="wpk-chip is-on" data-filter="all">{{ $t('الكل', 'All') }} <i>{{ $pickerUsers->count() }}</i></button>
-                <button type="button" class="wpk-chip" data-filter="pos">{{ $t('فيها رصيد', 'In credit') }} <i>{{ $withBalance->count() }}</i></button>
-                <button type="button" class="wpk-chip" data-filter="neg">{{ $t('بالسالب', 'Negative') }} <i>{{ $negative->count() }}</i></button>
+                <button type="button" class="wpk-chip is-on" data-filter="all">{{ $t('الكل', 'All') }} <i>{{ count($pickerRows) }}</i></button>
+                <button type="button" class="wpk-chip" data-filter="pos">{{ $t('فيها رصيد', 'In credit') }} <i>{{ $posCount }}</i></button>
+                <button type="button" class="wpk-chip" data-filter="neg">{{ $t('بالسالب', 'Negative') }} <i>{{ $negCount }}</i></button>
             </div>
         </div>
-        <div class="wpk-list" role="listbox">
-            @foreach($pickerUsers as $value)
-                @php($b = (float) $value->balance)
-                @php($label = trim((string) $value->name))
-                <button type="button" role="option" class="wpk-row {{ $b > 0 ? 'is-pos' : ($b < 0 ? 'is-neg' : 'is-zero') }}"
-                    data-id="{{ $value->id }}" data-sign="{{ $b > 0 ? 'pos' : ($b < 0 ? 'neg' : 'zero') }}"
-                    data-q="{{ mb_strtolower($label.' '.$value->mobile) }}">
-                    <span class="wpk-avatar">{{ $label !== '' ? mb_substr($label, 0, 1) : '؟' }}</span>
-                    <span class="wpk-who">
-                        <b>{{ $label !== '' ? $label : $t('بدون اسم', 'No name') }}</b>
-                        <small><span dir="ltr">{{ $value->mobile }}</span> · {{ __('main.'.$value->account_type) }}</small>
-                    </span>
-                    <span class="wpk-bal" dir="ltr">{{ $money($b) }} <small>@lang('main.egp')</small></span>
-                </button>
-            @endforeach
-            <p class="wpk-empty" hidden>{{ $t('لا توجد نتائج', 'No matches') }}</p>
-        </div>
+        <div class="wpk-list" role="listbox"></div>
+        <p class="wpk-more" hidden></p>
+        <p class="wpk-empty" hidden>{{ $t('لا توجد نتائج', 'No matches') }}</p>
     </div>
 </div>
 
@@ -58,7 +53,7 @@
 @push('custom-css')
 <style>
 .wpk{position:relative;--wpk-line:#e6e9ef;--wpk-pos:#0f8a5f;--wpk-neg:#c0392b;--wpk-muted:#7a8494}
-.wpk-native{position:absolute!important;width:1px!important;height:1px!important;opacity:0;pointer-events:none}
+.wpk-native{position:absolute!important;width:1px!important;height:1px!important;opacity:0;pointer-events:none;border:0;padding:0}
 .wpk-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
 .wpk-stat{border:1px solid var(--wpk-line);border-radius:10px;padding:8px 10px;background:#fafbfc}
 .wpk-stat span{display:block;font-size:12px;color:var(--wpk-muted)}
@@ -73,8 +68,9 @@
 .wpk-chip.is-on{background:#1f2937;border-color:#1f2937;color:#fff}
 .wpk-chip.is-on i{color:#cbd5e1}
 .wpk-list{max-height:340px;overflow-y:auto;border:1px solid var(--wpk-line);border-radius:12px}
+.wpk-list:empty{display:none}
 .wpk-row{display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border:0;border-bottom:1px solid var(--wpk-line);background:#fff;text-align:start;cursor:pointer}
-.wpk-list .wpk-row:last-of-type{border-bottom:0}
+.wpk-list .wpk-row:last-child{border-bottom:0}
 .wpk-list .wpk-row:hover,.wpk-list .wpk-row:focus-visible{background:#f4f7fb;outline:none}
 .wpk-avatar{flex:0 0 34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:#eef1f5;color:#4b5563}
 .is-pos .wpk-avatar{background:#e3f5ee;color:var(--wpk-pos)}
@@ -86,7 +82,7 @@
 .wpk-bal small{font-weight:500;font-size:11px}
 .is-pos .wpk-bal{color:var(--wpk-pos)}
 .is-neg .wpk-bal{color:var(--wpk-neg)}
-.wpk-empty{margin:0;padding:18px;text-align:center;color:var(--wpk-muted)}
+.wpk-empty,.wpk-more{margin:6px 0 0;padding:6px;text-align:center;color:var(--wpk-muted);font-size:13px}
 .wpk-chosen{display:flex;align-items:center;gap:8px}
 .wpk-chosen .wpk-row{flex:1;border:1px solid #1f2937;border-radius:12px;cursor:default}
 .wpk-change{border:1px solid var(--wpk-line);background:#fff;border-radius:10px;padding:8px 14px}
@@ -97,27 +93,49 @@
 @push('custom-js')
 <script>
 document.querySelectorAll('[data-wallet-picker]').forEach(function (root) {
-    var select = root.querySelector('.wpk-native'), search = root.querySelector('.wpk-search');
-    var rows = Array.prototype.slice.call(root.querySelectorAll('.wpk-list .wpk-row'));
-    var chosen = root.querySelector('.wpk-chosen'), browse = root.querySelector('.wpk-browse');
-    var empty = root.querySelector('.wpk-empty'), filter = 'all';
+    var LIMIT = 100;
+    var data = JSON.parse(root.querySelector('.wpk-data').textContent);
+    var text = JSON.parse(root.querySelector('.wpk-text').textContent);
+    var input = root.querySelector('.wpk-native'), search = root.querySelector('.wpk-search');
+    var list = root.querySelector('.wpk-list'), chosen = root.querySelector('.wpk-chosen'), browse = root.querySelector('.wpk-browse');
+    var empty = root.querySelector('.wpk-empty'), more = root.querySelector('.wpk-more'), filter = 'all';
+    function money(v) { var a = Math.abs(v), d = Number.isInteger(a) ? 0 : 2; return (v < 0 ? '-' : '') + a.toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d}); }
+    var keys = data.map(function (u) { return (u[1] + ' ' + u[2]).toLowerCase(); });
+    function sign(b) { return b > 0 ? 'pos' : (b < 0 ? 'neg' : 'zero'); }
+    function el(tag, cls, txt) { var n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; return n; }
+    function row(u) {
+        var b = el('button', 'wpk-row is-' + sign(u[4])); b.type = 'button'; b.setAttribute('role', 'option'); b.dataset.id = u[0];
+        b.appendChild(el('span', 'wpk-avatar', u[1] ? Array.from(u[1])[0] : '؟'));
+        var who = el('span', 'wpk-who'); who.appendChild(el('b', null, u[1] || text.noName));
+        var sm = el('small'); var ph = el('span', null, u[2]); ph.dir = 'ltr'; sm.appendChild(ph);
+        sm.appendChild(document.createTextNode(' · ' + (text.types[u[3]] || u[3]))); who.appendChild(sm); b.appendChild(who);
+        var bal = el('span', 'wpk-bal', money(u[4]) + ' '); bal.dir = 'ltr';
+        bal.appendChild(el('small', null, text.egp)); b.appendChild(bal);
+        return b;
+    }
     function apply() {
-        var q = search.value.trim().toLowerCase(), shown = 0;
-        rows.forEach(function (row) {
-            var ok = (filter === 'all' || row.dataset.sign === filter) && (!q || row.dataset.q.indexOf(q) !== -1);
-            row.hidden = !ok; if (ok) shown++;
-        });
-        empty.hidden = shown > 0;
+        var q = search.value.trim().toLowerCase(), hits = 0, frag = document.createDocumentFragment();
+        for (var i = 0; i < data.length; i++) {
+            if (filter !== 'all' && sign(data[i][4]) !== filter) continue;
+            if (q && keys[i].indexOf(q) === -1) continue;
+            if (++hits <= LIMIT) frag.appendChild(row(data[i]));
+        }
+        list.replaceChildren(frag);
+        empty.hidden = hits > 0;
+        more.hidden = hits <= LIMIT; more.textContent = text.more.replace(':n', LIMIT);
     }
     function choose(id) {
-        var row = rows.filter(function (r) { return r.dataset.id === id; })[0];
-        select.value = row ? id : '';
-        select.dispatchEvent(new Event('change', {bubbles: true}));
+        var u = null;
+        for (var i = 0; i < data.length; i++) if (String(data[i][0]) === String(id)) { u = data[i]; break; }
+        input.value = u ? u[0] : '';
+        if (u) input.setAttribute('data-balance', u[4]); else input.removeAttribute('data-balance');
+        input.dispatchEvent(new Event('change', {bubbles: true}));
         root.classList.remove('is-invalid');
-        chosen.hidden = !row; browse.hidden = !!row;
-        if (row) { var box = chosen.querySelector('.wpk-row'); box.className = row.className + ' is-chosen'; box.innerHTML = row.innerHTML; }
+        chosen.hidden = !u; browse.hidden = !!u;
+        if (u) { var r = row(u); r.classList.add('is-chosen'); chosen.replaceChild(r, chosen.querySelector('.wpk-row')); }
+        else apply();
     }
-    rows.forEach(function (row) { row.addEventListener('click', function () { choose(row.dataset.id); }); });
+    list.addEventListener('click', function (e) { var b = e.target.closest('.wpk-row'); if (b) choose(b.dataset.id); });
     root.querySelector('.wpk-change').addEventListener('click', function () { choose(''); search.focus(); });
     root.querySelectorAll('.wpk-chip').forEach(function (chip) {
         chip.addEventListener('click', function () {
@@ -125,9 +143,9 @@ document.querySelectorAll('[data-wallet-picker]').forEach(function (root) {
             filter = chip.dataset.filter; apply();
         });
     });
-    search.addEventListener('input', apply);
-    select.addEventListener('invalid', function () { root.classList.add('is-invalid'); root.scrollIntoView({block: 'center'}); });
-    if (select.value) choose(select.value);
+    var timer; search.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(apply, 120); });
+    input.addEventListener('invalid', function () { root.classList.add('is-invalid'); root.scrollIntoView({block: 'center'}); });
+    if (root.dataset.old) choose(root.dataset.old); else apply();
 });
 </script>
 @endpush

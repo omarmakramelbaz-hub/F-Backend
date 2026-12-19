@@ -53,7 +53,7 @@ class WalletController extends Controller
     private function walletUsers($authority)
     {
         $query=$authority->selected()?User::withoutGlobalScopes():User::query();
-        return $query->where('account_type','!=','admin')->orderByDesc('balance')->orderBy('name')
+        return $query->where('account_type','!=','admin')->orderByDesc('balance')->orderBy('name')->toBase()
             ->get(['id','name','mobile','account_type','balance']);
     }
 
