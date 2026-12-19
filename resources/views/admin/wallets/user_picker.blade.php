@@ -1,8 +1,9 @@
 {{-- Searchable wallet picker. There are 11k+ accounts, so the server sends one
      compact JSON list (id, name, mobile, type, balance — already sorted by
-     balance) and the browser draws only the top matches. The hidden input is
-     the submitted, required field; it fires "change" and carries
-     data-balance for the withdraw page's maximum. --}}
+     balance) and the browser draws only the top matches. The list sits in a
+     <template>, not a <script>: the dashboard removes every <script> from a page
+     it swaps in without a reload. The hidden input is the submitted, required
+     field; it fires "change" and carries data-balance for the withdraw maximum. --}}
 @php
     $t = fn ($ar, $en) => app()->getLocale() === 'ar' ? $ar : $en;
     $money = fn ($v) => number_format((float) $v, fmod((float) $v, 1) == 0 ? 0 : 2, '.', ',');
@@ -20,8 +21,8 @@
 @endphp
 <div class="wpk" data-wallet-picker data-old="{{ old($field) }}">
     <input type="text" name="{{ $field }}" class="wpk-native {{ $selectClass ?? '' }}" value="" required tabindex="-1" aria-hidden="true" autocomplete="off">
-    <script type="application/json" class="wpk-data">@json($pickerRows)</script>
-    <script type="application/json" class="wpk-text">@json($pickerText)</script>
+    <template class="wpk-data">@json($pickerRows)</template>
+    <template class="wpk-text">@json($pickerText)</template>
 
     <div class="wpk-stats">
         <div class="wpk-stat"><span>{{ $t('محافظ فيها رصيد', 'Wallets in credit') }}</span><b>{{ $posCount }}</b></div>
@@ -67,10 +68,10 @@
 .wpk-chip i{font-style:normal;color:var(--wpk-muted);margin-inline-start:4px}
 .wpk-chip.is-on{background:#1f2937;border-color:#1f2937;color:#fff}
 .wpk-chip.is-on i{color:#cbd5e1}
-.wpk-list{max-height:340px;overflow-y:auto;border:1px solid var(--wpk-line);border-radius:12px}
+.wpk-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;align-content:start;padding:8px;max-height:min(64vh,660px);overflow-y:auto;border:1px solid var(--wpk-line);border-radius:12px;background:#f7f9fb}
 .wpk-list:empty{display:none}
 .wpk-row{display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border:0;border-bottom:1px solid var(--wpk-line);background:#fff;text-align:start;cursor:pointer}
-.wpk-list .wpk-row:last-child{border-bottom:0}
+.wpk-list .wpk-row{border:1px solid var(--wpk-line);border-radius:10px}
 .wpk-list .wpk-row:hover,.wpk-list .wpk-row:focus-visible{background:#f4f7fb;outline:none}
 .wpk-avatar{flex:0 0 34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:#eef1f5;color:#4b5563}
 .is-pos .wpk-avatar{background:#e3f5ee;color:var(--wpk-pos)}
@@ -87,15 +88,16 @@
 .wpk-chosen .wpk-row{flex:1;border:1px solid #1f2937;border-radius:12px;cursor:default}
 .wpk-change{border:1px solid var(--wpk-line);background:#fff;border-radius:10px;padding:8px 14px}
 .wpk.is-invalid .wpk-list{border-color:var(--wpk-neg)}
-@media (max-width:575px){.wpk-stats{grid-template-columns:1fr 1fr}.wpk-stats .wpk-stat:first-child{grid-column:1/-1}.wpk-list{max-height:52vh}}
+@media (max-width:575px){.wpk-stats{grid-template-columns:1fr 1fr}.wpk-stats .wpk-stat:first-child{grid-column:1/-1}.wpk-list{max-height:56vh;padding:6px;gap:6px}}
 </style>
 @endpush
 @push('custom-js')
 <script>
 document.querySelectorAll('[data-wallet-picker]').forEach(function (root) {
+    if (root.dataset.wpkReady) return; root.dataset.wpkReady = '1';
     var LIMIT = 100;
-    var data = JSON.parse(root.querySelector('.wpk-data').textContent);
-    var text = JSON.parse(root.querySelector('.wpk-text').textContent);
+    var data = JSON.parse(root.querySelector('.wpk-data').content.textContent);
+    var text = JSON.parse(root.querySelector('.wpk-text').content.textContent);
     var input = root.querySelector('.wpk-native'), search = root.querySelector('.wpk-search');
     var list = root.querySelector('.wpk-list'), chosen = root.querySelector('.wpk-chosen'), browse = root.querySelector('.wpk-browse');
     var empty = root.querySelector('.wpk-empty'), more = root.querySelector('.wpk-more'), filter = 'all';

@@ -58,7 +58,7 @@
                                                 <!--    @lang('main.wallets')-->
                                                 <!--</td>-->
                                                 <td>
-                                                    {{$wallet->from?->name }}
+                                                    {{ $wallet->from?->name }}@if($wallet->from?->mobile) <small class="text-muted d-block" dir="ltr">{{ $wallet->from->mobile }}</small>@endif
                                                 </td>
                                                 <td>
                                                     {{$wallet->amount}} @lang('main.egp')

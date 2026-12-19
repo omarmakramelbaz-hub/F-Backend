@@ -2,7 +2,7 @@
 <div class="row">
 <input type="text" name="type" value="withdraw" class="form-control" hidden>
 
-<div class="form-group col-lg-8">
+<div class="form-group col-12">
     <label for="from_user"> @lang('main.from_user')</label><span class="text-danger">*</span>
     @include('admin.wallets.user_picker', ['field' => 'from_user', 'selectClass' => 'from_user'])
 </div>

@@ -2,7 +2,7 @@
 <div class="row">
 <input type="text" name="type" value="transfer" class="form-control" hidden>
 
-<div class="form-group col-lg-8">
+<div class="form-group col-12">
     <label for="to_user"> @lang('main.to_user')</label><span class="text-danger">*</span>
     @include('admin.wallets.user_picker', ['field' => 'to_user', 'selectClass' => ''])
 </div>
