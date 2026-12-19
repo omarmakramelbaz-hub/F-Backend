@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 56" width="128" height="56" role="img" aria-label="TOSCANINI Barbershop">
+  <rect width="128" height="56" rx="6" fill="#4a0d1c"/>
+  <rect x="1" y="1" width="126" height="54" rx="5.5" fill="none" stroke="#c9a15a" stroke-opacity=".5"/>
+  <!-- The arch and serif T of the Toscanini logo, centred so a narrow card never cuts it. -->
+  <path d="M54 39V17.5a10 10 0 0 1 20 0V39z" fill="none" stroke="#d6aa62" stroke-width="1.3"/>
+  <path d="M57.2 18.2c.4 1.6.5 3 .4 4.4l.9-.1c.5-1.7 1.4-2.6 3.3-2.7h.9v13.6c0 1.6-.6 2.1-2.3 2.3v.8h7.2v-.8c-1.7-.2-2.3-.7-2.3-2.3V19.8h.9c1.9.1 2.8 1 3.3 2.7l.9.1c-.1-1.4 0-2.8.4-4.4z" fill="#e2b96f"/>
+  <text x="64" y="49.5" text-anchor="middle" font-family="Georgia,'Times New Roman',serif" font-size="8.2" letter-spacing="1.5" fill="#e6c07a">TOSCANINI</text>
+</svg>
