@@ -107,6 +107,7 @@ return [
     'items_count' => 'عدد الأصناف',
     'minutes' => 'دقيقة',
     'send_kitchen' => 'إرسال الطلب للمطبخ',
+    'resend_kitchen' => 'إرسال التعديل للمطبخ',
     'request_bill' => 'طباعة طلب الحساب',
     'print_bill' => 'طباعة الحساب',
     'print_kitchen' => 'طباعة طلب المطبخ',

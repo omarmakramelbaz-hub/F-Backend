@@ -42,7 +42,7 @@
         var guests = Number(guestsInput.value);
         if (!Number.isInteger(guests) || guests < 1 || guests > Number(guestsInput.max)) { guestsInput.focus(); guestsInput.reportValidity(); return; }
         if (!quote) { notify(label('quote_required'), false, true); return; }
-        var nextAction = kitchenSent() ? root.querySelector('[data-dining-request-bill]') : saveButton;
+        var nextAction = !canSendKitchen() ? root.querySelector('[data-dining-request-bill]') : saveButton;
         if (nextAction && !nextAction.disabled && !nextAction.hidden) nextAction.focus();
     }
     function checkoutEnter(event) {
@@ -72,7 +72,7 @@
         }
         if (!cart.length && keypad) { key('confirm'); return true; }
         if (!selectedTable || !cart.length || !!ticket && !openTicket()) return true;
-        if (saveField) { if (!billLocked() && !kitchenSent() && !saveButton.disabled && !saveButton.hidden) saveAndSend(); return true; }
+        if (saveField) { if (canSendKitchen() && !saveButton.disabled && !saveButton.hidden) saveAndSend(); return true; }
         if (cashField || settleField) {
             if (!billLocked()) { notify(label('request_bill_first')); return true; }
             if (cashField && !collectionOpen) return true;
@@ -118,20 +118,28 @@
     function openTicket() { return !!ticket && ticket.payment_status !== 'paid' && ticket.status !== 'paid' && ticket.status !== 'cancelled'; }
     function billLocked() { return !!ticket && (!!ticket.bill_locked || ticket.status === 'awaiting_bill'); }
     function kitchenSent() { return !!ticket && !!ticket.kitchen_sent; }
+    // After the first send, the kitchen button comes back as soon as an item, a weight or the notes change.
+    function kitchenChanged() {
+        if (!kitchenSent()) return false;
+        if (!dirty || ticket.kitchen_outdated) return !!ticket.kitchen_outdated;
+        function signature(items) { return items.map(function (item) { return [Number(item.product_id), String(item.option_id || ''), item.quantity_mode, String(scaled(item.quantity, 3))].join('|'); }).sort().join('\n'); }
+        return signature(payloadItems()) !== signature(ticket.items) || notesInput.value.trim() !== (ticket.notes || '').trim();
+    }
+    function canSendKitchen() { return !billLocked() && (!kitchenSent() || kitchenChanged()); }
     function lock() {
         if (locked()) consentEnterAffirmed = false;
         root.classList.toggle('is-checkout-locked', locked());
         root.querySelectorAll('input,textarea,select,[data-dining-clear],[data-dining-key],[data-dining-weight-reset],[data-dining-product],[data-dining-options],[data-dining-remove],[data-dining-category],[data-dining-table],[data-dining-payment],[data-dining-settings]').forEach(function (control) { control.disabled = locked() || control.hasAttribute('data-unavailable') || (control.hasAttribute('data-dining-product') || control.hasAttribute('data-dining-options') || control.closest('.dp-weight')) && !permissions.can_operate || control.closest('.dp-invoice-scroll') && (!permissions.can_operate || !!ticket && !openTicket()); });
         root.querySelectorAll('[data-dining-modal-close]').forEach(function (control) { control.disabled = busy || uncertain; });
         if (branchSelect.selectize) { if (locked()) branchSelect.selectize.disable(); else branchSelect.selectize.enable(); }
-        root.querySelector('[data-dining-save]').disabled = locked() || !permissions.can_operate || !selectedTable || !cart.length || !quote || kitchenSent() || !!ticket && (!openTicket() || billLocked());
-        root.querySelector('[data-dining-save] span').textContent = label(busy ? 'sending' : 'send_kitchen');
+        root.querySelector('[data-dining-save]').disabled = locked() || !permissions.can_operate || !selectedTable || !cart.length || !quote || !canSendKitchen() || !!ticket && (!openTicket() || billLocked());
+        root.querySelector('[data-dining-save] span').textContent = label(busy ? 'sending' : kitchenSent() ? 'resend_kitchen' : 'send_kitchen');
         root.querySelectorAll('[data-dining-request-bill]').forEach(function (button) { button.disabled = locked() || !permissions.can_operate || !openTicket() || dirty && !quote || ticket.status === 'awaiting_bill'; });
         root.querySelector('[data-dining-cancel]').hidden = !openTicket() || kitchenSent() || billLocked(); root.querySelector('[data-dining-cancel]').disabled = locked() || !permissions.can_operate;
         root.querySelector('[data-dining-settle]').disabled = locked() || !permissions.can_operate || !openTicket() || !billLocked() || dirty || !quote || !cart.length;
         root.querySelector('[data-dining-clear]').disabled = locked() || !permissions.can_operate || !cart.length || !!ticket && (!openTicket() || billLocked());
         root.querySelectorAll('[data-dining-customer],[data-dining-waiter],[data-dining-guests],[data-dining-notes],[data-dining-discount],[data-dining-discount-reason],[data-dining-line-quantity],[data-dining-remove],[data-dining-product],[data-dining-options],[data-dining-key],[data-dining-weight-reset]').forEach(function (control) { control.disabled = control.disabled || billLocked() || !!ticket && !openTicket() || control.hasAttribute('data-dining-remove') && kitchenSent() && cart.length <= 1; });
-        root.querySelectorAll('[data-dining-save]').forEach(function (control) { control.hidden = billLocked() || kitchenSent(); });
+        root.querySelectorAll('[data-dining-save]').forEach(function (control) { control.hidden = !canSendKitchen(); });
         root.querySelectorAll('[data-dining-request-bill],[data-dining-print-bill],[data-dining-print-kitchen]').forEach(function (control) { control.hidden = billLocked(); });
         root.querySelector('[data-dining-clear]').hidden = billLocked() || kitchenSent();
         root.querySelector('[data-dining-details]').disabled = locked() || !ticket;
@@ -291,9 +299,9 @@
         if (!uncertain && continuation && ticket && openTicket()) { await runAction(continuation); }
         if (!busy && !uncertain) { loadTables(); if (committed && op.kind === 'settle') loadCatalog(catalogPage); }
     }
-    function saveAndSend() { if (kitchenSent()) return; return saveTicket('send_kitchen'); }
+    function saveAndSend() { if (!canSendKitchen()) return; return saveTicket('send_kitchen'); }
     function saveTicket(after) { if (billLocked() || locked() || !permissions.can_operate || !selectedTable || !cart.length) return; if (!quote) { notify(label('quote_required'), false, true); return; } if (!customerInput.value.trim()) { openCustomer(); return; } if (!waiterInput.value.trim()) { notify(label('waiter_required')); waiterInput.focus(); return; } if (customerConsent.checked && !normalizedCustomerPhone(customerPhone.value)) { notify(label('customer_phone_required')); customerPhone.focus(); return; } var guests = Number(guestsInput.value); if (!Number.isInteger(guests) || guests < 1 || guests > Number(guestsInput.max)) { guestsInput.reportValidity(); return; } var payload = Object.assign(draft(), { table_id: selectedTable.id, customer_name: customerInput.value.trim(), customer_phone: customerPhone.value.trim() || null, service_consent: customerConsent.checked, marketing_consent: false, waiter_name: waiterInput.value.trim(), guest_count: guests, notes: notesInput.value.trim(), quote_hash: quote.quote_hash, idempotency_key: uuid() }); if (ticket) { payload.ticket_id = ticket.id; payload.expected_revision = ticket.revision; if (pricingDirty) payload.reprice = true; } commit({ kind: 'save', id: null, payload: payload, after: after, expectedTotal: scaled(quote.total, 2) }); }
-    function runAction(action) { if (action === 'send_kitchen' && kitchenSent() || billLocked() || locked() || !openTicket() || !permissions.can_operate) return; if (dirty) { notify(label('save_first')); return; } return commit({ kind: 'action', id: ticket.id, payload: { branch: branch, expected_revision: ticket.revision, idempotency_key: uuid(), action: action }, expectedQuoteHash: ticket.quote_hash }); }
+    function runAction(action) { if (action === 'send_kitchen' && !canSendKitchen() || billLocked() || locked() || !openTicket() || !permissions.can_operate) return; if (dirty) { notify(label('save_first')); return; } return commit({ kind: 'action', id: ticket.id, payload: { branch: branch, expected_revision: ticket.revision, idempotency_key: uuid(), action: action }, expectedQuoteHash: ticket.quote_hash }); }
     function settle() {
         if (locked() || !openTicket() || !permissions.can_operate || !quote) return;
         if (dirty) { notify(label('save_first')); return; }

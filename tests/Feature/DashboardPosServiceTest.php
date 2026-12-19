@@ -383,7 +383,7 @@ class DashboardPosServiceTest extends TestCase
         $reduced=$this->tickets()->save($channel,$v,$this->actor())['ticket'];
         $command['idempotency_key']=$this->key(104);$command['expected_revision']=$reduced['revision'];
         if($channel==='dine'){
-            // Dine-in goes to the kitchen once; later edits are kept for the bill print instead of a second kitchen ticket.
+            // Back to what the kitchen already has: nothing new to send.
             $this->denied(fn()=>$this->tickets()->action($channel,$ticket['id'],$command,$this->actor()));
             $this->assertSame(1,DB::table('pos_service_kitchen_tickets')->count());
         }else{
@@ -394,6 +394,45 @@ class DashboardPosServiceTest extends TestCase
         }
         $this->assertSame($snapshot,DB::table('pos_service_kitchen_tickets')->orderBy('id')->first()->snapshot);
         $this->assertSame(0,DB::table('takeaway_orders')->count());
+    }
+
+    public function test_dine_weight_edit_is_sent_to_the_kitchen_again_once(): void
+    {
+        $v=$this->savePayload();$ticket=$this->tickets()->save('dine',$v,$this->actor())['ticket'];
+        $send=['branch'=>'f:100','idempotency_key'=>$this->key(140),'expected_revision'=>1,'action'=>'send_kitchen'];
+        $this->assertFalse($this->tickets()->action('dine',$ticket['id'],$send,$this->actor())['ticket']['kitchen_outdated']);
+        $send['idempotency_key']=$this->key(141);$send['expected_revision']=2;
+        $this->denied(fn()=>$this->tickets()->action('dine',$ticket['id'],$send,$this->actor()));
+        // Who is served changes nothing for the kitchen; a new quantity does.
+        $v['ticket_id']=$ticket['id'];$v['expected_revision']=2;$v['idempotency_key']=$this->key(142);$v['waiter_name']='Other';
+        $this->assertFalse($this->tickets()->save('dine',$v,$this->actor())['ticket']['kitchen_outdated']);
+        $v['expected_revision']=3;$v['idempotency_key']=$this->key(143);$v['items'][0]['quantity']='3';
+        $v['quote_hash']=$this->tickets()->quote('dine',$v,$this->actor())['quote_hash'];
+        $this->assertTrue($this->tickets()->save('dine',$v,$this->actor())['ticket']['kitchen_outdated']);
+        $this->assertTrue($this->tickets()->show('dine',$ticket['id'],$this->actor())['ticket']['kitchen_outdated']);
+        $send['idempotency_key']=$this->key(144);$send['expected_revision']=4;
+        $sent=$this->tickets()->action('dine',$ticket['id'],$send,$this->actor());
+        $this->assertFalse($sent['ticket']['kitchen_outdated']);$this->assertNotEmpty($sent['kitchen_print_url']);
+        $this->assertSame('3.000',$this->tickets()->kitchen('dine',2,$this->actor())['ticket']['items'][0]['quantity']);
+        $send['idempotency_key']=$this->key(145);$send['expected_revision']=5;
+        $this->denied(fn()=>$this->tickets()->action('dine',$ticket['id'],$send,$this->actor()));
+        $this->assertSame(2,DB::table('pos_service_kitchen_tickets')->count());
+        // Once the bill is printed the order only waits for payment.
+        $bill=['branch'=>'f:100','idempotency_key'=>$this->key(146),'expected_revision'=>5,'action'=>'request_bill'];
+        $this->tickets()->action('dine',$ticket['id'],$bill,$this->actor());$send['idempotency_key']=$this->key(147);$send['expected_revision']=6;
+        $this->denied(fn()=>$this->tickets()->action('dine',$ticket['id'],$send,$this->actor()));
+    }
+
+    public function test_delivery_order_opens_for_editing_with_the_consent_already_recorded(): void
+    {
+        require_once database_path('migrations/2026_10_17_000001_create_crm_customer_directory.php');$crm=new \CreateCrmCustomerDirectory;$crm->up();
+        try{
+            $v=$this->savePayload('phone');$ticket=$this->tickets()->save('phone',$v,$this->actor())['ticket'];
+            $this->assertFalse($this->tickets()->show('phone',$ticket['id'],$this->actor())['ticket']['service_consent']);
+            $v['ticket_id']=$ticket['id'];$v['expected_revision']=1;$v['idempotency_key']=$this->key(150);$v['service_consent']=true;$v['send_to_kitchen']=true;
+            $this->tickets()->save('phone',$v,$this->actor(),true);
+            $this->assertTrue($this->tickets()->show('phone',$ticket['id'],$this->actor())['ticket']['service_consent']);
+        }finally{$crm->down();}
     }
 
     /** @dataProvider serviceChannels */

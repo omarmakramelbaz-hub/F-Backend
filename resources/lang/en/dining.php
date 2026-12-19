@@ -107,6 +107,7 @@ return [
     'items_count' => 'Items',
     'minutes' => 'min',
     'send_kitchen' => 'Send order to kitchen',
+    'resend_kitchen' => 'Send changes to kitchen',
     'request_bill' => 'Print payment bill',
     'print_bill' => 'Print bill',
     'print_kitchen' => 'Print kitchen order',

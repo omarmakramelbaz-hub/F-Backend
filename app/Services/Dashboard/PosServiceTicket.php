@@ -62,7 +62,8 @@ class PosServiceTicket
     {
         $this->tables->requireReady();$row=DB::table('pos_service_tickets')->where('id',$id)->where('channel',$channel)->first();abort_unless($row,404);$this->access->branch($row->branch,$actor);
         // A store's order is worked from Shubra's board (FasakhanstaStoreFulfillment::served).
-        return ['success'=>true,'ticket'=>$this->present($row,true,$actor)+['fulfillment_branch'=>FasakhanstaStoreFulfillment::branch((string)$row->branch)]];
+        return ['success'=>true,'ticket'=>$this->present($row,true,$actor)+['fulfillment_branch'=>FasakhanstaStoreFulfillment::branch((string)$row->branch),
+            'kitchen_outdated'=>$this->kitchenOutdated($row),'service_consent'=>$this->serviceConsent($row)]];
     }
     public function save(string $channel,array $values,$actor,bool $requireServiceConsent=false): array
     {
@@ -148,7 +149,8 @@ class PosServiceTicket
             if($requireServiceConsent&&$channel==='phone'&&$v['action']==='send_kitchen')$this->requirePhoneServiceConsent($v);
             $row=$this->locked($channel,$id,$v['branch']);$this->mutable($row);abort_unless((int)$v['expected_revision']===(int)$row->revision,409,'تغيرت الفاتورة.');
             if($channel==='dine'&&$v['action']==='send_kitchen'){
-                abort_unless(!$row->last_kitchen_id,409,'تم إرسال الأوردر للمطبخ بالفعل. تُحفظ التعديلات عند طباعة طلب الحساب.');
+                // Sent again only after the items or notes changed, so the kitchen never gets the same order twice.
+                abort_unless(!$row->last_kitchen_id||$this->kitchenOutdated($row),409,'تم إرسال الأوردر للمطبخ بالفعل ولا يوجد تعديل جديد.');
             }
             $cart=json_decode($row->cart_snapshot,true);if($v['action']!=='cancel')abort_unless(count($cart['items']),422,'الفاتورة فارغة.');
             $status=$row->status;$revision=(int)$row->revision+1;$when=now('UTC');$changes=['revision'=>$revision,'updated_at'=>$when];$meta=[];
@@ -352,6 +354,24 @@ class PosServiceTicket
         $hint=$this->row($channel,$id,$branch);if($hint->table_id)DB::table('pos_service_tables')->where('branch',$branch)->where('id',$hint->table_id)->lockForUpdate()->first();
         $row=DB::table('pos_service_tickets')->where('branch',$branch)->where('channel',$channel)->where('id',$id)->lockForUpdate()->first();abort_unless($row,404);return $row;
     }
+    /** The items or preparation notes changed after the last kitchen ticket was sent. */
+    private function kitchenOutdated(object $row): bool
+    {
+        if(!$row->last_kitchen_id)return false;
+        $sent=json_decode(DB::table('pos_service_kitchen_tickets')->where('id',$row->last_kitchen_id)->value('snapshot')??'null',true);
+        if(!is_array($sent))return false;
+        $order=function(array $items,?string $notes):string{
+            $lines=array_map(fn($line)=>implode('|',[(int)$line['product_id'],(string)($line['option_id']??''),$line['quantity_mode'],$line['quantity']]),$items);
+            sort($lines);return self::fingerprint([$lines,trim((string)$notes)]);
+        };
+        return $order($sent['items']??[],$sent['notes']??'')!==$order(json_decode($row->quote_snapshot,true)['items']??[],$row->notes);
+    }
+    /** The follow-up consent already recorded for a delivery order's customer, so an edit does not ask for it again. */
+    private function serviceConsent(object $row): bool
+    {
+        if($row->channel!=='phone'||empty($row->phone_key)||!app(CustomerDirectory::class)->ready())return false;
+        return (bool)DB::table('crm_customers')->where('phone_key',$row->phone_key)->value('service_consent');
+    }
     private function billLocked(object $row): bool {return !empty($row->bill_issued_at)||$row->status==='awaiting_bill';}
     private function mutable(object $row): void {$this->collectible($row);abort_unless(!$this->billLocked($row),409,'صدرت فاتورة الدفع؛ المتاح فقط إنهاء الفاتورة وتحصيل قيمتها.');}
     private function collectible(object $row): void {abort_unless($row->payment_status==='unpaid'&&$row->status!=='cancelled',409,'الفاتورة أُغلقت.');}
@@ -367,7 +387,7 @@ class PosServiceTicket
     {
         $row=DB::table('pos_service_tickets')->where('id',$op->ticket_id)->first();abort_unless($row&&$row->branch===$op->branch,404);$this->access->branch($row->branch,$actor);$meta=json_decode($op->metadata??'[]',true)?:[];
         $result=['success'=>true,'replayed'=>$replayed,'operation'=>['id'=>(int)$op->id,'kind'=>$op->kind,'idempotency_key'=>$op->request_key,'ticket_id'=>(int)$op->ticket_id,'revision'=>(int)$op->revision],
-            'ticket'=>$this->present($row,true,$actor),'receipt'=>null,'receipt_url'=>null,'first_print_url'=>null];
+            'ticket'=>$this->present($row,true,$actor)+['kitchen_outdated'=>$this->kitchenOutdated($row)],'receipt'=>null,'receipt_url'=>null,'first_print_url'=>null];
         if($row->channel==='phone'&&$row->last_kitchen_id)$result['print_queued']=true;
         if(!empty($meta['kitchen_id']))$result['kitchen_print_url']=route(($row->channel==='dine'?'dining':'phone-orders').'.kitchen',['id'=>$meta['kitchen_id']]);
         if($row->paid_order_id){$result['receipt']=$this->sales->receipt((int)$row->paid_order_id,$actor);$result['receipt_url']=$result['receipt']['receipt_url'];
