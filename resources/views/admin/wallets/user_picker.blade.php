@@ -1,8 +1,9 @@
 {{-- Searchable wallet picker. There are 11k+ accounts, so the server sends one
      compact JSON list (id, name, mobile, type, balance — already sorted by
-     balance) and the browser draws only the top matches. The hidden input is
-     the submitted, required field; it fires "change" and carries
-     data-balance for the withdraw page's maximum. --}}
+     balance) and the browser draws only the top matches. The list sits in a
+     <template>, not a <script>: the dashboard removes every <script> from a page
+     it swaps in without a reload. The hidden input is the submitted, required
+     field; it fires "change" and carries data-balance for the withdraw maximum. --}}
 @php
     $t = fn ($ar, $en) => app()->getLocale() === 'ar' ? $ar : $en;
     $money = fn ($v) => number_format((float) $v, fmod((float) $v, 1) == 0 ? 0 : 2, '.', ',');
@@ -20,8 +21,8 @@
 @endphp
 <div class="wpk" data-wallet-picker data-old="{{ old($field) }}">
     <input type="text" name="{{ $field }}" class="wpk-native {{ $selectClass ?? '' }}" value="" required tabindex="-1" aria-hidden="true" autocomplete="off">
-    <script type="application/json" class="wpk-data">@json($pickerRows)</script>
-    <script type="application/json" class="wpk-text">@json($pickerText)</script>
+    <template class="wpk-data">@json($pickerRows)</template>
+    <template class="wpk-text">@json($pickerText)</template>
 
     <div class="wpk-stats">
         <div class="wpk-stat"><span>{{ $t('محافظ فيها رصيد', 'Wallets in credit') }}</span><b>{{ $posCount }}</b></div>
@@ -93,9 +94,10 @@
 @push('custom-js')
 <script>
 document.querySelectorAll('[data-wallet-picker]').forEach(function (root) {
+    if (root.dataset.wpkReady) return; root.dataset.wpkReady = '1';
     var LIMIT = 100;
-    var data = JSON.parse(root.querySelector('.wpk-data').textContent);
-    var text = JSON.parse(root.querySelector('.wpk-text').textContent);
+    var data = JSON.parse(root.querySelector('.wpk-data').content.textContent);
+    var text = JSON.parse(root.querySelector('.wpk-text').content.textContent);
     var input = root.querySelector('.wpk-native'), search = root.querySelector('.wpk-search');
     var list = root.querySelector('.wpk-list'), chosen = root.querySelector('.wpk-chosen'), browse = root.querySelector('.wpk-browse');
     var empty = root.querySelector('.wpk-empty'), more = root.querySelector('.wpk-more'), filter = 'all';
