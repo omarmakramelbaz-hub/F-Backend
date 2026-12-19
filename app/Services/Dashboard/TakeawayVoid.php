@@ -11,8 +11,8 @@ use Illuminate\Validation\ValidationException;
  * The owner cancels a cashier invoice recorded by mistake. Everything the sale did is undone in one transaction:
  * its cash leaves the drawer again (a «void» entry beside the original sale entry), the goods it took return to the
  * stock, and the invoice leaves the sales, the profit, the barber's commission and the customer's history. A full copy
- * stays in takeaway_order_voids with who cancelled it and why. An invoice counted in the branch's latest closed shift
- * is taken out of that same shift's report (ShiftAmendment); one in an older shift is not cancelled.
+ * stays in takeaway_order_voids with who cancelled it and why. An invoice counted in a closed shift is taken out of that
+ * same shift's report, and its cash out of the shifts closed after it (ShiftAmendment).
  */
 class TakeawayVoid
 {
@@ -75,7 +75,7 @@ class TakeawayVoid
                 DB::table('takeaway_till_entries')->where('id', $sale->id)->update(['order_id'=>null, 'updated_at'=>$now]);
             }
 
-            // Counted in the latest closed shift: that shift's report loses it, the next shift never sees it.
+            // Counted in a closed shift: that shift's report loses it, and no later shift carries its cash.
             if ($closing = app(ShiftAmendment::class)->closing($order->branch, 'pos', $order->id)) {
                 app(ShiftAmendment::class)->invoiceVoided($closing, $order, $cash, $this->number($order), (int) $owner->id);
             }
