@@ -266,7 +266,7 @@
         } catch (error) { if (disposed || generation !== quoteGeneration || error.name === 'AbortError') return; quote = null; totals(null); lock(); notify(error.message || text('quote_error'), false, true); }
     }
     function renderLines() {
-        var body = root.querySelector('[data-phone-lines]'); body.replaceChildren(); root.querySelector('[data-phone-empty]').hidden = !!cart.length;
+        var body = root.querySelector('[data-phone-lines]'), keepTyping = window.GoPosLineQuantity && window.GoPosLineQuantity.hold(body); body.replaceChildren(); root.querySelector('[data-phone-empty]').hidden = !!cart.length;
         cart.forEach(function (line, index) {
             var confirmed = quoteLine(line), lineName = confirmed && confirmed.name || line.product.name; var row = element('tr'), itemCell = element('td'); itemCell.appendChild(element('strong', 'ph-line-name', lineName));
             var choices = productChoices(line.product).slice();
@@ -281,6 +281,7 @@
             var priceMinor = scaled(price, 2), countMillis = scaled(line.quantity, 3); var amount = confirmed && confirmed.total || (priceMinor !== null && countMillis !== null ? decimal((priceMinor * countMillis + 500n) / 1000n, 2) : null); var amountCell = element('td'); amountCell.appendChild(element('bdi', 'ph-line-total', money(amount))); row.appendChild(amountCell);
             var removeCell = element('td'), remove = element('button'); remove.type = 'button'; remove.dataset.phoneRemove = String(index); remove.setAttribute('aria-label', text('remove') + ' · ' + lineName); remove.appendChild(element('i', 'fas fa-times')); removeCell.appendChild(remove); row.appendChild(removeCell); body.appendChild(row);
         });
+        if (keepTyping) keepTyping();
     }
     function automaticQuantity(product) {
         var known = product && ['piece', 'weight'].includes(product.quantity_mode), unit = root.querySelector('[data-phone-quantity-unit]');

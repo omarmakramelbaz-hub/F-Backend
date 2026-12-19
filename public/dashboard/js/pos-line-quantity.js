@@ -1,7 +1,8 @@
 /*
- * The quantity of an item already in an invoice (cashier, dine-in and delivery pages): tapping the item's quantity
- * opens a large pad (digits, decimal point, ¼ ½ ¾ kg, backspace, clear) whose value goes into the line's own quantity box
- * with the box's change event, so each page applies it exactly as when typed there (its checks, its pricing, its saving).
+ * The quantity of an item already in an invoice (cashier, dine-in and delivery pages). With a mouse it is typed in its own
+ * box: a click selects it, and each valid quantity is applied while typing. Touching it (or a double click) opens a large
+ * pad (digits, decimal point, ¼ ½ ¾ kg, backspace, clear). Both use the box's change event, so each page applies the value
+ * its own way (its checks, its pricing, its saving).
  * Typed quantities also accept the ways people write them: ".5", "0,5", "٫٥", "۰٫۵".
  */
 (function () {
@@ -25,9 +26,70 @@
         return text;
     }
 
+    var applyTimer = null, edited = false, rendering = false, applying = null;
+
+    /** The page applies the box's value now; what is being typed stays as typed, with its caret. */
+    function applyTyped(input) {
+        var text = normalize(input.value);
+        // Still being typed ("0", "0.", empty): wait for the rest.
+        if (!/^[0-9]+(\.[0-9]{1,3})?$/.test(text) || !Number(text) || /[.٫,،]\s*$/.test(input.value)) return;
+        applying = { value: input.value, start: input.selectionStart, end: input.selectionEnd };
+        var kept = applying;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        applying = null;
+        // Refused (the page put the old quantity back) or unchanged: only an accepted value keeps its typed form.
+        if (input.isConnected && document.activeElement === input && Number(normalize(input.value)) === Number(text)) {
+            input.value = kept.value;
+            input.setSelectionRange(kept.start, kept.end);
+        }
+    }
+
+    /** Called by a page around redrawing its lines: gives the box being typed in its text, focus and caret back. */
+    function hold(list) {
+        var input = document.activeElement;
+        if (!input || !list.contains(input) || !input.matches(LINE)) return function () {};
+        var name = ['data-pos-line-quantity', 'data-dining-line-quantity', 'data-phone-line-quantity'].find(function (key) { return input.hasAttribute(key); });
+        var index = input.getAttribute(name);
+        var kept = applying || { value: input.value, start: input.selectionStart, end: input.selectionEnd };
+        rendering = true;
+        return function () {
+            rendering = false;
+            var next = list.querySelector('[' + name + '="' + index + '"]');
+            if (!next || next.disabled) return;
+            next.focus({ preventScroll: true });
+            next.value = kept.value;
+            next.setSelectionRange(kept.start, kept.end);
+        };
+    }
+
+    document.addEventListener('input', function (event) {
+        if (!event.target || !event.target.matches || !event.target.matches(LINE)) return;
+        edited = true;
+        clearTimeout(applyTimer);
+        applyTimer = setTimeout(function () {
+            var input = document.activeElement;
+            if (input && input.matches(LINE) && !input.disabled) applyTyped(input);
+        }, 350);
+    });
+    // Leaving the box applies what was typed last, when the browser did not already report the change.
+    document.addEventListener('focusout', function (event) {
+        var input = event.target;
+        if (rendering || !input || !input.matches || !input.matches(LINE)) return;
+        clearTimeout(applyTimer);
+        if (!edited || input.disabled || !input.isConnected) return;
+        edited = false;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
     function typed(event) {
         var input = event.target;
         if (!input || !input.matches || !input.matches(TYPED)) return;
+        if (event.type === 'change' && event.isTrusted) {
+            // A box taken away by a redraw is not a change made by the cashier.
+            if (rendering) { event.stopImmediatePropagation(); return; }
+            edited = false;
+            clearTimeout(applyTimer);
+        }
         var value = normalize(input.value);
         if (value !== input.value) input.value = value;
     }
@@ -188,19 +250,27 @@
         confirm.focus();
     }
 
-    // A touch on the quantity opens the pad instead of the screen keyboard; a click (mouse) opens it too, and typing in
-    // the box still works.
+    // A touch on the quantity opens the pad instead of the screen keyboard. A mouse click selects the quantity, ready to
+    // be typed over; a double click opens the pad (touch screens that act as a mouse).
+    var alreadyTyping = false;
     document.addEventListener('pointerdown', function (event) {
         var input = event.target && event.target.closest && event.target.closest(LINE);
-        if (!input || input.disabled || event.pointerType === 'mouse') return;
+        if (!input || input.disabled) return;
+        if (event.pointerType === 'mouse') { alreadyTyping = document.activeElement === input; return; }
         event.preventDefault();
         open(input);
     }, true);
     document.addEventListener('click', function (event) {
         var input = event.target && event.target.closest && event.target.closest(LINE);
+        if (!input || input.disabled || pad || alreadyTyping) return;
+        input.focus();
+        input.select();
+    });
+    document.addEventListener('dblclick', function (event) {
+        var input = event.target && event.target.closest && event.target.closest(LINE);
         if (!input || input.disabled || pad) return;
         open(input);
     });
 
-    window.GoPosLineQuantity = { normalize: normalize, open: open, close: close };
+    window.GoPosLineQuantity = { normalize: normalize, open: open, close: close, hold: hold };
 }());

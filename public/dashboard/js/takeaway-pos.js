@@ -381,7 +381,7 @@
     }
     function draft() { var discount = minor(discountInput.value); return { branch: branch, items: itemsPayload(), discount: policy.can_discount ? discount === null ? discountInput.value || '0.00' : decimal(discount, 2) : '0.00', discount_reason: policy.can_discount ? root.querySelector('[data-pos-discount-reason]').value.trim() : '' }; }
     function renderLines() {
-        var body = root.querySelector('[data-pos-lines]'); body.replaceChildren();
+        var body = root.querySelector('[data-pos-lines]'), keepTyping = window.GoPosLineQuantity && window.GoPosLineQuantity.hold(body); body.replaceChildren();
         cart.forEach(function (line, index) {
             var optionKey = String(line.option && line.option.id || '');
             var snapshot = quote && quote.items && quote.items.find(function (item) { return Number(item.product_id) === Number(line.product.id) && String(item.option_id || '') === optionKey && item.quantity_mode === line.mode; }) || {};
@@ -399,6 +399,7 @@
             var actions = node('td'); var remove = node('button', 'tp-line-remove'); remove.type = 'button'; remove.dataset.posRemove = index; remove.setAttribute('aria-label', label('remove_item') + ' ' + line.product.name); remove.appendChild(node('i', 'far fa-trash-alt')); remove.disabled = isLocked(); actions.appendChild(remove); row.appendChild(actions); body.appendChild(row);
         });
         root.querySelector('[data-pos-empty-invoice]').hidden = cart.length > 0;
+        if (keepTyping) keepTyping();
         renderInvoiceTabs();
     }
     function commitLineQuantity(input) {
