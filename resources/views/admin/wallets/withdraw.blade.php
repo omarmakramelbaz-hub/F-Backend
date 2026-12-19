@@ -86,7 +86,7 @@
 @push('custom-js')
 <script>
 $(".from_user").on('change',function(){
-var max=$(this).find(':selected').data('balance');
+var max=$(this).attr('data-balance');
 $("#amount").attr('max',max);
 })
 </script>
