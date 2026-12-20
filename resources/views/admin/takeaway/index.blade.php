@@ -54,7 +54,7 @@
             <nav class="tp-pagination" data-pos-pagination aria-label="{{ __('takeaway.products') }}" hidden><button type="button" data-pos-page="previous">{{ __('takeaway.previous') }}</button><span data-pos-page-label></span><button type="button" data-pos-page="next">{{ __('takeaway.next') }}</button></nav>
         </section>
         <aside class="tp-weight tp-panel tp-quantity-auto" aria-labelledby="quantity-title">
-            <div class="tp-weight-display"><span id="quantity-title" data-pos-quantity-title>{{ __('takeaway.quantity_auto_title') }}</span><output data-pos-quantity aria-live="polite"><bdi>1</bdi></output><small data-pos-quantity-unit>{{ __('takeaway.quantity_auto_title') }}</small></div>
+            <div class="tp-weight-display"><span id="quantity-title" data-pos-quantity-title>{{ __('takeaway.quantity_auto_title') }}</span><output data-pos-quantity aria-live="polite"><bdi>&nbsp;</bdi></output><small data-pos-quantity-unit>{{ __('takeaway.quantity_auto_title') }}</small></div>
             <div class="tp-keypad" role="group" aria-label="{{ __('takeaway.quantity') }}">
                 @foreach(['7','8','9','backspace','4','5','6','clear','1','2','3','confirm','.','0'] as $key)
                     <button type="button" data-pos-key="{{ $key }}" @if($key === 'confirm') class="tp-key-confirm" @endif @if($key === 'backspace') aria-label="{{ __('takeaway.remove_item') }}" @endif>@if($key === 'backspace')<i class="fas fa-backspace" aria-hidden="true"></i>@elseif($key === 'clear')<span class="tp-key-clear">C</span>@elseif($key === 'confirm')<span data-pos-confirm-label>{{ __('takeaway.confirm_quantity') }}</span><i class="fas fa-check" aria-hidden="true"></i>@else{{ $key }}@endif</button>

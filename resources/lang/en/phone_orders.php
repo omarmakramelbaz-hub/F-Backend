@@ -13,7 +13,7 @@ return [
     'customer_consent_required'=>'The customer agreed to post-purchase WhatsApp follow-up (required to send the order to the branch).',
     'consent_required'=>'Confirm the customer’s follow-up consent before sending the order to the branch.',
     'quantity_auto_title'=>'Weight / quantity',
-    'quantity_auto_hint'=>'Enter kilograms or a piece count, then choose the product; its unit is selected automatically.',
+    'quantity_auto_hint'=>'Enter kilograms or a piece count, then choose the product. With no number, one kilo or one piece is added.',
     'confirm_amount'=>'Confirm amount',
     'confirm_quantity'=>'Confirm quantity',
     'automatic_unit'=>'Product unit',
