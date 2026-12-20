@@ -3,6 +3,7 @@
 namespace App\Services\Dashboard;
 
 use App\Models\User;
+use App\Support\SoldPortion;
 use App\Support\WhatsAppOrderExtraction;
 use App\Support\WhatsAppInboxProtocol;
 use App\Support\WhatsAppOrderDialogue;
@@ -567,7 +568,9 @@ class WhatsAppOrderWorkflow
         abort_if($v['customer_name']===''||$v['address']===''||BranchCustomers::phoneKey($v['customer_phone'])==='',422,'INVALID_CUSTOMER');
         $v['expected_revision']=(int)$v['expected_revision']; $v['latitude']=round((float)$v['latitude'],7); $v['longitude']=round((float)$v['longitude'],7);
         abort_if($v['latitude']===0.0&&$v['longitude']===0.0,422,'LOCATION_UNCONFIRMED'); $v['location_confirmed']=true;
+        // A half or quarter choice left in an older draft is sent as its weight.
         $v['items']=array_map(function ($item) {
+            $item=SoldPortion::asWeight($item);
             return ['product_id'=>(int)$item['product_id'],'quantity'=>$item['quantity'],'quantity_mode'=>$item['quantity_mode'],
                 'option_id'=>(string)($item['option_id']??''),'feature_id'=>(int)($item['feature_id']??0),'product_clean'=>(string)($item['product_clean']??'')];
         },$v['items']);
@@ -654,7 +657,7 @@ class WhatsAppOrderWorkflow
         $items=[]; $catalog=[];
         for ($page=1;$page<=3;$page++) {
             $list=app(TakeawayCatalog::class)->listing(['branch'=>$branch,'page'=>$page,'per_page'=>100],$actor);
-            $catalog=array_merge($catalog,$list['items']);
+            $catalog=array_merge($catalog,SoldPortion::withoutChoices($list['items']));
             if ((int)($list['pagination']['last_page']??1)<=$page) break;
             if ($page===3) { $reason='CATALOG_UNRESOLVED'; return null; }
         }
@@ -1640,7 +1643,7 @@ class WhatsAppOrderWorkflow
         for ($page=1;$page<=3;$page++) {
             $list=app(TakeawayCatalog::class)->listing(['branch'=>$branch,'page'=>$page,'per_page'=>100],$actor);
             if (!is_array($list['items']??null)||!is_numeric($list['pagination']['last_page']??null)) return null;
-            foreach ($list['items'] as $product) {
+            foreach (SoldPortion::withoutChoices($list['items']) as $product) {
                 if (!is_array($product)||!is_numeric($product['id']??null)||!is_string($product['name']??null)
                     ||mb_strlen($product['name'])>200||!is_array($product['options']??null)) return null;
                 if (isset($seen[(string)$product['id']])) return null;
@@ -1866,7 +1869,7 @@ class WhatsAppOrderWorkflow
         $catalog=[];
         for ($page=1;$page<=3;$page++) {
             $list=app(TakeawayCatalog::class)->listing(['branch'=>$branch,'page'=>$page,'per_page'=>100],$actor);
-            $catalog=array_merge($catalog,$list['items']);
+            $catalog=array_merge($catalog,SoldPortion::withoutChoices($list['items']));
             if ((int)($list['pagination']['last_page']??1)<=$page) break;
             if ($page===3) return false;
         }
@@ -2547,6 +2550,11 @@ class WhatsAppOrderWorkflow
     private function present(object $row): array
     {
         $sealed=$this->decode($row->sealed_payload); $data=$this->decode($row->extraction);
+        // The review form no longer lists half and quarter choices: an unsent older draft opens with their weights.
+        if ($row->ticket_id===null) {
+            if (is_array($data['items']??null)) $data['items']=array_map(static fn($item)=>is_array($item)?SoldPortion::asWeight($item):$item,$data['items']);
+            if (is_array($sealed['review']['items']??null)) $sealed['review']['items']=array_map(static fn($item)=>is_array($item)?SoldPortion::asWeight($item):$item,$sealed['review']['items']);
+        }
         $failure=is_array($data['analysis_failure']??null)?$this->safeAnalysisFailure($data['analysis_failure']):null;
         return ['id'=>(int)$row->id,'conversation_id'=>(int)$row->conversation_id,'revision'=>(int)$row->revision,
             'status'=>$row->status,'reason'=>$row->reason,'data'=>$failure===null?$data:null,'analysis_failure'=>$failure,'review'=>$sealed['review']??null,
