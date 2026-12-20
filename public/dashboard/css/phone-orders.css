@@ -576,3 +576,10 @@ body[data-dashboard-local="1"] #phone-orders.ph-step-details .ph-customer-scroll
 .ih-pagination button:disabled{cursor:not-allowed;opacity:.5}
 .ih-empty{text-align:center;color:#68788b;padding:20px 8px}
 .ih-feedback{color:#b42335;font-size:12px}
+
+/* The quantity box always has room for a weight such as 12.250; a long unit label is cut instead. */
+#phone-orders .ph-line-quantity input{flex:1 0 44px;width:44px;min-width:44px}
+#phone-orders .ph-line-quantity .ph-line-unit{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* A line sold by the half or quarter kilo says so under its box. */
+#phone-orders .ph-line-quantity:has(.ph-line-portion){flex-wrap:wrap}
+#phone-orders .ph-line-quantity .ph-line-portion{flex:1 0 100%;color:#c2410c;font-weight:700;white-space:nowrap}

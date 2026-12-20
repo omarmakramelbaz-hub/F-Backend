@@ -11,7 +11,7 @@
     var products = new Map(), cart = [], category = '', catalogPage = 1, pagination = {};
     var policy = {}, permissions = {}, quote = null, quoteGeneration = 0, catalogGeneration = 0;
     var catalogController, quoteController, searchTimer, quoteTimer, catalogTimer;
-    var quantityMode = 'weight', quantityInput = '1', replaceQuantity = true;
+    var quantityMode = 'weight', quantityInput = '0', replaceQuantity = true;
     var paymentMethod = 'cash', loaded = false, disposed = false, selling = false, uncertain = false, sold = false, quarantined = false;
     var saleKey = uuid(), frozenPayload = null, lastReceipt = null, lastQuotedTotal = null, register = null, modalFocus, modalController, modalGeneration = 0, registerLocked = false;
     var listeners = [], navigationGuardRegistered = false, printingSales = new Map();
@@ -35,7 +35,7 @@
         var selected = (boot.branches || []).find(function (item) { return String(item.value || item.id) === selectedBranch; });
         return { branch: selectedBranch, branchName: selected && selected.name || selectedBranch, quarantined: false, cart: [], quote: null, saleKey: uuid(), frozenPayload: null, uncertain: false, sold: false, lastReceipt: null, lastQuotedTotal: null,
             customerPhone: '', customerName: '', barberId: '', serviceConsent: false, marketingConsent: false, discount: '0.00', discountReason: '', notes: '', cash: '', reference: '', confirmed: false, paymentMethod: 'cash',
-            quantityMode: 'weight', quantityInput: '1', replaceQuantity: true, category: '', search: '', catalogPage: 1,
+            quantityMode: 'weight', quantityInput: '0', replaceQuantity: true, category: '', search: '', catalogPage: 1,
             policy: {}, permissions: boot.permissions || {}, products: [], categories: [], pagination: {}, register: null, today: null };
     }
     function captureInvoice() {
@@ -152,7 +152,7 @@
         branchSelect.value = branch; if (branchSelect.selectize) branchSelect.selectize.setValue(branch, true);
         cart = invoice.cart; quote = invoice.uncertain || invoice.sold ? invoice.quote : null; saleKey = invoice.saleKey; frozenPayload = invoice.frozenPayload;
         uncertain = invoice.uncertain; sold = invoice.sold; lastReceipt = invoice.lastReceipt; lastQuotedTotal = invoice.lastQuotedTotal || invoice.quote && invoice.quote.total || null; selling = false;
-        paymentMethod = invoice.paymentMethod; quantityMode = invoice.quantityMode; quantityInput = invoice.quantityInput; replaceQuantity = invoice.replaceQuantity;
+        paymentMethod = invoice.paymentMethod; quantityMode = invoice.quantityMode; quantityInput = invoice.replaceQuantity && invoice.quantityInput === '1' ? '0' : invoice.quantityInput; replaceQuantity = invoice.replaceQuantity;
         category = invoice.category; catalogPage = invoice.catalogPage; policy = invoice.policy; permissions = invoice.permissions; register = invoice.register; pagination = invoice.pagination; loaded = false;
         customerPhone.value = invoice.customerPhone || ''; customerName.value = invoice.customerName || ''; renderBarbers(invoice.barberId); serviceConsent = !!invoice.serviceConsent; marketingConsent = !!invoice.marketingConsent; showConsent();
         discountInput.value = invoice.discount; root.querySelector('[data-pos-discount-reason]').value = invoice.discountReason;
@@ -352,8 +352,10 @@
     function unitText(mode, product) {
         return label(product && ['piece', 'weight'].indexOf(product.quantity_mode) < 0 ? 'automatic_unit' : mode === 'weight' ? 'kg' : 'piece');
     }
+    /** The next product's quantity: one unit (a kilo or a piece) until another is entered. '0' is nothing entered. */
+    function pendingQuantity() { return quantityInput === '0' ? '1' : quantityInput; }
     function showQuantity() {
-        root.querySelector('[data-pos-quantity] bdi').textContent = quantityInput;
+        root.querySelector('[data-pos-quantity] bdi').textContent = quantityInput === '0' && replaceQuantity ? '\u00a0' : quantityInput;
         root.querySelector('[data-pos-quantity-title]').textContent = label('quantity_auto_title');
         root.querySelector('[data-pos-quantity-unit]').textContent = label('automatic_unit');
         root.querySelector('[data-pos-confirm-label]').textContent = label('confirm_amount');
@@ -363,7 +365,7 @@
     function key(value) {
         if (isLocked()) return;
         // The next product decides its own unit; the previous product must not block decimal entry.
-        if (value === 'confirm') { if (!quantity(quantityInput, 'weight')) notify(label('invalid_quantity')); else { replaceQuantity = true; storeInvoice(); notify(label('confirmed'), true); } return; }
+        if (value === 'confirm') { if (!quantity(pendingQuantity(), 'weight')) notify(label('invalid_quantity')); else { replaceQuantity = true; storeInvoice(); notify(label('confirmed'), true); } return; }
         if (value === 'clear') quantityInput = '0';
         else if (value === 'backspace') quantityInput = quantityInput.slice(0, -1) || '0';
         else if (value === '.') { if (replaceQuantity) quantityInput = '0'; if (quantityInput.indexOf('.') === -1) quantityInput += '.'; }
@@ -371,7 +373,7 @@
             if (replaceQuantity || quantityInput === '0') quantityInput = value;
             else if (quantityInput.length < 10 && (quantityInput.indexOf('.') === -1 || quantityInput.split('.')[1].length < 3)) quantityInput += value;
         }
-        replaceQuantity = value === 'clear'; showQuantity();
+        replaceQuantity = value === 'clear' || value === 'backspace' && quantityInput === '0'; showQuantity();
     }
     function itemsPayload() {
         return cart.map(function (line) { var item = { product_id: line.product.id, quantity: line.quantity, quantity_mode: line.mode };
@@ -444,14 +446,14 @@
         // Stock metadata is authoritative. Older untracked catalog items have no unit metadata:
         // retain decimal amounts with weight mode and display a generic unit, without guessing from names.
         var mode = product.quantity_mode === 'piece' ? 'piece' : 'weight';
-        var amount = quantity(quantityInput, mode); if (!amount) { notify(label('invalid_quantity')); return; }
+        var amount = quantity(pendingQuantity(), mode); if (!amount) { notify(label('invalid_quantity')); return; }
         var optionKey = option && option.id !== undefined ? String(option.id) : '';
         var existing = cart.find(function (line) { return line.product.id === product.id && line.mode === mode && String(line.option && line.option.id || '') === optionKey; });
         if (existing) {
             var sum = decimalInput(existing.quantity, 3) + amount.scaled;
             var checked = quantity(decimal(sum, 3), mode); if (!checked) { notify(label('invalid_quantity')); return; } existing.quantity = checked.value;
         } else { if (cart.length >= 100) { notify(label('cart_limit')); return; } cart.push({ product: product, option: option || null, mode: mode, quantity: amount.value }); }
-        quantityMode = mode; replaceQuantity = true; showQuantity(); renderLines(); invalidateQuote(); notify(label('item_added') + ' · ' + product.name, true);
+        quantityMode = mode; quantityInput = '0'; replaceQuantity = true; showQuantity(); renderLines(); invalidateQuote(); notify(label('item_added') + ' · ' + product.name, true);
     }
     function productNode(product) {
         var card = node('article', 'tp-product-card');
@@ -555,7 +557,7 @@
     }
     function resetDraft() {
         consentEnterAffirmed = false; renderBarbers(''); cart = []; quote = null; frozenPayload = null; uncertain = false; sold = false; saleKey = uuid(); lastReceipt = null; lastQuotedTotal = null; quoteGeneration++; if (quoteController) quoteController.abort(); clearTimeout(quoteTimer);
-        paymentMethod = 'cash'; quantityMode = 'weight'; quantityInput = '1'; replaceQuantity = true;
+        paymentMethod = 'cash'; quantityMode = 'weight'; quantityInput = '0'; replaceQuantity = true;
         customerPhone.value = ''; customerName.value = ''; serviceConsent = false; marketingConsent = false; showConsent();
         root.querySelector('[data-pos-notes]').value = ''; root.querySelector('[data-pos-payment-reference]').value = ''; discountInput.value = '0.00'; root.querySelector('[data-pos-discount-reason]').value = ''; root.querySelector('[data-pos-discount-reason-wrap]').hidden = true; cashInput.value = ''; confirmedInput.checked = false; root.querySelector('[data-pos-saved]').hidden = true; applyPayment(); renderLines(); totals(null); lock(); showQuantity();
     }
@@ -874,7 +876,8 @@
         if (event.key === 'F9') { event.preventDefault(); checkout(); return; }
         if (checkoutEnter(event)) return;
         if (event.target.matches('input,textarea,select,[contenteditable]')) return;
-        if (/^[0-9.]$/.test(event.key)) { event.preventDefault(); key(event.key); }
+        var typedDigit = window.GoPosLineQuantity.digit(event);
+        if (typedDigit) { event.preventDefault(); key(typedDigit); }
         else if (event.key === 'Backspace') { event.preventDefault(); key('backspace'); }
     });
     listen(document, 'keyup', function (event) { if (event.key === 'Enter') enterKeyDown = false; });

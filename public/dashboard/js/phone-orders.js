@@ -277,7 +277,8 @@
             } else if (confirmed && confirmed.option_label || line.option && line.option.label) itemCell.appendChild(element('small', 'ph-line-option-label', confirmed && confirmed.option_label || line.option.label));
             var price = line.option ? line.option.price : line.product.unit_price || line.product.price; if (confirmed) price = confirmed.unit_price;
             itemCell.appendChild(element('bdi', 'ph-line-price', money(price))); row.appendChild(itemCell);
-            var countCell = element('td'), count = element('div', 'ph-line-quantity'), input = element('input'); input.value = line.quantity; input.inputMode = line.mode === 'piece' ? 'numeric' : 'decimal'; input.maxLength = 10; input.dataset.phoneLineQuantity = String(index); input.setAttribute('aria-label', text('quantity') + ' · ' + lineName); count.appendChild(input); count.appendChild(element('small', 'ph-line-unit', text(['piece', 'weight'].includes(line.product.quantity_mode) ? line.mode === 'weight' ? 'kg' : 'piece' : 'automatic_unit'))); countCell.appendChild(count); row.appendChild(countCell);
+            var countCell = element('td'), count = element('div', 'ph-line-quantity'), input = element('input'); input.value = line.quantity; input.inputMode = line.mode === 'piece' ? 'numeric' : 'decimal'; input.maxLength = 10; input.dataset.phoneLineQuantity = String(index); input.setAttribute('aria-label', text('quantity') + ' · ' + lineName); count.appendChild(input); var portion = line.mode === 'weight' ? window.GoPosLineQuantity.portion(confirmed && confirmed.option_label || line.option && line.option.label) : '';
+            count.appendChild(element('small', portion ? 'ph-line-unit ph-line-portion' : 'ph-line-unit', portion ? '× ' + portion : text(['piece', 'weight'].includes(line.product.quantity_mode) ? line.mode === 'weight' ? 'kg' : 'piece' : 'automatic_unit'))); countCell.appendChild(count); row.appendChild(countCell);
             var priceMinor = scaled(price, 2), countMillis = scaled(line.quantity, 3); var amount = confirmed && confirmed.total || (priceMinor !== null && countMillis !== null ? decimal((priceMinor * countMillis + 500n) / 1000n, 2) : null); var amountCell = element('td'); amountCell.appendChild(element('bdi', 'ph-line-total', money(amount))); row.appendChild(amountCell);
             var removeCell = element('td'), remove = element('button'); remove.type = 'button'; remove.dataset.phoneRemove = String(index); remove.setAttribute('aria-label', text('remove') + ' · ' + lineName); remove.appendChild(element('i', 'fas fa-times')); removeCell.appendChild(remove); row.appendChild(removeCell); body.appendChild(row);
         });
@@ -297,15 +298,15 @@
     function quantityKey(key) {
         if (locked() || !canWrite() || closedEditing() || step !== 'products') return;
         if (key === 'confirm') {
-            if (!quantity(quantityInput.value, 'weight')) { notify(text('invalid_quantity')); quantityInput.focus(); return; }
+            if (!quantity(pendingProductQuantity(), 'weight')) { notify(text('invalid_quantity')); quantityInput.focus(); return; }
             replaceQuantity = true;
             if (!focusConsent()) quantityInput.focus();
             return;
         }
         var value = quantityInput.value, start = quantityInput.selectionStart, end = quantityInput.selectionEnd;
         if (start === null || end === null) start = end = value.length;
-        if (key === 'clear') { value = '0'; start = 1; replaceQuantity = true; }
-        else if (key === 'backspace') { if (start === end && start > 0) start--; value = value.slice(0, start) + value.slice(end); if (!value) { value = '0'; start = 1; } replaceQuantity = false; }
+        if (key === 'clear') { value = ''; start = 0; replaceQuantity = true; }
+        else if (key === 'backspace') { if (start === end && start > 0) start--; value = value.slice(0, start) + value.slice(end); replaceQuantity = false; }
         else if (/^[0-9.]$/.test(key)) {
             if (replaceQuantity || value === '0') { start = 0; end = value.length; }
             if (key === '.' && start === 0 && end === value.length) key = '0.';
@@ -346,7 +347,7 @@
         var existing = cart.find(function (line) { return lineKey(line) === lineKey(pending); });
         if (existing) { var sum = quantity(decimal(scaled(existing.quantity, 3) + amount.amount, 3), itemMode); if (!sum) { notify(text('invalid_quantity')); return; } existing.quantity = sum.value; }
         else cart.push(pending);
-        quantityInput.value = '1'; quantityInput.setSelectionRange(0, 1); replaceQuantity = true;
+        quantityInput.value = ''; replaceQuantity = true;
         changed(true); notify('');
     }
     function productNode(product) {
@@ -377,7 +378,7 @@
         cart = []; editing = null; quote = null; dirty = false; requestKey = uuid(); quoteGeneration++; abort('quote'); clearTimeout(quoteTimer);
         Object.keys(fields).forEach(function (key) { fields[key].value = key === 'discount' || key === 'delivery_fee' ? '0.00' : ''; });
         if (customerConsent) customerConsent.checked = false;
-        quantityInput.value = '1'; replaceQuantity = true; automaticQuantity(null);
+        quantityInput.value = ''; replaceQuantity = true; automaticQuantity(null);
         root.querySelector('[data-phone-edit-number]').textContent = ''; root.querySelector('[data-phone-discount-reason-wrap]').hidden = true; root.querySelector('[data-phone-lookup-result]').hidden = true; renderLines(); totals(null); flow('number', false);
         root.querySelector('.ph-invoice-scroll').scrollTop = 0;if(branch&&reloadContext!==false)loadDeliveryContext();
     }
@@ -514,7 +515,7 @@
         var origin=ticketDeliveryOrigin(ticket);content.replaceChildren();if(origin)content.appendChild(element('p','ph-detail-note',deliveryOriginLabel(ticket.delivery_location)));var information = element('dl', 'ph-detail-info');
         [['branch', ticket.branch.name], ['saved_number', ticket.number || ticket.id], ['status', text(ticket.status)], ['name', ticket.customer_name], ['phone', ticket.customer_phone], ['area', ticket.area || '—'], ['payment_status', text(ticket.payment_status === 'paid' ? 'paid' : ticket.bill_locked ? 'bill_locked' : 'unpaid')], ['address', ticket.address], ['courier_company', ticket.courier_company ? ticket.courier_company.name : '—'], ['date', ticket.created_label || dateLabel(ticket.created_at)]].forEach(function (pair) { var row = element('div', pair[0] === 'address' ? 'ph-full' : ''); row.appendChild(element('dt', '', text(pair[0]))); row.appendChild(element('dd', '', pair[1])); information.appendChild(row); }); content.appendChild(information);
         var table = element('table', 'ph-detail-table'), header = element('thead'), tr = element('tr'); ['item', 'quantity', 'line_total'].forEach(function (key) { tr.appendChild(element('th', '', text(key))); }); header.appendChild(tr); table.appendChild(header); var body = element('tbody');
-        ticket.items.forEach(function (item) { var row = element('tr'), cell = element('td', '', item.name); if (item.option_label) cell.appendChild(element('small', '', item.option_label)); row.appendChild(cell); row.appendChild(element('td', '', item.quantity + ' ' + text(item.quantity_mode === 'weight' ? 'kg' : 'piece'))); row.appendChild(element('td', '', money(item.total))); body.appendChild(row); }); table.appendChild(body); content.appendChild(table);
+        ticket.items.forEach(function (item) { var row = element('tr'), cell = element('td', '', item.name); if (item.option_label) cell.appendChild(element('small', '', item.option_label)); row.appendChild(cell); row.appendChild(element('td', '', item.quantity_mode === 'weight' ? window.GoPosLineQuantity.weightText(item.quantity, item.option_label, text('kg')) : item.quantity + ' ' + text('piece'))); row.appendChild(element('td', '', money(item.total))); body.appendChild(row); }); table.appendChild(body); content.appendChild(table);
         var summary = element('dl', 'ph-totals'); ['subtotal', 'discount', 'delivery_fee', 'tax', 'service', 'total'].forEach(function (key) { var row = element('div', key === 'total' ? 'ph-grand-total' : ''); row.appendChild(element('dt', '', text(key))); row.appendChild(element('dd', '', money(ticket[key] === undefined && key === 'delivery_fee' ? ticket.delivery : ticket[key] || '0.00') + ' ' + text('currency'))); summary.appendChild(row); }); content.appendChild(summary);
         [['order_notes', ticket.notes], ['customer_note', ticket.delivery_notes], ['discount_reason', ticket.discount_reason], ['cancel_reason', ticket.cancel_reason]].forEach(function (entry) { if (entry[1]) { var note = element('p', 'ph-detail-note'); note.appendChild(element('strong', '', text(entry[0]) + ': ')); note.appendChild(document.createTextNode(entry[1])); content.appendChild(note); } });
         lock();
@@ -684,7 +685,8 @@
         return event.key === 'Enter' && !event.repeat && !event.isComposing && event.keyCode !== 229 && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
     }
     function quantityShortcutContext(target) {
-        if (target === document.body || target === document.documentElement) return true;
+        // Enter after a weight moves to the consent box: digits typed there are still the next product's quantity.
+        if (target === document.body || target === document.documentElement || target === customerConsent) return true;
         if (!target || !root.contains(target) || target.isContentEditable || target.closest('input,textarea,select,[contenteditable],[role="textbox"]')) return false;
         return !!target.closest('.ph-catalog,[data-phone-key],[data-phone-product]');
     }
@@ -897,7 +899,7 @@
             && !event.repeat && !event.isComposing && event.keyCode !== 229 && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
             event.preventDefault(); if (!locked() && canWrite()) { quantityKey('clear'); quantityInput.select(); } return;
         }
-        var physicalKey = event.key === 'Backspace' ? 'backspace' : /^[0-9.]$/.test(event.key) ? event.key : '';
+        var physicalKey = event.key === 'Backspace' ? 'backspace' : window.GoPosLineQuantity.digit(event);
         if (physicalKey && modal.hidden && view === 'compose' && step === 'products' && quantityShortcutContext(event.target)
             && !event.repeat && !event.isComposing && event.keyCode !== 229 && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
             event.preventDefault(); if (!locked() && canWrite()) quantityKey(physicalKey); return;

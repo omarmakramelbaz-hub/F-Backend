@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\Resturant;
 use App\Models\User;
 use App\Services\GoServices\Money;
+use App\Support\SoldPortion;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -615,7 +616,10 @@ class OrderBoardService
                 $quantity = $line['quantity'] ?? (isset($line['quantity_millis']) ? rtrim(rtrim(number_format($line['quantity_millis'] / 1000, 3, '.', ''), '0'), '.') : 1);
                 $item = ['line_id'=>$index, 'name'=>$line['name'] ?? 'صنف', 'quantity'=>$quantity,
                     'option_label'=>$line['option_label'] ?? '', 'line_total'=>$line['total'] ?? (isset($line['total_cents']) ? Money::decimal((int) $line['total_cents']) : null)];
-                if (($line['quantity_mode'] ?? '') === 'weight') $item += ['display_quantity'=>$quantity, 'quantity_unit'=>'كجم'];
+                if (($line['quantity_mode'] ?? '') === 'weight') {
+                    [$shown, $unit] = SoldPortion::weight($quantity, SoldPortion::of($item['option_label']), 'كجم');
+                    $item += ['display_quantity'=>$shown, 'quantity_unit'=>$unit];
+                }
                 $card['items'][] = $item;
             }
             foreach (['subtotal'=>'قيمة الأصناف', 'discount'=>'الخصم', 'delivery'=>'التوصيل', 'service'=>'رسوم الخدمة', 'tax'=>'الضريبة'] as $field => $label) {
