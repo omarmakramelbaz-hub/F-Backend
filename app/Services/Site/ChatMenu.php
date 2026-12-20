@@ -3,6 +3,7 @@
 namespace App\Services\Site;
 
 use App\Models\User;
+use App\Support\SoldPortion;
 use App\Services\Dashboard\{BranchCustomers, MetaInboxAccess, MetaReplyService, PhoneDelivery, TakeawayCatalog, WhatsAppInboxAccess, WhatsAppReplyService};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Crypt, DB, Schema, Validator};
@@ -108,6 +109,8 @@ class ChatMenu extends WebStorefront
         foreach ($this->sellable($catalog) as $item) {
             $product = array_intersect_key($item, array_flip(['id', 'name', 'price', 'image_url', 'category_id', 'options']));
             $product['mode'] = $this->mode($item);
+            // «نصف» and «ربع» are whole portions on the page: their count, never a weight of a half.
+            foreach ($product['options'] ?? [] as $index => $option) $product['options'][$index]['portion'] = SoldPortion::kilos($item, $option);
             $products[] = $product;
         }
         return ['products' => $products, 'categories' => $catalog['categories'] ?? [], 'open' => $branch->effective_status === 'opened'];
@@ -133,7 +136,7 @@ class ChatMenu extends WebStorefront
         [$branch, $actor] = $this->branch((int) $v['branch']);
         $products = [];
         foreach ($this->listing((int) $v['branch'], $actor) as $item) $products[(int) $item['id']] = $item;
-        $lines = []; $total = 0; $seen = []; $orderItems = [];
+        $lines = []; $total = 0; $seen = []; $ordered = []; $orderItems = [];
         foreach ($v['items'] as $line) {
             $product = $products[(int) $line['product_id']] ?? null;
             abort_unless($product, 409, 'أحد الأصناف مش متاح دلوقتي. حدّث المنيو.');
@@ -146,8 +149,22 @@ class ChatMenu extends WebStorefront
             $key = $product['id'].'|'.$optionId;
             abort_if(isset($seen[$key]), 422); $seen[$key] = true;
             $mode = $this->mode($product); $quantity = round((float) $line['quantity'], 3);
-            $step = $mode === 'weight' ? 0.25 : 1.0;
-            abort_unless(abs($quantity / $step - round($quantity / $step)) < 0.0001, 422, 'كمية غير صحيحة.');
+            $portion = $optionId !== '' ? SoldPortion::kilos($product, $option) : null;
+            $step = $mode === 'weight' && $portion === null ? 0.25 : 1.0;
+            abort_unless(abs($quantity / $step - round($quantity / $step)) < 0.0001, 422,
+                $portion === null ? 'كمية غير صحيحة.' : 'اختيار «'.$label.'» بيتحسب بالعدد. حدّث الصفحة واختار تاني.');
+            if ($portion !== null) {
+                // A half is ordered as 0.5 kilo with the same preparation, so nothing later can take half of it again.
+                $quantity *= $portion; $label = SoldPortion::preparation($label); $clean = (string) ($option['product_clean'] ?? '');
+                $optionId = $clean === '' ? '' : 'f:0:'.$clean;
+                $whole = $clean === '' ? $product : collect($product['options'])->firstWhere('id', $optionId);
+                abort_unless($whole, 409, 'أحد الاختيارات مش متاح دلوقتي. حدّث المنيو.');
+                $price = $whole['price'];
+            }
+            $ordered[$product['id'].'|'.$optionId] = ['product'=>$product, 'option_id'=>$optionId, 'label'=>$label, 'price'=>$price, 'mode'=>$mode,
+                'quantity'=>$quantity + ($ordered[$product['id'].'|'.$optionId]['quantity'] ?? 0)];
+        }
+        foreach ($ordered as ['product'=>$product, 'option_id'=>$optionId, 'label'=>$label, 'price'=>$price, 'mode'=>$mode, 'quantity'=>$quantity]) {
             $total += (int) round((float) $price * 100) * $quantity;
             $orderItems[] = ['product_id' => (int) $product['id'], 'option_id' => $optionId === '' ? null : $optionId,
                 'quantity' => $this->number($quantity), 'quantity_mode' => $mode, 'name' => $this->clean((string) $product['name']),
@@ -226,7 +243,9 @@ class ChatMenu extends WebStorefront
     {
         if ($link->summary === null) return null;
         try { $json = json_decode(Crypt::decryptString($link->summary), true); } catch (\Throwable $error) { return null; }
-        return is_array($json['order'] ?? null) ? $json['order'] + ['text' => (string) ($json['text'] ?? '')] : null;
+        if (!is_array($json['order'] ?? null)) return null;
+        $json['order']['items'] = $this->weighed($json['order']['items'] ?? []);
+        return $json['order'] + ['text' => (string) ($json['text'] ?? '')];
     }
 
     /** Automatic sending: the branch must still be open and taking orders right now (409 otherwise). */
@@ -331,10 +350,17 @@ class ChatMenu extends WebStorefront
                 // The employee picks the products; the names and quantities stay as hints.
             }
         }
+        $items = $this->weighed($items);
         return ['decision' => 'DRAFT', 'fulfillment' => 'DELIVERY', 'source' => 'chat_menu', 'employee_review' => true,
             'customer' => $order['customer'], 'branch_hint' => $order['branch_name'], 'branch' => $branchId > 0 ? 'f:'.$branchId : null,
             'items' => array_values($items), 'approximate_total' => $order['total'], 'issues' => [],
             'evidence' => ['confirmation_ids' => [$summaryId]]];
+    }
+
+    /** Orders confirmed before «نصف» was written as 0.5 kilo. */
+    private function weighed(array $items): array
+    {
+        return array_map(fn($item) => is_array($item) && !empty($item['option_id']) ? SoldPortion::asWeight($item) : $item, $items);
     }
 
     private function catalogFor(int $branchId, $actor): array
@@ -356,6 +382,8 @@ class ChatMenu extends WebStorefront
     private function mode(array $item): string
     {
         $mode = $item['quantity_mode'] ?? 'select';
+        // Sold by the half or quarter kilo too: its full price is per kilo.
+        foreach ($item['options'] ?? [] as $option) if (SoldPortion::kilos($item, $option) !== null) return 'weight';
         return $mode === 'weight' || ($mode === 'select' && preg_match('/كيلو|كجم/u', (string) $item['name'])) ? 'weight' : 'piece';
     }
 

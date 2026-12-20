@@ -100,7 +100,7 @@ class WhatsAppOrderController extends Controller
             $values['per_page'] = (int) ($values['per_page'] ?? 100);
             $result = app(TakeawayCatalog::class)->listing($values, $actor);
             $items = [];
-            foreach ($result['items'] ?? [] as $item) {
+            foreach (\App\Support\SoldPortion::withoutChoices($result['items'] ?? []) as $item) {
                 $options = [];
                 foreach ($item['options'] ?? [] as $option) {
                     $options[] = ['id' => (string) $option['id'], 'label' => (string) ($option['label'] ?? ''),

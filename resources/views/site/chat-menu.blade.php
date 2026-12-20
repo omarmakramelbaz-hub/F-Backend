@@ -72,8 +72,11 @@ function img(u){if(!u)return placeholder;try{var x=new URL(u,location.origin);re
 function product(id){return state.products.find(function(p){return p.id===id;});}
 function optionsOf(p){return [{id:'',label:'الاختيار الأساسي',price:p.price}].concat(p.options||[]);}
 function priceOf(p,opt){var o=optionsOf(p).find(function(x){return x.id===opt;});return o?Number(o.price):NaN;}
-function step(p){return p.mode==='weight'?0.25:1;}
-function unit(p){return p.mode==='weight'?'كيلو':'قطعة';}
+// «نصف» and «ربع» are counted as whole portions; only a whole product moves by a quarter kilo.
+function portion(p,opt){var o=(p.options||[]).find(function(x){return x.id===opt;});return o&&o.portion?(o.portion===0.5?'نصف كيلو':'ربع كيلو'):'';}
+function step(p,opt){return p.mode==='weight'&&!portion(p,opt)?0.25:1;}
+function unit(p,opt){return portion(p,opt)||(p.mode==='weight'?'كيلو':'قطعة');}
+function amount(p,opt,q){var part=portion(p,opt);return part?(q===1?part:num(q)+' × '+part):num(q)+' '+unit(p,opt);}
 function lines(){return Object.keys(state.cart).map(function(k){var c=state.cart[k],p=product(c.id);return p?{key:k,p:p,opt:c.opt,qty:c.qty,price:priceOf(p,c.opt)}:null;}).filter(function(l){return l&&l.qty>0&&isFinite(l.price);});}
 function totals(){var ls=lines();return {count:ls.length,sum:ls.reduce(function(s,l){return s+l.price*l.qty;},0)};}
 function refreshBar(){var t=totals();bar.hidden=state.view!=='menu';document.getElementById('count').textContent=t.count?t.count+' صنف':'السلة فاضية';document.getElementById('total').textContent=money(t.sum);document.getElementById('next').disabled=!t.count;}
@@ -114,15 +117,15 @@ function renderList(){
     if(opts.length>1){sel=el('select');opts.forEach(function(o){var op=el('option','',o.label+' — '+money(Number(o.price)));op.value=o.id;sel.appendChild(op);});info.appendChild(sel);}
     var qty=el('div','qty');info.appendChild(qty);card.appendChild(info);
     function key(){return p.id+'|'+current;}
-    function draw(){var q=(state.cart[key()]||{}).qty||0;price.textContent='';price.appendChild(document.createTextNode(money(priceOf(p,current))));price.appendChild(el('small','',' / '+unit(p)));
+    function draw(){var q=(state.cart[key()]||{}).qty||0;price.textContent='';price.appendChild(document.createTextNode(money(priceOf(p,current))));price.appendChild(el('small','',' / '+unit(p,current)));
       qty.textContent='';
       if(!q){var add=el('button','add','+ أضف');add.type='button';add.addEventListener('click',function(){change(1);});qty.appendChild(add);return;}
       var minus=el('button','minus','−'),plus=el('button','plus','+');minus.type=plus.type='button';minus.setAttribute('aria-label','تقليل');plus.setAttribute('aria-label','زيادة');
       minus.addEventListener('click',function(){change(-1);});plus.addEventListener('click',function(){change(1);});
-      qty.appendChild(minus);qty.appendChild(el('output','',num(q)+' '+unit(p)));qty.appendChild(plus);}
+      qty.appendChild(minus);qty.appendChild(el('output','',amount(p,current,q)));qty.appendChild(plus);}
     function change(d){var k=key(),c=state.cart[k]||{id:p.id,opt:current,qty:0};
       // The first tap adds one whole kilo or piece; then +/- move by a quarter kilo or one piece.
-      c.qty=c.qty===0&&d>0?1:Math.round((c.qty+d*step(p))*1000)/1000;
+      c.qty=c.qty===0&&d>0?1:Math.round((c.qty+d*step(p,current))*1000)/1000;
       if(c.qty>99)c.qty=99;if(c.qty<=0)delete state.cart[k];else state.cart[k]=c;draw();refreshBar();}
     if(sel)sel.addEventListener('change',function(){current=sel.value;draw();});
     draw();list.appendChild(card);
@@ -132,7 +135,8 @@ function showCheckout(){
   state.view='checkout';back.hidden=false;sub.textContent='بيانات التوصيل';app.textContent='';refreshBar();window.scrollTo(0,0);
   var form=el('form');form.noValidate=true;
   var ul=el('ul','lines');lines().forEach(function(l){var o=optionsOf(l.p).find(function(x){return x.id===l.opt;});var li=el('li');
-    li.appendChild(el('span','',l.p.name+(l.opt&&o?' ('+o.label+')':'')+' × '+num(l.qty)+' '+unit(l.p)));li.appendChild(el('b','',money(l.price*l.qty)));ul.appendChild(li);});
+    var choice=l.opt&&o?(o.portion?o.label.replace(/^\s*\S+\s*\/?\s*/,''):o.label):'';
+    li.appendChild(el('span','',l.p.name+(choice?' ('+choice+')':'')+' — '+amount(l.p,l.opt,l.qty)));li.appendChild(el('b','',money(l.price*l.qty)));ul.appendChild(li);});
   form.appendChild(ul);var t=el('div','total');t.appendChild(el('span','','إجمالي الأصناف'));t.appendChild(el('span','',money(totals().sum)));form.appendChild(t);
   // Delivery fee and the final total appear once the location is taken (same rule the branch uses).
   var fee=el('div','total'),grand=el('div','total');fee.hidden=grand.hidden=true;form.appendChild(fee);form.appendChild(grand);
