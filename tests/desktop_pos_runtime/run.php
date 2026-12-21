@@ -57,11 +57,13 @@ denied(fn()=>$service->issue('f:101','جهاز',$actor),404,'cross-branch enroll
 $snapshot=$service->snapshot($device);check(count($snapshot['products'])===1,'real catalog and recipe snapshot exported');
 $data=['channel'=>'takeaway','items'=>[['product_id'=>1,'option_id'=>'','quantity_mode'=>'weight','quantity'=>'0.250']],
  'delivery_cents'=>0,'discount'=>'0.00','discount_reason'=>'','cash_received'=>'100.00','total_cents'=>2850,
- 'customer_name'=>'','customer_phone'=>'','address'=>'','table_name'=>'','notes'=>''];
+ 'customer_name'=>'','customer_phone'=>'01012345678','address'=>'','table_name'=>'','notes'=>''];
 $unpriced=$snapshot;$unpriced['products'][0]['variants'][0]['unit_price_cents']=0;
 denied(fn()=>app(DesktopPosQuote::class)->build($unpriced,app(TakeawayService::class)->canonicalCart(['branch'=>'f:100']+$data),'takeaway',0),422,'unconfigured zero-price offline variant cannot be imported as a sale');
 $event=['id'=>(string)Str::uuid(),'order_id'=>(string)Str::uuid(),'snapshot_id'=>$snapshot['id'],'kind'=>'sale','revision'=>1,'occurred_at'=>now('UTC')->toIso8601String(),'data'=>$data];
 DB::table('resturant_products')->where('id',1)->update(['product_price'=>'400.00']);
+$noPhone=$event;$noPhone['data']['customer_phone']='';denied(fn()=>$service->ingest($device,$noPhone),422,'sale without a customer phone is rejected');
+check(DB::table('takeaway_orders')->count()===0&&DB::table('desktop_pos_operations')->count()===0,'rejected sale without a phone records nothing');
 $first=$service->ingest($device,$event);check($first['receipt']['total']==='28.50','offline paid price preserved after menu price changes');
 check((int)DB::table('branch_inventory')->value('quantity_units')===9750000,'original recipe deducted once');
 $retry=$service->ingest($device,$event);check($retry['replayed']&&$retry['receipt']['id']===$first['receipt']['id'],'lost response replays same receipt');
