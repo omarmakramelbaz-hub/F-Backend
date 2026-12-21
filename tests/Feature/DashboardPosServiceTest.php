@@ -647,6 +647,8 @@ class DashboardPosServiceTest extends TestCase
         $this->assertTrue($s->attendance($punch+['idempotency_key'=>$this->key(886)],$this->actor())['success']);
         // Ending the service deletes nothing: the employee stays on the daily list after his last day, salary through it.
         $s->employeeRemove(['branch'=>'f:100','employee_id'=>$e['id'],'left_on'=>'2026-10-01','idempotency_key'=>$this->key(876)],$owner);
+        $totals=$s->listing(['branch'=>'f:100','day'=>'2026-10-03','month'=>'2026-10'],$owner);$this->assertSame(1,$totals['summary']['employees']);$this->assertSame(1,$totals['month_summary']['employees']);$this->assertSame('3000.00',$totals['month_summary']['salary']);$this->assertSame(2,$totals['pagination']['total']);
+        $this->assertSame('6000.00',$s->listing(['branch'=>'f:100','day'=>'2026-09-30','month'=>'2026-09'],$owner)['month_summary']['salary']);
         $row=DB::table('branch_employees')->where('id',$e['id'])->first();$this->assertSame('2026-10-01',substr($row->left_on,0,10));$this->assertFalse((bool)$row->active);
         $this->assertNotNull(collect($s->listing(['branch'=>'f:100','day'=>'2026-11-20'],$owner)['items'])->firstWhere('id',$e['id']));
         $this->assertSame(1,$s->statement(array_replace($q,['month'=>'2026-10']),$this->actor())['statement']['eligible_days']);
