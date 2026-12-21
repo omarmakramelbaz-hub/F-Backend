@@ -123,6 +123,9 @@ class DesktopSyncState
         $previous = OperatingDay::start($today)->subDay()->toDateString();
         $rows = DB::table('branch_employees')->where('branch', $branch)->where('active', true)->where('hired_on', '<=', $today)
             ->where(fn ($query) => $query->whereNull('left_on')->orWhere('left_on', '>=', $previous))->orderBy('name')->get();
+        // An employee stopped from work today (إيقاف) takes no attendance on the device.
+        $stopped = \App\Services\Dashboard\EmployeeSuspension::covering($rows->pluck('id')->map(fn ($id) => (int) $id)->all(), $today);
+        if ($stopped) $rows = $rows->reject(fn ($row) => isset($stopped[(int) $row->id]))->values();
         $salaried = $rows->isNotEmpty() && Schema::hasTable('branch_employee_salaries')
             ? DB::table('branch_employee_salaries')->whereIn('employee_id', $rows->pluck('id'))->where('effective_month', '<=', substr($today, 0, 7))
                 ->distinct()->pluck('employee_id')->map(fn ($id) => (int) $id)->all() : [];

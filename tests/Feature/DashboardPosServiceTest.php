@@ -42,6 +42,7 @@ class DashboardPosServiceTest extends TestCase
         require_once database_path('migrations/2026_10_06_140000_add_employee_wallet_phone.php');(new \AddEmployeeWalletPhone)->up();
         require_once database_path('migrations/2026_10_08_190000_add_employee_attendance_rules.php');(new \AddEmployeeAttendanceRules)->up();
         require_once database_path('migrations/2026_12_09_120000_create_branch_employee_commissions.php');(new \CreateBranchEmployeeCommissions)->up();
+        require_once database_path('migrations/2026_12_21_120000_create_branch_employee_suspensions.php');(new \CreateBranchEmployeeSuspensions)->up();
         foreach(['morning','evening'] as $shift)DB::table('branch_attendance_rules')->insert(['branch'=>'f:100','shift'=>$shift,'starts_at'=>$shift==='morning'?'09:00':'18:00','ends_at'=>$shift==='morning'?'17:00':'02:00','late_half_hour_cents'=>0,'early_half_hour_cents'=>0,'absence_cents'=>0,'revision'=>1,'actor_id'=>1,'created_at'=>now(),'updated_at'=>now()]);
         foreach([[1,'admin',null],[4,'admin',100],[10,'vendor',null],[11,'vendor',null],[12,'resturant_owner',100],[20,'user',null],[30,'vendor',null]] as [$id,$type,$owner])DB::table('users')->insert(['id'=>$id,'name'=>'Actor '.$id,'account_type'=>$type,'app_scope'=>$id===30?'go_partner':'fasakhansta','status'=>'accepted','owner_resturant_id'=>$owner]);
         DB::table('resturants')->insert([['id'=>100,'user_id'=>10,'name'=>'Main'],['id'=>101,'user_id'=>11,'name'=>'Foreign']]);
@@ -51,7 +52,7 @@ class DashboardPosServiceTest extends TestCase
         DB::table('wallets')->insert(['amount'=>'100.00']);DB::table('orders')->insert(['status'=>'accepted']);DB::table('order_board_clocks')->insert(['order_id'=>1]);
     }
     protected function tearDown(): void{Carbon::setTestNow();if($this->connection==='mysql'&&config('database.connections.mysql.database')==='takeaway_test'){$this->dropFixtures();DB::disconnect('mysql');}parent::tearDown();}
-    private function dropFixtures(): void{foreach(['branch_employee_commissions','phone_delivery_batch_items','phone_delivery_batches','phone_delivery_dispatches','branch_payrolls','branch_attendance_rules','branch_employee_entries','branch_employee_days','branch_employee_salaries','branch_employees','branch_delivery_companies','branch_customers','branch_operation_commands','pos_branch_print_jobs','pos_service_kitchen_tickets','pos_service_commands','pos_service_tickets','pos_service_tables','pos_service_settings','takeaway_till_entries','takeaway_order_items','takeaway_orders','takeaway_tills','model_has_roles','model_has_permissions','role_has_permissions','permissions','roles','go_store_products','go_stores','user_address','order_board_clocks','carts','orders','wallets','settings','pending_vendors','product_features','resturant_products','categories','resturants','users'] as $table)Schema::dropIfExists($table);}
+    private function dropFixtures(): void{foreach(['branch_employee_suspensions','branch_employee_commissions','phone_delivery_batch_items','phone_delivery_batches','phone_delivery_dispatches','branch_payrolls','branch_attendance_rules','branch_employee_entries','branch_employee_days','branch_employee_salaries','branch_employees','branch_delivery_companies','branch_customers','branch_operation_commands','pos_branch_print_jobs','pos_service_kitchen_tickets','pos_service_commands','pos_service_tickets','pos_service_tables','pos_service_settings','takeaway_till_entries','takeaway_order_items','takeaway_orders','takeaway_tills','model_has_roles','model_has_permissions','role_has_permissions','permissions','roles','go_store_products','go_stores','user_address','order_board_clocks','carts','orders','wallets','settings','pending_vendors','product_features','resturant_products','categories','resturants','users'] as $table)Schema::dropIfExists($table);}
     private function actor(int $id=10): User{return User::withoutGlobalScopes()->findOrFail($id);}
     private function tickets(): PosServiceTicket{return app(PosServiceTicket::class);}
     private function key(int $n): string{return sprintf('00000000-0000-4000-8000-%012d',$n);}
@@ -622,6 +623,40 @@ class DashboardPosServiceTest extends TestCase
         $this->assertSame(1,DB::table('branch_employee_entries')->count());$this->assertCount(1,$s->listing(['branch'=>'all','month'=>'2026-09'],$this->actor(1))['items']);
         $this->assertTrue(app(\App\Services\Dashboard\BranchOperations::class)->recover(['branch'=>'f:100','idempotency_key'=>$this->key(862)],$this->actor(1))['found']);
         $this->assertFalse(app(\App\Services\Dashboard\BranchOperations::class)->recover(['branch'=>'f:100','idempotency_key'=>$this->key(862)],$this->actor(12))['found']);
+    }
+    public function test_ending_service_keeps_the_employee_and_a_stop_halts_salary_and_attendance_until_return(): void
+    {
+        $s=app(\App\Services\Dashboard\BranchPayroll::class);$owner=$this->actor(1);
+        $e=$s->employeeSave($this->employeePayload(870),$owner)['employee'];$q=['branch'=>'f:100','employee_id'=>$e['id'],'month'=>'2026-09'];
+        $this->assertSame('3000.00',$s->statement($q,$this->actor())['statement']['earned_salary']);
+        // Stopped 2026-09-11 and back 2026-09-21: ten days without salary, and no attendance on them.
+        $s->suspend(['branch'=>'f:100','employee_id'=>$e['id'],'starts_on'=>'2026-09-11','reason'=>'تحقيق','idempotency_key'=>$this->key(871)],$owner);
+        $this->denied(fn()=>$s->suspend(['branch'=>'f:100','employee_id'=>$e['id'],'starts_on'=>'2026-09-12','idempotency_key'=>$this->key(872)],$owner),422);
+        $stopped=collect($s->listing(['branch'=>'f:100','day'=>'2026-09-15'],$owner)['items'])->firstWhere('id',$e['id']);
+        $this->assertSame('2026-09-11',$stopped['suspension']['starts_on']);$this->assertNull($stopped['suspension']['ends_on']);
+        $s->reinstate(['branch'=>'f:100','employee_id'=>$e['id'],'returns_on'=>'2026-09-21','idempotency_key'=>$this->key(874)],$owner);
+        $statement=$s->statement($q,$this->actor())['statement'];
+        $this->assertSame(20,$statement['eligible_days']);$this->assertSame(10,$statement['suspended_days']);$this->assertSame('2000.00',$statement['earned_salary']);
+        $this->assertNull(collect($s->listing(['branch'=>'f:100','day'=>'2026-09-25'],$owner)['items'])->firstWhere('id',$e['id'])['suspension']);
+        $this->denied(fn()=>$s->reinstate(['branch'=>'f:100','employee_id'=>$e['id'],'idempotency_key'=>$this->key(875)],$owner),422);
+        // Stopped today: no attendance today, and taking the stop back the same day undoes it.
+        $today=$s->employeeSave(array_replace($this->employeePayload(882),['name'=>'سعيد']),$owner)['employee'];$punch=['branch'=>'f:100','employee_id'=>$today['id'],'day'=>'2026-10-03','status'=>'morning','action'=>'check_in'];
+        $s->suspend(['branch'=>'f:100','employee_id'=>$today['id'],'idempotency_key'=>$this->key(883)],$owner);
+        try{$s->attendance($punch+['idempotency_key'=>$this->key(884)],$this->actor());$this->fail('Stopped employee took attendance');}catch(HttpException $x){$this->assertStringContainsString('موقوف',$x->getMessage());}
+        $s->reinstate(['branch'=>'f:100','employee_id'=>$today['id'],'idempotency_key'=>$this->key(885)],$owner);$this->assertSame(0,DB::table('branch_employee_suspensions')->where('employee_id',$today['id'])->count());
+        $this->assertTrue($s->attendance($punch+['idempotency_key'=>$this->key(886)],$this->actor())['success']);
+        // Ending the service deletes nothing: the employee stays on the daily list after his last day, salary through it.
+        $s->employeeRemove(['branch'=>'f:100','employee_id'=>$e['id'],'left_on'=>'2026-10-01','idempotency_key'=>$this->key(876)],$owner);
+        $row=DB::table('branch_employees')->where('id',$e['id'])->first();$this->assertSame('2026-10-01',substr($row->left_on,0,10));$this->assertFalse((bool)$row->active);
+        $this->assertNotNull(collect($s->listing(['branch'=>'f:100','day'=>'2026-11-20'],$owner)['items'])->firstWhere('id',$e['id']));
+        $this->assertSame(1,$s->statement(array_replace($q,['month'=>'2026-10']),$this->actor())['statement']['eligible_days']);
+        $this->denied(fn()=>$s->employeeRemove(['branch'=>'f:100','employee_id'=>$e['id'],'idempotency_key'=>$this->key(877)],$owner),422);
+        $this->denied(fn()=>$s->suspend(['branch'=>'f:100','employee_id'=>$e['id'],'starts_on'=>'2026-10-02','idempotency_key'=>$this->key(878)],$owner),422);
+        // One who never worked is kept too.
+        $new=$s->employeeSave(array_replace($this->employeePayload(879),['name'=>'منى']),$owner)['employee'];
+        $s->employeeRemove(['branch'=>'f:100','employee_id'=>$new['id'],'idempotency_key'=>$this->key(880)],$owner);
+        $this->assertSame('2026-10-03',substr(DB::table('branch_employees')->where('id',$new['id'])->value('left_on'),0,10));
+        $this->assertSame(1,DB::table('branch_employee_salaries')->where('employee_id',$new['id'])->count());
     }
     public function test_open_map_provider_requires_explicit_activation_and_preserves_branch_scope(): void
     {

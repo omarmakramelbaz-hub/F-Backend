@@ -52,7 +52,8 @@ class EmployeeCommission
         $employees=DB::table('branch_employees')->where('branch',$branch)->whereIn('id',$ids)->where('active',true)->where('hired_on','<=',$day)
             ->where(fn($q)=>$q->whereNull('left_on')->orWhere('left_on','>=',$day))->orderBy('name')->get(['id','name']);
         $servers=[];
-        foreach($employees as $employee)if((self::terms((int)$employee->id,$month)['serves_invoices']??false))$servers[]=['id'=>(int)$employee->id,'name'=>(string)$employee->name];
+        $stopped=EmployeeSuspension::covering($employees->pluck('id')->map(fn($id)=>(int)$id)->all(),$day);
+        foreach($employees as $employee)if(!isset($stopped[(int)$employee->id])&&(self::terms((int)$employee->id,$month)['serves_invoices']??false))$servers[]=['id'=>(int)$employee->id,'name'=>(string)$employee->name];
         return $servers;
     }
 
