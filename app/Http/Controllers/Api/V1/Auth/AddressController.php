@@ -80,18 +80,28 @@ class AddressController extends Controller
         }
     }
 
-    public function store(AddressRequest $request)
+    /** The area is a help only: the address is already saved, so a failed or empty city lookup never fails it. */
+    private function attachArea($address): void
     {
         try {
-            $address = auth('api')->user()->addresses()->create($request->validated());
-
-            $city_name = getCityName($address->lat, $address->lng);
-
+            $city_name = trim((string) getCityName($address->lat, $address->lng));
+            if ($city_name === '') return;
             $area = Area::where('title_ar', 'like', '%' . $city_name . '%')->orWhere('title_en', 'like', '%' . $city_name . '%')->first();
             if ($area) {
                 $address->area_id = $area->id;
                 $address->save();
             }
+        } catch (\Throwable $e) {
+            \Log::warning('Address area lookup unavailable', ['address_id' => $address->id]);
+        }
+    }
+
+    public function store(AddressRequest $request)
+    {
+        try {
+            $address = auth('api')->user()->addresses()->create($request->validated());
+
+            $this->attachArea($address);
             $user = new UserAddressResource($address);
             return $this->successResponse($user, trans('messages.AddSuccessfully'));
         } catch (\Exception $e) {
@@ -125,13 +135,7 @@ class AddressController extends Controller
                 $address->update($request->validated());
                 $user = UserAddressResource::collection(auth('api')->user()->addresses);
 
-                $city_name = getCityName($address->lat, $address->lng);
-
-                $area = Area::where('title_ar', 'like', '%' . $city_name . '%')->orWhere('title_en', 'like', '%' . $city_name . '%')->first();
-                if ($area) {
-                    $address->area_id = $area->id;
-                    $address->save();
-                }
+            $this->attachArea($address);
                 return $this->successResponse($user, trans('messages.UpdateSuccessfully'));
             } else {
                 return $this->errorResponse(__('messages.SomeThingWrong'));

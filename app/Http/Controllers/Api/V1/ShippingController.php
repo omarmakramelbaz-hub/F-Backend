@@ -26,6 +26,7 @@ use Mail;
 use App\Events\DelegateUpdated;
 use App\Events\ShippingUpdated;
 use App\Models\DelegateNotification;
+use App\Services\GoPayments\OrderPayments;
 use Illuminate\Support\Facades\DB;
 class ShippingController extends Controller {
 
@@ -39,6 +40,7 @@ class ShippingController extends Controller {
         $order=auth('api')->user()->orders()->has('paid')->whereNull('status')->where('type','shipping')->first();
 
         if($order==null){
+            if (auth('api')->user()->app_scope === 'go') OrderPayments::assertMethod($request->payment_type);
             $order=Order::create([
                 'user_id'=>auth('api')->user()->id,
                 // 'status'=>'pending',
@@ -56,6 +58,12 @@ class ShippingController extends Controller {
              'order_id'=>$order->id,
              ]));
              
+
+                if (auth('api')->user()->app_scope === 'go') {
+                    DB::transaction(fn() => app(OrderPayments::class)->deferShipping($order),3);
+                    $this->searchDelegates($order->id);
+                    return $this->successResponse(ShippingResource::make($order->refresh()), __('api.order created successfully'));
+                }
 
                 if($request->payment_type == 'online'){
                 return (new PaymobController)->checkingOut(
@@ -185,8 +193,12 @@ public function order_payment(ShippingPaymentRequest $request,GeneralSettings $s
     public function searchDelegates($order_id){
         // dd(request()->all());
         $order = Order::where('id',$order_id)->first();
-        $latitude = $order->shipping?->from_lat;
-        $longitude = $order->shipping?->from_lng;
+        if ($order?->user?->app_scope === 'go') {
+            app(\App\Services\GoDelivery\Dispatch::class)->dispatch($order);
+            return 'success';
+        }
+        $latitude = (float) $order->shipping?->from_lat;
+        $longitude = (float) $order->shipping?->from_lng;
         $setting=app(GeneralSettings::class);
         // return [$latitude,$longitude];
         $delegates = User::where('connected','active')->where('status','accepted')->where('account_type','delegate')->when($order->user?->app_scope==='go',fn($q)=>$q->where('balance','>=','50.00'))->select(\DB::raw('*, ( 6367 * acos( cos( radians('.$latitude.') ) * cos( radians( lat ) ) * 
@@ -220,14 +232,25 @@ public function order_payment(ShippingPaymentRequest $request,GeneralSettings $s
     
     public function search_deleagates(Request $request){
         // dd(request()->all());
-        $latitude = $request->lat;
-        $longitude = $request->lng;
+        $request->validate(['lat' => 'required|numeric|between:-90,90', 'lng' => 'required|numeric|between:-180,180']);
+        // Written into the distance query below: only ever numbers.
+        $latitude = (float) $request->lat;
+        $longitude = (float) $request->lng;
         $setting=app(GeneralSettings::class);
         // return [$latitude,$longitude];
+        if (auth('api')->user()->app_scope === 'go') {
+            $candidates = app(\App\Services\GoDelivery\Dispatch::class)->candidates($latitude, $longitude)->keyBy('id');
+            $delegates = User::withoutGlobalScopes()->whereIn('id', $candidates->keys())->get();
+            foreach ($delegates as $delegate) {
+                $delegate->lat = $candidates[$delegate->id]->lat;
+                $delegate->lng = $candidates[$delegate->id]->lng;
+            }
+        } else {
         $delegates = User::where('connected','active')->where('account_type','delegate')->select(\DB::raw('*, ( 6367 * acos( cos( radians('.$latitude.') ) * cos( radians( lat ) ) * 
           cos( radians( lng ) - radians('.$longitude.') ) + sin( radians('.$latitude.') ) * sin( radians( lat ) ) ) ) AS distance'))
         ->having('distance', '<', 10)
         ->orderBy('distance')->get();
+        }
         // dd($delegates);
 
         if (request()->wantsJson() || request()->is('api/*')) {
@@ -258,7 +281,8 @@ public function order_payment(ShippingPaymentRequest $request,GeneralSettings $s
             $expected = (float) $shipping->expected_price;
             $lowest = $expected - ($expected * ((float) $setting->shipping_min_price / 100));
             if ($newPrice <= 0 || $newPrice < $lowest) return $this->errorResponse(__('api.price must be greater than or  equal ').$lowest);
-            if ($order->payment_type != 'cash') {
+            // A GO request is paid only once a courier's fare is accepted: nothing was taken yet.
+            if ($order->payment_type != 'cash' && !OrderPayments::record((int) $order->id)) {
                 // Paid ahead: the customer is refunded a lower price's difference, or pays a higher one's (only from his balance).
                 $difference = round((float) $shipping->actual_price - $newPrice, 2);
                 if ($difference > 0) {
@@ -402,6 +426,7 @@ public function order_payment(ShippingPaymentRequest $request,GeneralSettings $s
             // Persist exactly what was charged for this mutually accepted final fare. Future revisions settle against
             // this amount, never against an unaccepted offer.
             $offer->update(['commission_amount'=>$commission]);
+            app(OrderPayments::class)->acceptShipping($locked->refresh());
             return $delegate;
         });
         if(is_string($result)){
@@ -409,9 +434,14 @@ public function order_payment(ShippingPaymentRequest $request,GeneralSettings $s
         }
 
         $order->refresh();
-        Notification::send($result, new \App\Notifications\NotifyDelegateAfterOrderAcceptedByUser($order));
-        broadcast(new DelegateUpdated($order, 1, $result->id));
-        broadcast(new ShippingUpdated($order, 1, $order->user_id));
+        // The fare and the money are settled: a failed notification never tells the customer the acceptance failed.
+        try {
+            Notification::send($result, new \App\Notifications\NotifyDelegateAfterOrderAcceptedByUser($order));
+            broadcast(new DelegateUpdated($order, 1, $result->id));
+            broadcast(new ShippingUpdated($order, 1, $order->user_id));
+        } catch (\Throwable $e) {
+            \Log::warning('Accepted delivery notification unavailable', ['order_id' => $order->id]);
+        }
         return $this->successResponse(ShippingResource::make($order), __('api.accept order successfully'));
     }
 }

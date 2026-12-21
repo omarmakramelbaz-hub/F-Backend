@@ -275,6 +275,11 @@ public function resend_code(Request $request){
         if ($validator->fails()) {
             return $this->errorResponse($validator->errors()->first());
         }
+        // A four-digit code is guessable: five wrong tries cancel it, whatever address they come from.
+        $triesKey = 'reset-code:'.sha1($this->appScope().'|'.mb_strtolower(trim((string) $request->input('email'))));
+        if (\Illuminate\Support\Facades\RateLimiter::tooManyAttempts($triesKey, 5)) {
+            return $this->errorResponse('محاولات كثيرة غير صحيحة. حاول مرة أخرى بعد 15 دقيقة.', 429);
+        }
         $email = \Illuminate\Support\Facades\DB::transaction(function () use ($request) {
             $user = User::where('email_code', $request->input('code'))
                 ->where('email', $request->input('email'))->where('account_type', 'user')
@@ -289,7 +294,13 @@ public function resend_code(Request $request){
             return $user->email;
         });
         if ($email !== null) {
+            \Illuminate\Support\Facades\RateLimiter::clear($triesKey);
             return $this->successResponse($email, trans('api.code successed'));
+        }
+        \Illuminate\Support\Facades\RateLimiter::hit($triesKey, 900);
+        if (\Illuminate\Support\Facades\RateLimiter::tooManyAttempts($triesKey, 5)) {
+            User::where('email', $request->input('email'))->where('account_type', 'user')
+                ->where('app_scope', $this->appScope())->update(['email_code' => null]);
         }
         return $this->errorResponse(trans('api.retry code'));
     }

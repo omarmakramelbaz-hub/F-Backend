@@ -102,7 +102,11 @@ class DelegateOrderController extends Controller {
     // }
     
     public function getOrders(Request $request){
-        $delegate_id = auth('api')->user()->id;
+        $viewer = auth('api')->user();
+        if ($request->status === 'pending' && $viewer->app_scope === 'go_partner') {
+            app(\App\Services\GoDelivery\Dispatch::class)->syncInbox($viewer);
+        }
+        $delegate_id = $viewer->id;
         $order = Order::query();
         if(! empty($request->status) ){
             if($request->status == 'completed'){
@@ -203,6 +207,7 @@ class DelegateOrderController extends Controller {
            $order->delegate_id != auth('api')->user()->id){
             return $this->errorResponse(__('api.order not found'));
         }
+        app(\App\Services\GoPayments\OrderPayments::class)->assertCanReprice($order);
         $request->validate(['price' => 'required|numeric|min:1']);
         $offer = DelegateNotification::firstOrCreate([
             'delegate_id' => auth('api')->user()->id,
@@ -241,6 +246,8 @@ class DelegateOrderController extends Controller {
             $offer->update(['status'=>'accepted', 'offer_price'=>optional($order->shipping)->actual_price]);
             return $this->successResponse(OrderResource::make($order), __('api.declined order successfully'));
         }
+
+        app(\App\Services\GoPayments\OrderPayments::class)->assertCanReprice($order);
 
         // Customer acceptance makes this proposal the new final fare and settles the commission to match it, once: the
         // order, the proposal and the courier are locked and checked again inside the transaction (two taps never
@@ -288,6 +295,7 @@ class DelegateOrderController extends Controller {
                 $locked->shipping->update(['actual_price'=>$newPrice]);
             }
             $locked->update(['delivery_price'=>$newPrice]);
+            app(\App\Services\GoPayments\OrderPayments::class)->repriceCash($locked->refresh());
             $offer->update([
                 'status'=>'accepted',
                 'offer_price'=>$newPrice,
@@ -386,6 +394,8 @@ class DelegateOrderController extends Controller {
                     app(OrderProviderDelivery::class)->event(new DelegateShippingUpdated($delegate,1,$user->id,$order->grand_total), (int) $order->id);
     
                 }elseif($request->status=='shipped'){
+                    app(\App\Services\GoPayments\OrderPayments::class)->assertPayableWork($order, (int) auth('api')->id());
+                    abort_unless(!\App\Services\GoPayments\OrderPayments::record((int) $order->id) || in_array($order->status, ['accepted', 'shipped'], true), 409, 'تم إغلاق الطلب.');
                     $title=__('api.shipped order successfully');
                     $order->update(['status'=>'shipped']);
                     
@@ -424,6 +434,11 @@ class DelegateOrderController extends Controller {
         }
         // A shipping order is completed (and its money settled) by its own courier alone.
         $this->assertApiDelegateParty($order);
+        if (\App\Services\GoPayments\OrderPayments::record((int) $order->id)) {
+            app(\App\Services\GoPayments\OrderPayments::class)->finish((int) $order->id, (int) auth('api')->id());
+            app(OrderProviderDelivery::class)->event(new ShippingUpdated($order->fresh(), 1, $order->user_id), (int) $order->id);
+            return $this->successResponse('success', __('api.order updated successfully'));
+        }
         if($order->status!='completed'){
         $order->update(['status'=>'completed']);
                if($order->type=='shipping'){
@@ -667,6 +682,11 @@ class DelegateOrderController extends Controller {
     }
     
     public function transfer_order_price($id){
+        if (\App\Services\GoPayments\OrderPayments::record((int) $id)) {
+            $this->assertApiDelegateParty(Order::findOrFail($id));
+            app(\App\Services\GoPayments\OrderPayments::class)->complete((int) $id);
+            return $this->successResponse('success', __('api.successfully transfer'));
+        }
         return DB::transaction(function () use ($id) {
             $locked = Order::whereKey($id)->lockForUpdate()->firstOrFail();
             // Asked for through this address, any order is settled by its own courier only; the vendor's and the
