@@ -380,7 +380,9 @@ function setOfflineMode(value, reason = '') {
 /** What the program does when it switches (the watch below decides when). */
 function connectionChanged(value, reason) {
   console.log(`[goerp] ${new Date().toISOString().slice(11, 19)} ${value ? 'offline' : 'online'}${reason ? ': ' + reason : ''}`);
-  offline.setOffline(value).catch(() => {});
+  // Offline: once the device answers, the dashboard pages send again what still waits on a line that hangs (see
+  // resendScript), so a sale started just before the switch is saved and printed from the device.
+  offline.setOffline(value).catch(() => {}).then(() => { if (value) resendWaiting(); });
   notifyDashboard({ type: 'connection', online: !value });
   sendDeviceBranches();
   if (!value) {
@@ -649,7 +651,66 @@ function directPrintScript() {
 }
 
 function installDirectPrint(contents) {
-  if (contents && !contents.isDestroyed() && sameServer(contents.getURL())) contents.executeJavaScript(directPrintScript()).catch(() => {});
+  if (contents && !contents.isDestroyed() && sameServer(contents.getURL())) {
+    contents.executeJavaScript(directPrintScript()).catch(() => {});
+    contents.executeJavaScript(resendScript()).catch(() => {});
+  }
+}
+
+/**
+ * A weak line often hangs instead of failing: a request the page sent just before the app switched to the device (the
+ * invoice's price, the sale itself) would wait for minutes and the cashier could neither finish nor print. The page's
+ * own requests to the dashboard are kept, and when the app switches offline each one still waiting is sent again, now
+ * answered from the device. Sales carry their operation number, so one that did reach the dashboard is not counted twice.
+ */
+function resendScript() {
+  return `(() => {
+    if (window.__goerpResend) return;
+    window.__goerpResend = true;
+    const original = window.fetch.bind(window);
+    const waiting = new Set();
+    window.addEventListener('goerp-offline', () => { for (const entry of [...waiting]) entry.again(); });
+    window.fetch = function (input, init) {
+      let url;
+      try { url = new URL(typeof input === 'string' || input instanceof URL ? String(input) : '', location.href); } catch (_) { return original(input, init); }
+      const body = init && init.body;
+      const repeatable = body == null || typeof body === 'string' || body instanceof URLSearchParams || body instanceof FormData;
+      if (url.origin !== location.origin || !repeatable) return original(input, init);
+      const caller = init && init.signal;
+      return new Promise((resolve, reject) => {
+        let done = false, controller = null;
+        const entry = {};
+        const finish = (settle, value) => { if (done) return; done = true; waiting.delete(entry); settle(value); };
+        const send = () => {
+          const mine = new AbortController();
+          controller = mine;
+          if (caller) {
+            if (caller.aborted) mine.abort(caller.reason);
+            else caller.addEventListener('abort', () => mine.abort(caller.reason), { once: true });
+          }
+          original(input, Object.assign({}, init, { signal: mine.signal })).then(
+            (response) => { if (mine === controller) finish(resolve, response); },
+            (error) => { if (mine === controller) finish(reject, error); });
+        };
+        entry.again = () => {
+          if (done || (caller && caller.aborted)) return;
+          const previous = controller;
+          send();
+          previous.abort();
+        };
+        waiting.add(entry);
+        send();
+      });
+    };
+  })()`;
+}
+
+/** The app switched offline: the dashboard windows send again what still waits (resendScript). */
+function resendWaiting() {
+  const windows = [dashboardView && dashboardView.webContents, ...[...dashboardPopups].map((popup) => !popup.isDestroyed() && popup.webContents)];
+  for (const contents of windows) {
+    if (contents && !contents.isDestroyed()) contents.executeJavaScript("window.dispatchEvent(new Event('goerp-offline'))").catch(() => {});
+  }
 }
 
 async function showDashboard(page) {
