@@ -265,12 +265,18 @@ class OwnerProfit
                 ->whereIn('kind', ['bonus', 'deduction'])->get(['employee_id', 'day', 'kind', 'amount_cents', 'source_key']) : collect();
         $leave = [];
         foreach ($entries as $x) if ($x->kind === 'deduction' && $x->source_key === 'attendance.leave') $leave[$x->employee_id][$x->day] = true;
+        $stopped = [];
+        if (EmployeeSuspension::ready()) foreach (DB::table('branch_employee_suspensions')->whereIn('employee_id', $ids)->where('starts_on', '<=', $toDate)
+            ->where(fn ($q) => $q->whereNull('ends_on')->orWhere('ends_on', '>=', $fromDate))->get() as $s)
+            for ($d = Carbon::parse(max($fromDate, substr($s->starts_on, 0, 10))), $end = min($toDate, $s->ends_on ? substr($s->ends_on, 0, 10) : $toDate); $d->toDateString() <= $end; $d->addDay())
+                $stopped[$s->employee_id][$d->toDateString()] = true;
         $out = []; $full = [];
         for ($day = Carbon::parse($fromDate, 'Africa/Cairo'); $day->toDateString() <= $toDate; $day->addDay()) {
             $date = $day->toDateString(); $month = $day->format('Y-m'); $length = $day->daysInMonth;
             foreach ($employees as $e) {
                 if (!$e->active && !$e->left_on) continue;
                 if ($date < $e->hired_on || ($e->left_on && $date > $e->left_on)) continue;
+                if (isset($stopped[$e->id][$date])) continue;
                 $salary = 0;
                 foreach ($salaries[$e->id] ?? [] as $row) if ($row->effective_month <= $month) $salary = (int) $row->amount_cents;
                 if (!$salary) continue;

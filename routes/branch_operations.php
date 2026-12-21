@@ -21,6 +21,8 @@ Route::middleware(['lang','IsAdmin'])->group(function(){
             Route::get('regulation',[Operations::class,'regulation'])->name('regulation');
             Route::post('identity',[Operations::class,'identity'])->name('identity');
             Route::post('remove',[Operations::class,'employeeRemove'])->name('remove');
+            Route::post('suspend',[Operations::class,'employeeSuspend'])->name('suspend');
+            Route::post('reinstate',[Operations::class,'employeeReinstate'])->name('reinstate');
             foreach(['attendance','attendance-rules'=>'attendanceRules','entry','wallet','daily-notes'=>'dailyNotes','void-entry'=>'voidEntry','close','pay','reopen'] as $key=>$method){$path=is_int($key)?$method:$key;Route::post($path,[Operations::class,$method])->name($path);}
         }
     });

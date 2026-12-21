@@ -126,30 +126,72 @@ class BranchPayroll
         });
     }
     /**
-     * Removes an employee who left. One with no attendance, entries, pay or payrolls is deleted with its salary
-     * history and card images; one with movements is ended today (inactive, left today) and leaves the list after
-     * this month, its statements kept.
+     * Ends an employee's service (إنهاء الخدمة) on his last working day; nothing is deleted. He stays on the list with
+     * his name, card, attendance, movements and salaries, the attendance cell says «انتهت الخدمة» after that day, and
+     * his salary accrues through it. Editing him and clearing «تاريخ ترك العمل» brings him back.
      */
     public function employeeRemove(array $values,$actor): array
     {
-        abort_unless($this->canManageEmployees($actor),403,'حذف الموظفين متاح للأونر والأدمن فقط.');
-        $v=Validator::make($values,$this->ops->rules()+['employee_id'=>'required|integer|min:1'])->validate();
+        abort_unless($this->canManageEmployees($actor),403,'إنهاء خدمة الموظفين متاح للأونر والأدمن فقط.');
+        $v=Validator::make($values,$this->ops->rules()+['employee_id'=>'required|integer|min:1','left_on'=>'nullable|date_format:Y-m-d'])->validate();
+        $today=OperatingDay::date();$v['left_on']=$v['left_on']??$today;
+        abort_if($v['left_on']>$today,422,'آخر يوم شغل لا يكون بعد النهارده.');
         return $this->ops->write('employee.remove',$v,$actor,function($branch,$actor)use($v){
-            $employee=DB::table('branch_employees')->where('branch',$branch['value'])->where('id',$v['employee_id'])->lockForUpdate()->first();abort_unless($employee,404);
-            $used=false;
-            foreach(['branch_employee_days','branch_employee_entries','branch_payrolls','branch_employee_pay_hours'] as $table)
-                if(!$used&&Schema::hasTable($table)&&DB::table($table)->where('employee_id',$employee->id)->exists())$used=true;
-            if(!$used){
-                if(Schema::hasTable('branch_employee_salaries'))DB::table('branch_employee_salaries')->where('employee_id',$employee->id)->delete();
-                DB::table('branch_employees')->where('id',$employee->id)->delete();
-                $paths=array_filter([$employee->id_front_path??null,$employee->id_back_path??null]);
-                DB::afterCommit(function()use($paths){foreach($paths as $path)if(str_starts_with((string)$path,EmployeeIdentity::PREFIX))\Illuminate\Support\Facades\Storage::disk('local')->delete($path);});
-                return ['success'=>true,'removed'=>true,'message'=>'تم حذف الموظف '.$employee->name.'.'];
+            $employee=$this->employee($v['employee_id'],$branch['value'],true);$last=$v['left_on'];
+            abort_if(!$employee->active&&$employee->left_on,422,'خدمة '.$employee->name.' منتهية من يوم '.substr($employee->left_on,0,10).'.');
+            abort_if($last<substr($employee->hired_on,0,10),422,'آخر يوم شغل قبل تاريخ تعيين الموظف.');
+            $after=Schema::hasTable('branch_employee_days')?DB::table('branch_employee_days')->where('employee_id',$employee->id)->where('day','>',$last)->max('day'):null;
+            abort_if($after,422,'للموظف حضور أو غياب مسجل يوم '.substr((string)$after,0,10).'؛ اختار آخر يوم شغل من بعده.');
+            // A closed month keeps its salary: the service may end on its last day, not inside it or before it.
+            $fullMonth=$last===Carbon::parse($last)->endOfMonth()->toDateString();
+            abort_if(DB::table('branch_payrolls')->where('employee_id',$employee->id)->where('month',$fullMonth?'>':'>=',substr($last,0,7))->exists(),409,'شهر آخر يوم شغل أو شهر بعده مُقفل؛ افتح الشهر الأول.');
+            if(EmployeeSuspension::ready()){
+                DB::table('branch_employee_suspensions')->where('employee_id',$employee->id)->where('starts_on','>',$last)->delete();
+                DB::table('branch_employee_suspensions')->where('employee_id',$employee->id)->where(fn($q)=>$q->whereNull('ends_on')->orWhere('ends_on','>',$last))
+                    ->update(['ends_on'=>$last,'ended_by'=>$actor->id,'revision'=>DB::raw('revision+1'),'updated_at'=>now('UTC')]);
             }
-            $today=OperatingDay::date();
-            DB::table('branch_employees')->where('id',$employee->id)->update(['active'=>false,'left_on'=>$employee->left_on&&$employee->left_on<=$today?$employee->left_on:$today,
-                'revision'=>(int)$employee->revision+1,'updated_at'=>now('UTC')]);
-            return ['success'=>true,'removed'=>false,'ended'=>true,'message'=>'تم إنهاء خدمة '.$employee->name.'؛ حساباته محفوظة ويختفي من القائمة بعد هذا الشهر.'];
+            DB::table('branch_employees')->where('id',$employee->id)->update(['active'=>false,'left_on'=>$last,'revision'=>(int)$employee->revision+1,'updated_at'=>now('UTC')]);
+            return ['ended'=>true,'removed'=>false,'message'=>'تم إنهاء خدمة '.$employee->name.' من بعد يوم '.$last.'. اسمه وبياناته وحساباته محفوظة.'];
+        });
+    }
+    /** Stops an employee from work (إيقاف) from a day on: no salary and no attendance until he returns. */
+    public function suspend(array $values,$actor): array
+    {
+        abort_unless($this->canManageEmployees($actor),403,'إيقاف الموظفين متاح للأونر والأدمن فقط.');
+        abort_unless(EmployeeSuspension::ready(),503,'يجب تثبيت تحديث إيقاف الموظفين أولًا.');
+        $v=Validator::make($values,$this->ops->rules()+['employee_id'=>'required|integer|min:1','starts_on'=>'nullable|date_format:Y-m-d','reason'=>'nullable|string|max:255'])->validate();
+        $v['starts_on']=$v['starts_on']??OperatingDay::date();$v['reason']=trim($v['reason']??'')?:null;
+        return $this->ops->write('employee.suspend',$v,$actor,function($branch,$actor)use($v){
+            $employee=$this->employee($v['employee_id'],$branch['value'],true);$start=$v['starts_on'];
+            abort_unless((bool)$employee->active&&(!$employee->left_on||substr($employee->left_on,0,10)>=$start),422,'خدمة الموظف منتهية؛ لا يمكن إيقافه.');
+            abort_if($start<substr($employee->hired_on,0,10),422,'يوم الإيقاف قبل تاريخ تعيين الموظف.');
+            abort_if(DB::table('branch_employee_suspensions')->where('employee_id',$employee->id)->where(fn($q)=>$q->whereNull('ends_on')->orWhere('ends_on','>=',$start))->exists(),422,'الموظف موقوف بالفعل.');
+            $this->openMonth($employee->id,substr($start,0,7));
+            $after=DB::table('branch_employee_days')->where('employee_id',$employee->id)->where('day','>=',$start)->max('day');
+            abort_if($after,422,'للموظف حضور أو غياب مسجل يوم '.substr((string)$after,0,10).'؛ اختار يوم الإيقاف من بعده.');
+            DB::table('branch_employee_suspensions')->insert(['branch'=>$branch['value'],'employee_id'=>$employee->id,'starts_on'=>$start,'ends_on'=>null,'reason'=>$v['reason'],
+                'revision'=>1,'actor_id'=>$actor->id,'created_at'=>now('UTC'),'updated_at'=>now('UTC')]);
+            DB::table('branch_employees')->where('id',$employee->id)->update(['revision'=>(int)$employee->revision+1,'updated_at'=>now('UTC')]);
+            return ['suspended'=>true,'message'=>'تم إيقاف '.$employee->name.' من يوم '.$start.'. مرتبه متوقف لحد ما يرجع للعمل.'];
+        });
+    }
+    /** Brings a stopped employee back (إرجاع للعمل) from a day on; his salary counts again from that day. */
+    public function reinstate(array $values,$actor): array
+    {
+        abort_unless($this->canManageEmployees($actor),403,'إرجاع الموظفين للعمل متاح للأونر والأدمن فقط.');
+        abort_unless(EmployeeSuspension::ready(),503,'يجب تثبيت تحديث إيقاف الموظفين أولًا.');
+        $v=Validator::make($values,$this->ops->rules()+['employee_id'=>'required|integer|min:1','returns_on'=>'nullable|date_format:Y-m-d'])->validate();
+        $v['returns_on']=$v['returns_on']??OperatingDay::date();
+        return $this->ops->write('employee.reinstate',$v,$actor,function($branch,$actor)use($v){
+            $employee=$this->employee($v['employee_id'],$branch['value'],true);$back=$v['returns_on'];
+            $stop=DB::table('branch_employee_suspensions')->where('employee_id',$employee->id)->whereNull('ends_on')->lockForUpdate()->first();
+            abort_unless($stop,422,'الموظف مش موقوف.');$start=substr($stop->starts_on,0,10);
+            abort_if($back<$start,422,'يوم الرجوع قبل يوم الإيقاف ('.$start.').');
+            $this->openMonth($employee->id,substr($back,0,7));
+            if($back===$start)DB::table('branch_employee_suspensions')->where('id',$stop->id)->delete();
+            else DB::table('branch_employee_suspensions')->where('id',$stop->id)->update(['ends_on'=>Carbon::parse($back)->subDay()->toDateString(),'ended_by'=>$actor->id,'revision'=>(int)$stop->revision+1,'updated_at'=>now('UTC')]);
+            DB::table('branch_employees')->where('id',$employee->id)->update(['revision'=>(int)$employee->revision+1,'updated_at'=>now('UTC')]);
+            return ['reinstated'=>true,'message'=>'رجع '.$employee->name.' للعمل من يوم '.$back.'.'];
         });
     }
     public function canManageAttendance($actor): bool {return $this->canVoidEntries($actor);}
@@ -235,7 +277,9 @@ class BranchPayroll
             'check_in'=>'prohibited','check_out'=>'prohibited','checked_in_at'=>'prohibited','checked_out_at'=>'prohibited','notes'=>'nullable|string|max:1000'])->validate();
         abort_if($v['day']>OperatingDay::date(),422,'لا يمكن تسجيل الحضور ليوم مستقبلي.');
         return $this->ops->write('employee.attendance',$v,$actor,function($branch,$actor)use($v,$punchedAt){
-            $employee=$this->employee($v['employee_id'],$v['branch'],true);$this->employmentDay($employee,$v['day']);$this->openMonth($employee->id,substr($v['day'],0,7));
+            $employee=$this->employee($v['employee_id'],$v['branch'],true);$this->employmentDay($employee,$v['day']);
+            if($stop=EmployeeSuspension::on((int)$employee->id,$v['day']))abort(422,'الموظف موقوف عن العمل من يوم '.substr($stop->starts_on,0,10).'؛ ارجعه للعمل الأول.');
+           $this->openMonth($employee->id,substr($v['day'],0,7));
             $old=DB::table('branch_employee_days')->where('employee_id',$employee->id)->where('day',$v['day'])->first();if($old&&!$punchedAt)$this->ops->revision($old,$v);
             $status=$v['status'];$present=in_array($status,['morning','evening','part_time'],true);$clock=$punchedAt?$punchedAt->copy()->setTimezone('Africa/Cairo'):now('Africa/Cairo');
             if($punchedAt&&$old&&$old->status==='unauthorized_absence'&&($present?$v['action']==='check_in':$v['action']==='set_status')){
@@ -399,6 +443,8 @@ class BranchPayroll
         $ledgerTo=min($end->toDateString(),OperatingDay::date());
         $from=max($start->toDateString(),$employee->hired_on);$to=min($ledgerTo,$employee->left_on??$ledgerTo);
         $worked=$to<$from?0:(int)Carbon::parse($from)->diffInDays(Carbon::parse($to),true)+1;
+        // Days stopped from work (إيقاف) earn no salary.
+        $suspended=$worked?EmployeeSuspension::days((int)$employee->id,$from,$to):0;$worked-=$suspended;
         $salary=DB::table('branch_employee_salaries')->where('employee_id',$employee->id)->where('effective_month','<=',$month)->orderByDesc('effective_month')->first();
         $base=$salary?(int)$salary->amount_cents:0;$earned=intdiv($base*$worked+intdiv($days,2),$days);
         $entries=DB::table('branch_employee_entries')->where('employee_id',$employee->id)->whereBetween('day',[$start->toDateString(),$ledgerTo])->orderBy('day')->orderBy('id')->get();$totals=['bonus'=>0,'deduction'=>0,'advance'=>0];
@@ -409,7 +455,7 @@ class BranchPayroll
         $hours=EmployeePayHours::calculate($base,$worked,$days,$workHours['full_time_minutes'],EmployeePayHours::employee($employee,$month),count($leaveDays));
         $commission=EmployeeCommission::period($employee,$month);
         $net=$earned+$totals['bonus']-$totals['deduction']-$totals['advance']-$hours['hours_deduction_cents']+($commission['commission_cents']??0);
-        $data=['employee'=>(array)$employee,'month'=>$month,'salary'=>Money::decimal($base),'salary_configured'=>(bool)$salary,'eligible_days'=>$worked,'month_days'=>$days,'earned_salary'=>Money::decimal($earned),'bonus'=>Money::decimal($totals['bonus']),'deduction'=>Money::decimal($totals['deduction']),'advance'=>Money::decimal($totals['advance']),'net'=>Money::decimal($net),'net_cents'=>$net,'attendance'=>$attendance,'entries'=>$entries->map(function($r){$a=(array)$r;$a['amount']=Money::decimal((int)$r->amount_cents);return $a;})->all()];
+        $data=['employee'=>(array)$employee,'month'=>$month,'salary'=>Money::decimal($base),'salary_configured'=>(bool)$salary,'eligible_days'=>$worked,'suspended_days'=>$suspended,'month_days'=>$days,'earned_salary'=>Money::decimal($earned),'bonus'=>Money::decimal($totals['bonus']),'deduction'=>Money::decimal($totals['deduction']),'advance'=>Money::decimal($totals['advance']),'net'=>Money::decimal($net),'net_cents'=>$net,'attendance'=>$attendance,'entries'=>$entries->map(function($r){$a=(array)$r;$a['amount']=Money::decimal((int)$r->amount_cents);return $a;})->all()];
         $data+=$hours;
         if($commission)$data+=$commission;
         $data+=['as_of'=>$ledgerTo,'accrued_from'=>$worked?$from:null,'accrued_through'=>$worked?$to:null];
@@ -495,10 +541,10 @@ class BranchPayroll
         if(!empty($v['search']))$q->where('name','like','%'.trim($v['search']).'%');foreach(['job_title','shift'] as $key)if(!empty($v[$key]))$q->where($key,$v[$key]);
         // The month's salary sheet (and its export) lists only employees hired by the end of that month.
         if($export||$v['view']==='month')$q->where('hired_on','<=',Carbon::createFromFormat('!Y-m',$v['month'],'Africa/Cairo')->endOfMonth()->toDateString());
-        // An employee whose service ended stays listed through the month of the period shown (its pay still closes
-        // there) and while it has movements in it; after that only when asked for.
+        // The daily list keeps an employee whose service ended, with «انتهت الخدمة» in his attendance cell. The month's
+        // salary sheet lists him through the month his pay closes and while it has movements; after that only when asked for.
         $leftHidden=0;
-        if(empty($v['show_left'])){
+        if(empty($v['show_left'])&&($export||$v['view']==='month')){
             $from=($v['month']??substr($v['day'],0,7)).'-01';$to=Carbon::parse($from)->endOfMonth()->toDateString();
             $listed=function($q)use($from,$to){$q->where('active',true)->orWhere('left_on','>=',$from)
                 ->orWhereExists(fn($d)=>$d->selectRaw('1')->from('branch_employee_days')->whereColumn('branch_employee_days.employee_id','branch_employees.id')->whereBetween('day',[$from,$to]))
@@ -524,7 +570,8 @@ class BranchPayroll
         $ids=$employees->pluck('id');$days=DB::table('branch_employee_days')->whereIn('employee_id',$ids)->where('day',$v['day'])->get()->keyBy('employee_id');
         $daily=DB::table('branch_employee_entries')->whereIn('employee_id',$ids)->where('day',$v['day'])->whereNull('voided_at')->selectRaw('employee_id,kind,COUNT(*) AS count,SUM(amount_cents) AS amount')->groupBy('employee_id','kind')->get()->groupBy('employee_id');
         $closed=DB::table('branch_payrolls')->whereIn('employee_id',$ids)->where('month',substr($v['day'],0,7))->pluck('employee_id')->all();
-        $items=[];foreach($employees as $employee){$statement=$netPageStatements[$employee->id]??$this->period($employee,$v['month']);$item=EmployeeIdentity::present((array)$employee);$item['attendance']=isset($days[$employee->id])?(array)$days[$employee->id]:null;$item['statement']=array_diff_key($statement,array_flip(['attendance','entries','employee']));$item['day_closed']=in_array($employee->id,$closed);$item['commission_terms']=EmployeeCommission::terms((int)$employee->id,$v['month']);$item['daily']=array_fill_keys(['bonus','deduction','advance'],['count'=>0,'amount'=>'0.00']);foreach($daily[$employee->id]??[] as $sum)$item['daily'][$sum->kind]=['count'=>(int)$sum->count,'amount'=>Money::decimal((int)$sum->amount)];$items[]=$item;}
+        $stops=EmployeeSuspension::current($ids->all(),$v['day']);
+        $items=[];foreach($employees as $employee){$statement=$netPageStatements[$employee->id]??$this->period($employee,$v['month']);$item=EmployeeIdentity::present((array)$employee);$item['attendance']=isset($days[$employee->id])?(array)$days[$employee->id]:null;$item['statement']=array_diff_key($statement,array_flip(['attendance','entries','employee']));$item['day_closed']=in_array($employee->id,$closed);$item['commission_terms']=EmployeeCommission::terms((int)$employee->id,$v['month']);$item['suspension']=EmployeeSuspension::present($stops[$employee->id]??null);$item['daily']=array_fill_keys(['bonus','deduction','advance'],['count'=>0,'amount'=>'0.00']);foreach($daily[$employee->id]??[] as $sum)$item['daily'][$sum->kind]=['count'=>(int)$sum->count,'amount'=>Money::decimal((int)$sum->amount)];$items[]=$item;}
         $today=DB::table('branch_employee_days')->whereIn('employee_id',(clone $q)->select('id'))->where('day',$v['day'])->selectRaw('status,COUNT(*) AS count')->groupBy('status')->pluck('count','status');
         $entrySums=DB::table('branch_employee_entries')->whereIn('employee_id',(clone $q)->select('id'))->where('day',$v['day'])->whereNull('voided_at')->selectRaw('kind,SUM(amount_cents) AS amount')->groupBy('kind')->pluck('amount','kind');
         $attendanceRules=[];if(Schema::hasTable('branch_attendance_rules'))foreach(DB::table('branch_attendance_rules')->whereIn('branch',array_column($branches,'value'))->get() as $rule)$attendanceRules[$rule->branch][$rule->shift]=$this->ruleData($rule);

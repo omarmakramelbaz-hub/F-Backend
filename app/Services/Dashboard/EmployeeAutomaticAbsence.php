@@ -152,6 +152,7 @@ class EmployeeAutomaticAbsence
         if($day<$startsOn)throw new AutomaticAbsenceNotDue;
         if(!(bool)$employee->active||substr($employee->hired_on,0,10)>$day
             ||(!empty($employee->left_on)&&substr($employee->left_on,0,10)<$day))throw new AutomaticAbsenceNotDue;
+        if(EmployeeSuspension::on((int)$employee->id,$day))throw new AutomaticAbsenceNotDue;
         if($clock->lessThan(OperatingDay::at($day,'22:00')))throw new AutomaticAbsenceNotDue;
         if(DB::table('branch_payrolls')->where('employee_id',$employee->id)->where('month',substr($day,0,7))->exists())throw new AutomaticAbsenceNotDue;
         $q=DB::table('branch_employee_days')->where('employee_id',$employee->id)->where('day',$day);

@@ -19,7 +19,7 @@ class BranchOperationsController extends Controller
             foreach(['directory-save','consent'] as $name)$urls[$name]=route($module.'.'.$name);
             if(!config('desktop_dashboard.local',false))foreach(['messaging-status','messaging-configure','feedback-template-prepare','marketing-template-prepare','campaign-queue'] as $name)$urls[$name]=route($module.'.'.$name);
         }
-        if($module==='employees')foreach(['attendance','attendance-rules','entry','wallet','daily-notes','void-entry','statement','entries','close','pay','reopen','export','identity-image','regulation','remove'] as $name)$urls[$name]=route($module.'.'.$name);
+        if($module==='employees')foreach(['attendance','attendance-rules','entry','wallet','daily-notes','void-entry','statement','entries','close','pay','reopen','export','identity-image','regulation','remove','suspend','reinstate'] as $name)$urls[$name]=route($module.'.'.$name);
         // Photo uploads are not part of the device's offline sync; the device shows where to upload instead.
         if($module==='employees'&&!config('desktop_dashboard.local',false))$urls['identity']=route('employees.identity');
         $urls['recover']=route('branch-operations.recover');$urls['orders']=route('phone-orders.index');
@@ -33,6 +33,8 @@ class BranchOperationsController extends Controller
     // A customer's orders by his number (the delivery, dine-in, takeaway and app orders pages).
     public function customerHistory(Request $request,\App\Services\Dashboard\CustomerOrderHistory $history){return response()->json($history->history($request->only('phone'),auth('admin')->user()))->header('Cache-Control','private, no-store');}
     public function employeeRemove(Request $r){return response()->json(app(\App\Services\Dashboard\BranchPayroll::class)->employeeRemove($r->all(),$this->actor($r)));}
+    public function employeeSuspend(Request $r){return response()->json(app(\App\Services\Dashboard\BranchPayroll::class)->suspend($r->all(),$this->actor($r)));}
+    public function employeeReinstate(Request $r){return response()->json(app(\App\Services\Dashboard\BranchPayroll::class)->reinstate($r->all(),$this->actor($r)));}
     public function data(Request $r){return response()->json($this->service($r)->listing($r->all(),$this->actor($r)));}
     public function save(Request $r){$s=$this->service($r);return response()->json($this->module($r)==='employees'?$s->employeeSave($r->all(),$this->actor($r)):$s->save($r->all(),$this->actor($r)));}
     public function directorySave(Request $r,BranchCustomers $s){return response()->json($s->directorySave($r->all(),$this->actor($r)));}
