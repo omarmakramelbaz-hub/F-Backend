@@ -117,6 +117,9 @@
 .op-identity-preview{min-height:90px;display:flex;flex-direction:column;gap:4px;align-items:stretch}
 .op-identity-preview img{width:100%;max-height:200px;object-fit:contain;background:#fff;border-radius:4px}
 .op-identity-pending{color:#2861c1;font-size:11px}
+.op-workspace .op-identity-open{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;padding:6px;border-radius:6px;cursor:zoom-in;color:#175abb;font-size:12px}
+.op-workspace dialog.op-identity-zoom{width:min(1100px,96vw)}
+.op-identity-zoom img{display:block;width:100%;max-height:calc(92vh - 76px);object-fit:contain;background:#f4f6f9}
 .op-regulation-field .op-regulation{background:#fff}
 
 /* payroll-sheet-20261110: the monthly statement as a clean sheet */
@@ -190,14 +193,15 @@
 .op-copy{flex:none;min-width:84px;border:1px solid #137645;border-radius:9px;padding:6px 10px;font-weight:700;color:#137645;background:#fff;cursor:pointer}
 .op-copy:hover{background:#e9f6ef}
 @media(max-width:650px){.op-copy-box{grid-template-columns:1fr}}
-/* Row actions as small buttons in one line (تعديل · حذف · كشف الشهر) instead of the ⋮ menu. */
-#branch-operations .op-daily-table .op-row-actions{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:center;gap:4px;min-width:0}
-#branch-operations .op-daily-table .op-row-action{min-height:0;height:24px;line-height:1;border:1px solid #cfd8e3;border-radius:6px;padding:0 5px;font-size:10.5px;font-weight:700;color:#1d3557;background:#fff;cursor:pointer;white-space:nowrap}
+/* Row actions as equal buttons, two per line (تعديل · إيقاف / إنهاء الخدمة · كشف الشهر), so none is cut. */
+#branch-operations .op-daily-table .op-row-actions{display:grid;grid-template-columns:repeat(2,minmax(max-content,1fr));gap:4px;width:100%;min-width:168px;max-width:200px;margin-inline:auto}
+#branch-operations .op-daily-table .op-row-action{width:100%;min-width:0;min-height:0;height:24px;line-height:1;border:1px solid #cfd8e3;border-radius:6px;padding:0 5px;font-size:10.5px;font-weight:700;color:#1d3557;background:#fff;cursor:pointer;white-space:nowrap}
+#branch-operations .op-daily-table .op-row-actions .op-closed{grid-column:1/-1;max-width:none;margin:0}
 #branch-operations .op-daily-table .op-row-action:hover{background:#f1f5fa}
 #branch-operations .op-daily-table .op-row-action.op-danger{color:#c0262d;border-color:#f1c4c6}
 #branch-operations .op-daily-table .op-row-action.op-danger:hover{background:#fff4f4}
 #branch-operations .op-daily-table .op-row-action.op-row-statement{color:#175abb;border-color:#c9daf6;background:#f1f6ff}
-/* Employee row on wide screens: room for the three row buttons, taken from the widest columns. */
+/* Employee row on wide screens: room for the row buttons, taken from the widest columns. */
 @media(min-width:1200px){
  #branch-operations.op-employees .op-daily-table th:nth-child(2){width:11%}
  #branch-operations.op-employees .op-daily-table th:nth-child(4){width:12%}
@@ -205,5 +209,7 @@
  #branch-operations.op-employees .op-daily-table th:nth-child(10){width:11%}
  #branch-operations.op-employees .op-daily-table th:nth-child(11){width:14.5%}
  #branch-operations.op-employees .op-daily-table td:last-child{overflow:visible;overflow-wrap:normal}
- #branch-operations.op-employees .op-daily-table .op-row-actions{gap:3px;flex-wrap:nowrap}
+ #branch-operations.op-employees .op-daily-table .op-row-actions{gap:3px;min-width:0}
+ #branch-operations.op-employees .op-daily-table .op-row-action{padding:0 2px}
 }
+@media(min-width:1200px) and (max-width:1400px){#branch-operations.op-employees .op-daily-table .op-row-action{font-size:9.5px;padding:0 1px}}
