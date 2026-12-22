@@ -183,6 +183,13 @@ class OrderController extends Controller
      public function changeStatus(Order $order, Request $request)
     {
         $this->assertAdminOrderAccess($order);
+        if (\App\Services\GoPayments\OrderPayments::record((int) $order->id)) {
+            $payments = app(\App\Services\GoPayments\OrderPayments::class);
+            if ($request->status === 'completed') $payments->finish((int) $order->id);
+            elseif (in_array($request->status, ['cancelled', 'declined', 'new_order'], true)) $payments->cancel((int) $order->id, (int) $order->user_id);
+            else { $payments->assertPayableWork($order); $order->update(['status' => $request->status]); }
+            return redirect()->back()->with('success', trans('messages.UpdatedSuccessfully'));
+        }
         if ($order->type !== 'current') return $this->changeStatusLocked($order, $request);
         return DB::transaction(function () use ($order, $request) {
             $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
@@ -258,6 +265,11 @@ class OrderController extends Controller
 
     public function cancel_order_delegate(Request $request , $id, GeneralSettings $setting){
         $order = Order::findOrFail($id);
+        if (\App\Services\GoPayments\OrderPayments::record((int)$id)) {
+            app(\App\Services\GoPayments\OrderPayments::class)->cancel((int)$id,(int)$order->user_id);
+            return redirect()->back()->with('success',trans('messages.UpdatedSuccessfully'));
+        }
+
          $update = $order->update([
             'status' => 'new_order',
             'reason'=>'تم إلغاء الطلب بسبب تعطل المندوب برجاء تنفيذ طلب جديد',
@@ -500,6 +512,8 @@ class OrderController extends Controller
     
     
     public function transferCancelledOrderPrice($id){
+        if (\App\Services\GoPayments\OrderPayments::record((int)$id)) return $this->errorResponse('تسوية طلب جو مسجلة في سجل الدفع؛ راجع حالة الاسترداد قبل أي تحويل إضافي.',409);
+
         try{
             // $order=Order::where('status','cancelled')->find($id);
              $order=Order::whereIn('status',['cancelled','declined'])->find($id);
@@ -542,6 +556,7 @@ class OrderController extends Controller
     
     
     public function transferPrice($id){
+        if (app(\App\Services\GoPayments\OrderPayments::class)->complete((int) $id)) return redirect()->back()->with('success', __('api.successfully transfer'));
         return DB::transaction(function () use ($id) {
             $locked = Order::whereKey($id)->lockForUpdate()->firstOrFail();
             app(LegacyOrderCompletion::class)->lockParties($locked);
@@ -624,6 +639,8 @@ class OrderController extends Controller
     
     
     public function transfer_order_total_from_delegate($id, GeneralSettings $setting){
+        if (\App\Services\GoPayments\OrderPayments::record((int)$id)) return $this->errorResponse('تسوية طلب جو مسجلة في سجل الدفع؛ راجع حالة الاسترداد قبل أي تحويل إضافي.',409);
+
       
         try{
             $order=Order::find($id);

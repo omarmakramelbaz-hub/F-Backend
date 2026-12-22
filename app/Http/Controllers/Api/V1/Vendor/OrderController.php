@@ -260,6 +260,7 @@ app(OrderProviderDelivery::class)->event(new OrderStatusUpdated($order), (int) $
         return DB::transaction(function () use ($request, $order) {
             $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
             $this->assertApiRestaurantParty($locked);
+            abort_if(\App\Services\GoPayments\OrderPayments::record((int) $locked->id), 409, 'طلب مندوب جو يُدار من صفحة طلبات المندوبين.');
             abort_if(in_array($locked->status, ['completed', 'cancelled', 'declined'], true) && $locked->status !== $request->status, 409, 'تم إغلاق الطلب.');
             return $this->updateOrderStatusLocked($request, $locked);
         }, 3);
