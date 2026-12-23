@@ -28,6 +28,27 @@ button{font-family:inherit;cursor:pointer}
 .cta{display:block;margin:14px 16px 0;position:relative;z-index:2;background:linear-gradient(135deg,rgba(212,175,55,.5),rgba(185,141,28,.5));border:1.5px solid rgba(212,175,55,.75)!important;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:var(--wine);border:0;border-radius:18px;padding:16px 18px;font-size:20px;font-weight:900;box-shadow:0 10px 24px rgba(74,12,22,.25);width:calc(100% - 32px);max-width:688px;margin-inline:auto;display:flex;align-items:center;justify-content:center;gap:10px;transform:none}
 .cta svg{width:28px;height:28px}
 
+/* offer and visit cards */
+.offer{margin:14px 16px 0;padding:16px;border-radius:20px;background:var(--wine);color:#fff;box-shadow:0 10px 24px rgba(74,12,22,.25)}
+.offer h2{font-size:20px;font-weight:900;color:var(--gold2);display:flex;align-items:center;justify-content:space-between;gap:8px}
+.offer h2 small{font-size:12px;font-weight:800;color:var(--wine);background:var(--gold2);border-radius:99px;padding:3px 12px;white-space:nowrap}
+.offer .of{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.offer button{border:2px solid rgba(240,215,122,.45);background:rgba(255,255,255,.06);color:#fff;border-radius:16px;padding:12px 8px;text-align:center;line-height:1.35}
+.offer button b{display:block;font-size:18px;font-weight:900}
+.offer button strong{display:block;font-size:30px;font-weight:900;color:var(--gold2)}
+.offer button strong small{font-size:15px}
+.offer button s{font-size:14px;opacity:.75}
+.offer button i{display:block;font-style:normal;font-size:13px;font-weight:800;margin-top:6px;border-radius:10px;padding:5px;background:rgba(240,215,122,.16);color:var(--gold2)}
+.offer button.on{border-color:var(--gold2);background:rgba(240,215,122,.16)}
+.offer button.on i{background:var(--gold2);color:var(--wine)}
+.visit{margin:12px 16px 0;padding:14px;background:#fff;border:1px solid var(--line);border-radius:18px}
+.visit p{font-size:15px;font-weight:700;line-height:1.8}
+.visit p span{color:var(--muted);font-weight:600}
+.visit div{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.visit a{display:block;text-align:center;text-decoration:none;font-size:16px;font-weight:900;border-radius:14px;padding:11px 8px;color:var(--wine);border:2px solid var(--wine)}
+.visit a.call{background:var(--wine);color:var(--gold2)}
+.svc .pr s{display:inline-block;font-size:13px;font-weight:700;color:var(--muted);margin-inline-end:6px}
+
 /* services */
 .sec{padding:0 16px;margin-top:6px}
 .sec h2{font-size:22px;font-weight:900;color:var(--wine);margin:18px 4px 10px;display:flex;align-items:center;gap:10px}
@@ -115,22 +136,31 @@ button{font-family:inherit;cursor:pointer}
 </div></section>
 
 <div class="wrap">
+  <section class="offer" aria-labelledby="offerTitle">
+    <h2 id="offerTitle">عرض توسكانيني <small>لفترة محدودة</small></h2>
+    <div class="of" id="offers"></div>
+  </section>
+  <section class="visit" aria-label="العنوان والمواعيد">
+    <p><span>العنوان:</span> المنصورة، أول شارع المستشفى الدولي</p>
+    <p><span>المواعيد:</span> كل يوم من 1 الظهر لـ 2 بالليل</p>
+    <div><a class="call" href="tel:01050007771">اتصل بينا</a><a href="https://www.google.com/maps/dir/?api=1&amp;destination=31.0320211,31.389698" target="_blank" rel="noopener noreferrer">الطريق للمحل</a></div>
+  </section>
   <button class="cta" id="openPicker" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg>كتالوج قصات توسكانيني</button>
   <div class="picked" id="picked"></div>
+  <div id="services"></div>
   <section class="pay" aria-labelledby="payTitle">
     <h2 id="payTitle">ادفع أونلاين</h2>
     <p>دوس على الخدمة وهتفتحلك صفحة التحويل لحسابنا على طول.</p>
     <a class="pm ip" href="https://ipn.eg/S/omarmakramelmorsy/instapay/1EVULF" target="_blank" rel="noopener noreferrer"><img src="/toscanini/pay-instapay.png" alt="إنستا باي"><span><b>إنستا باي</b><small>افتح رابط التحويل</small></span><span class="go" aria-hidden="true">↗</span></a>
     <a class="pm vf" href="http://vf.eg/vfcash?id=mt&amp;qrId=SMdtgE" target="_blank" rel="noopener noreferrer"><img src="/toscanini/pay-vodafone-cash.png" alt="فودافون كاش"><span><b>فودافون كاش</b><small>افتح رابط التحويل</small></span><span class="go" aria-hidden="true">↗</span></a>
   </section>
-  <div id="services"></div>
   <p class="note">الأسعار بالجنيه المصري وممكن تختلف حسب طول الشعر. اختيار القصة والخدمات بيتبعت للمحل على الواتساب، وبعدها هنرد عليك بالميعاد.</p>
   <p class="foot">توسكانيني ·<a href="tel:01050007771" dir="ltr">0105 000 7771</a></p>
 </div>
 
 <div class="bar"><div class="in">
   <div class="tot"><small id="count">لسه مختارتش خدمات</small><b id="total">0 ج</b></div>
-  <button class="wa" id="send" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>ابعت للمحل</button>
+  <button class="wa" id="send" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>احجز واتساب</button>
 </div></div>
 
 <div class="sheet" id="sheet" aria-hidden="true">
@@ -148,11 +178,15 @@ button{font-family:inherit;cursor:pointer}
 var WA='201050007771';
 var PHOTOS={'فرد شعر بروتين':'protein','حلاقة شعر أطفال':'kids'};
 var SERVICES=[
- ['خدمات الشعر',[['شعر',150],['حلاقة شعر أطفال',80],['غسيل واستشوار',100],['حمام زيت',100],['حمام كريم',100],['صبغة شعر',150],['بخار شعر',100],['فرد شعر عادي',150],['فرد شعر بروتين',[500,750,1000]],['كيرلي ستايل',200]]],
+ ['خدمات الشعر',[['شعر ودقن',150,'',250],['شعر',100,'',150],['حلاقة شعر أطفال',80],['غسيل واستشوار',100],['حمام زيت',100],['حمام كريم',100],['صبغة شعر',150],['بخار شعر',100],['فرد شعر عادي',150],['فرد شعر بروتين',[500,750,1000]],['كيرلي ستايل',200]]],
  ['خدمات الدقن',[['دقن',100],['صبغة دقن',100],['شمع',100],['خيط',50]]],
  ['خدمات البشرة',[['فوطة سخنة وفوطة باردة',50],['ماسك صنفرة',100],['ماسك قناع',100],['تنظيف بشرة بالبخار',100],['تنظيف بشرة بالليزر',200]]],
  ['الباقات',[['باقة كلاسيك',200,'شعر + دقن + استشوار'],['باقة بريميوم',300,'شعر + دقن + تنظيف بشرة + فوطة سخنة وباردة'],['باقة VIP',400,'شعر + دقن + حمام كريم + ماسك للبشرة + تنظيف بشرة'],['باقة توسكانيني VIP',500,'زيارة واحدة'],['الباقة الشهرية',1500,'زيارات غير محدودة طوال الشهر'],['الباقة السنوية',12000,'50 زيارة على مدار السنة']]]
 ];
+/* [name, price or prices, what it includes, price before the offer]. The names in OFFERS also show as cards on top. */
+var OFFERS=['شعر ودقن','شعر'];
+/* the haircut-and-beard offer replaces the two single services, and the other way round */
+var REPLACES={'شعر ودقن':['شعر','دقن'],'شعر':['شعر ودقن'],'دقن':['شعر ودقن']};
 /* ---------- styles: one photo per style in /toscanini/styles/{key}.jpg ---------- */
 function photo(k,alt){return '<img src="/toscanini/styles/'+k+'.jpg" alt="'+alt+'" loading="lazy" decoding="async" onerror="this.onerror=null;this.className=\'ph\';this.src=\'/storage/resturants/3604/logo.png\'">';}
 var HAIR={
@@ -257,12 +291,16 @@ var BEARD={
 };
 /* ---------- state ---------- */
 var picked={},style={hair:null,beard:null},tab='hair';
-var box=document.getElementById('services');
+var box=document.getElementById('services'),marks={};
+function mark(name,on){(marks[name]||[]).forEach(function(b){b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);var i=b.querySelector('i');if(i)i.textContent=on?'✓ اخترته':'اختار العرض';});}
+function toggle(name,price){var on=picked[name]==null;if(on){(REPLACES[name]||[]).forEach(function(o){delete picked[o];mark(o,false);});picked[name]=price;}else delete picked[name];mark(name,on);update();}
 SERVICES.forEach(function(g){var sec=document.createElement('section');sec.className='sec';sec.innerHTML='<h2>'+g[0]+'</h2>';var l=document.createElement('div');l.className='list';
  g[1].forEach(function(it){var multi=Array.isArray(it[1]),b=document.createElement('button');b.type='button';b.className='svc';b.innerHTML='<span class="ck"></span><span class="nm"></span><span class="pr"></span>';b.querySelector('.nm').textContent=it[0];if(it[2]){var inc=document.createElement('span');inc.className='inc';inc.textContent=it[2];b.querySelector('.nm').appendChild(inc);}
   if(PHOTOS[it[0]]){var im=document.createElement('img');im.className='sp';im.alt=it[0];im.loading='lazy';im.decoding='async';im.src='/toscanini/services/'+PHOTOS[it[0]]+'.jpg';im.onerror=function(){im.remove();};b.insertBefore(im,b.querySelector('.nm'));}
-  var pr=b.querySelector('.pr');function label(v){pr.innerHTML=(multi&&v==null?'من ':'')+(v==null?(multi?it[1][0]:it[1]):v).toLocaleString('en')+' <small>ج</small>';}label(null);b.setAttribute('aria-pressed','false');l.appendChild(b);
-  if(!multi){b.onclick=function(){var on=!picked[it[0]];if(on)picked[it[0]]=it[1];else delete picked[it[0]];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);update();};return;}
+  var pr=b.querySelector('.pr');function label(v){pr.innerHTML=(it[3]?'<s>'+it[3]+'</s> ':'')+(multi&&v==null?'من ':'')+(v==null?(multi?it[1][0]:it[1]):v).toLocaleString('en')+' <small>ج</small>';}label(null);b.setAttribute('aria-pressed','false');l.appendChild(b);
+  if(!multi){(marks[it[0]]=marks[it[0]]||[]).push(b);b.onclick=function(){toggle(it[0],it[1]);};
+   if(OFFERS.indexOf(it[0])>-1){var c=document.createElement('button');c.type='button';c.setAttribute('aria-pressed','false');c.innerHTML='<b>'+it[0]+'</b><strong>'+it[1]+' <small>ج</small></strong><s>بدل '+it[3]+' ج</s><i>اختار العرض</i>';c.onclick=b.onclick;marks[it[0]].push(c);document.getElementById('offers').appendChild(c);}
+   return;}
   /* a service with several prices: tapping it shows the prices, tapping one picks it */
   var o=document.createElement('div');o.className='opts';it[1].forEach(function(v){var c=document.createElement('button');c.type='button';c.innerHTML=v.toLocaleString('en')+' <small>ج</small>';
    c.onclick=function(){picked[it[0]]=v;o.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===c);});b.classList.add('on');b.setAttribute('aria-pressed','true');label(v);update();};o.appendChild(c);});l.appendChild(o);
