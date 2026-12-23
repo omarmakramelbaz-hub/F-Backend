@@ -31,6 +31,10 @@ function sdk(key) {
     });
     return googleLoad;
 }
+// Google's error dialog follows the page language, so match its structure, not only its English text.
+function googleErrorShown(container) {
+    return !!container.querySelector('.gm-err-container,.gm-err-message,.dismissButton,a[href*="/maps/documentation/javascript/error-messages"]') || /for development purposes only/i.test(container.textContent);
+}
 function valid(lat, lng) {
     return lat !== null && lng !== null && lat !== '' && lng !== '' && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)) && Math.abs(Number(lat)) <= 90 && Math.abs(Number(lng)) <= 180;
 }
@@ -142,10 +146,10 @@ function create(container, options) {
         notice.textContent = options.routeOnly ? 'اختر عنوان العميل ثم راجع الدبوس وأكده. يظهر الطريق بعد حساب الخدمة.' : 'حدد دبوس العميل بدقة ثم أكد الموقع. الخط يوضح المسافة المباشرة من الفرع.';
         // Billing failures may render a watermarked map without invoking gm_authFailure.
         observer = new MutationObserver(function () {
-            if (container.querySelector('.gm-err-container,.gm-err-message') || /for development purposes only/i.test(container.textContent)) { failed = true; fallback(); }
+            if (googleErrorShown(container)) { failed = true; fallback(); }
         });
         observer.observe(container, {childList: true, subtree: true, characterData: true});
-        if (container.querySelector('.gm-err-container,.gm-err-message') || /for development purposes only/i.test(container.textContent)) { failed = true; fallback(); }
+        if (googleErrorShown(container)) { failed = true; fallback(); }
     }).catch(fallback);
     var api = {
         set: function (lat, lng) { set([lat, lng]); }, clear: clear,
