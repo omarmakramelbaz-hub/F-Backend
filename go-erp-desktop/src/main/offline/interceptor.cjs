@@ -114,7 +114,8 @@ class DashboardOffline {
    * internet, where the app signs out right away).
    */
   constructor({ origin, cache, pages, user, onNetworkFailure = () => {}, onMissing = () => {}, onFromCopy = () => {}, onLive = () => {}, onDefer = null,
-    onSignOut = () => {} }) {
+    onSignOut = () => {}, earlyScript = '' }) {
+    this.earlyScript = earlyScript; // runs in every page before the page's own scripts
     this.origin = origin;
     this.cache = cache;
     this.pages = pages;
@@ -189,6 +190,10 @@ class DashboardOffline {
       if (!contents.isDestroyed()) setTimeout(() => this.attach(contents).catch(() => {}), 500);
     });
     contents.once('destroyed', () => this.attached.delete(contents));
+    if (this.earlyScript) {
+      this.send(contents, 'Page.enable');
+      this.send(contents, 'Page.addScriptToEvaluateOnNewDocument', { source: this.earlyScript });
+    }
     // The window works online even if Chromium refuses the interception; only the offline copy would be missing.
     await debug.sendCommand('Fetch.enable', { patterns: this.patterns() }).catch((error) => console.error('[goerp] interception:', error.message));
   }
