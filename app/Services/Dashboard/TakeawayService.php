@@ -223,7 +223,12 @@ class TakeawayService
             // Recovery of an uncertain POST returns only this cashier's exact key.
             $query->where('actor_id', $this->access->actor($actor)->id)->where('request_key', $values['idempotency_key']);
         } else $query->where('business_date', $date);
-        $total = (clone $query)->count(); $perPage = (int) ($values['per_page'] ?? 20);
+        $review = app(InvoiceTypes::class);
+        $type = empty($values['idempotency_key']) ? ($values['type'] ?? null) : null;
+        if ($type) $review->only($query, $type);
+        // App orders are not register invoices: they are listed under their own filter only, never in the day's sales.
+        $apps = $type === 'app' ? $review->appOrders($selection['values'], $date) : [];
+        $total = (clone $query)->count() + count($apps); $perPage = (int) ($values['per_page'] ?? 20);
         $last = max(1, (int) ceil($total / $perPage)); $page = min($last, (int) ($values['page'] ?? 1));
         $items = [];
         $firstPrintUrl = null;
@@ -231,13 +236,21 @@ class TakeawayService
         $lines = $rows->isEmpty() ? collect() : DB::table('takeaway_order_items')->whereIn('order_id', $rows->pluck('id')->all())->orderBy('id')->get()->groupBy('order_id');
         // Reprinting from the invoice review is for the owner only; others see the details.
         $historyReprint = !empty($values['idempotency_key']) || DashboardAccountRole::isOwner($this->access->actor($actor));
+        $sources = empty($values['idempotency_key']) ? $review->sources($rows) : [];
         foreach ($rows as $row) {
             $receipt = $this->presentReceipt($row, $actor, $lines->get($row->id, collect()));
+            if (isset($sources[(int) $row->id])) $receipt['source'] = $sources[(int) $row->id];
             if (!$historyReprint) { $receipt['can_reprint'] = false; $receipt['receipt_url'] = null; }
             $items[] = $receipt;
             if (!empty($values['idempotency_key'])) $firstPrintUrl = app(PosReceiptPrinting::class)->firstPrintUrl($row, $actor);
         }
-        return ['success'=>true, 'branch'=>$branch, 'today'=>$this->daily($selection['values'], $date), 'items'=>$items,
+        $today = $this->daily($selection['values'], $date, $type);
+        if ($apps) {
+            $items = array_slice($apps, ($page - 1) * $perPage, $perPage);
+            $today['count'] = count($apps);
+            $today['total'] = Money::decimal(array_sum(array_map(fn ($o) => Money::minor($o['total']), $apps)));
+        }
+        return ['success'=>true, 'branch'=>$branch, 'today'=>$today, 'items'=>$items,
             'receipt'=>!empty($values['idempotency_key']) ? ($items[0] ?? null) : null,
             'replayed'=>!empty($values['idempotency_key']) && count($items) > 0, 'first_print_url'=>$firstPrintUrl,
             'pagination'=>['page'=>$page, 'last_page'=>$last, 'per_page'=>$perPage, 'total'=>$total]];
@@ -490,9 +503,10 @@ class TakeawayService
         return ['branch'=>['value'=>'', 'name'=>__('takeaway.all_branches')], 'values'=>array_column($this->access->branches($actor), 'value')];
     }
 
-    private function daily($branch, string $date): array
+    private function daily($branch, string $date, ?string $type = null): array
     {
         $base = DB::table('takeaway_orders')->whereIn('branch', (array) $branch)->where('business_date', $date);
+        if ($type) app(InvoiceTypes::class)->only($base, $type);
         $result = ['date'=>$date, 'count'=>(clone $base)->count(), 'total'=>Money::decimal((int) (clone $base)->sum('total_cents'))];
         foreach (array_merge(self::METHODS,['mixed']) as $method) $result[$method] = Money::decimal((int) (clone $base)->where('payment_method', $method)->sum('total_cents'));
         if ($this->access->has('takeaway_orders','tenders_snapshot')) {

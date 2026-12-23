@@ -73,6 +73,43 @@ class DashboardPosServiceTest extends TestCase
     private function denied(callable $call,int $status=409): void{try{$call();$this->fail('Expected '.$status);}catch(HttpException $e){$this->assertSame($status,$e->getStatusCode());}}
     private function invalid(callable $call): void{try{$call();$this->fail('Expected invalid payload');}catch(ValidationException $e){$this->assertNotEmpty($e->errors());}}
 
+    public function test_invoice_review_filters_by_order_type_and_app_orders_stay_out_of_the_days_sales(): void
+    {
+        foreach(['web_storefront_orders'=>'created_at','whatsapp_order_drafts'=>'dispatched_at','chat_menu_links'=>'auto_at'] as $table=>$at){
+            Schema::dropIfExists($table);Schema::create($table,function(Blueprint $t)use($at,$table){$t->id();$t->unsignedBigInteger('ticket_id')->nullable();$t->timestamp($at)->nullable();if($table==='chat_menu_links')$t->string('channel');});
+        }
+        $sold=[];
+        foreach(['delivery','web','draft','menu','messenger','reused'] as $i=>$name){
+            $ticket=$this->tickets()->save('phone',$this->savePayload('phone',3000+$i),$this->actor())['ticket'];
+            $this->tickets()->settle('phone',$ticket['id'],$this->settlePayload($ticket,3100+$i),$this->actor());$sold[$name]=$ticket['id'];
+        }
+        $dine=$this->saved();$this->tickets()->settle('dine',$dine['id'],$this->settlePayload($dine,3200),$this->actor());
+        $later=now('UTC')->addMinute();
+        DB::table('web_storefront_orders')->insert(['ticket_id'=>$sold['web'],'created_at'=>$later]);
+        DB::table('whatsapp_order_drafts')->insert([['ticket_id'=>$sold['draft'],'dispatched_at'=>$later],['ticket_id'=>null,'dispatched_at'=>null],['ticket_id'=>$sold['reused'],'dispatched_at'=>now('UTC')->subMonth()]]);
+        DB::table('chat_menu_links')->insert([['ticket_id'=>$sold['menu'],'channel'=>'whatsapp','auto_at'=>$later],['ticket_id'=>$sold['messenger'],'channel'=>'meta','auto_at'=>$later],['ticket_id'=>null,'channel'=>'whatsapp','auto_at'=>null]]);
+        Schema::table('orders',function(Blueprint $t){$t->unsignedBigInteger('resturant_id')->nullable();foreach(['type','payment_type','order_no'] as $c)$t->string($c)->nullable();foreach(['total_price','delivery_price','user_tax'] as $c)$t->decimal($c,14,2)->default(0);$t->timestamps();});
+        Schema::create('carts',function(Blueprint $t){$t->id();$t->unsignedBigInteger('order_id');$t->decimal('price',14,2);$t->decimal('qty',10,3);$t->decimal('updated_total',14,2)->nullable();});
+        Schema::create('settings',function(Blueprint $t){$t->id();$t->string('name');$t->text('payload');});
+        $order=fn(array $v)=>DB::table('orders')->insertGetId($v+['resturant_id'=>100,'type'=>'current','status'=>'completed','payment_type'=>'cash','order_no'=>null,'delivery_price'=>'15.00','created_at'=>'2026-10-03 15:00:00','updated_at'=>'2026-10-03 15:30:00']);
+        $mine=$order(['order_no'=>'A-1']);DB::table('carts')->insert(['order_id'=>$mine,'price'=>'40.00','qty'=>'2.000']);
+        $order(['status'=>'cancelled']);$order(['resturant_id'=>101]);$order(['created_at'=>'2026-10-03 05:59:00']);
+        $this->actingAs($this->actor(),'admin');
+        $list=fn(?string $type)=>$this->getJson(route('takeaway.receipts',['branch'=>'f:100']+($type?['type'=>$type]:[])))->assertOk()->json();
+        $ids=fn(array $r)=>collect($r['items'])->pluck('ticket_id')->sort()->values()->all();
+        $sort=function(array $names)use($sold){$ids=array_map(fn($n)=>$sold[$n],$names);sort($ids);return $ids;};
+        $all=$list(null);$this->assertSame(7,$all['today']['count']);$this->assertCount(7,$all['items']);
+        $this->assertSame($sort(['delivery','messenger','reused']),$ids($list('phone')));
+        $this->assertSame($sort(['draft','menu']),$ids($whatsapp=$list('whatsapp')));$this->assertSame(2,$whatsapp['today']['count']);$this->assertSame('240.00',$whatsapp['today']['total']);
+        $this->assertSame([$sold['web']],$ids($list('website')));$this->assertSame([$dine['id']],$ids($list('dine')));$this->assertSame([],$ids($list('takeaway')));
+        $sources=collect($all['items'])->pluck('source','ticket_id');
+        $this->assertSame('website',$sources[$sold['web']]);$this->assertSame('whatsapp',$sources[$sold['draft']]);$this->assertSame('whatsapp',$sources[$sold['menu']]);$this->assertNull($sources[$sold['messenger']]);$this->assertNull($sources[$sold['reused']]);
+        $app=$list('app');$this->assertSame(['A-1'],array_column($app['items'],'number'));$this->assertSame(1,$app['today']['count']);$this->assertSame('95.00',$app['today']['total']);
+        $this->assertSame('app',$app['items'][0]['channel']);$this->assertFalse($app['items'][0]['can_reprint']);$this->assertStringContainsString('/order-board/legacy/'.$mine,$app['items'][0]['details_url']);
+        $this->getJson(route('takeaway.receipts',['branch'=>'f:100','type'=>'other']))->assertStatus(422);
+        $this->getJson(route('takeaway.receipts',['branch'=>'f:101','type'=>'app']))->assertNotFound();
+    }
+
     public function test_manual_phone_delivery_fee_is_quoted_saved_updated_and_settled_with_receipts(): void
     {
         $v=$this->savePayload('phone',1800);$v['delivery_fee_manual']=true;$v['delivery_fee']='37.25';

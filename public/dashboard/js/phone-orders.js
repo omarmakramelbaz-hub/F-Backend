@@ -442,14 +442,14 @@
         modalGeneration++; abort('modal'); if (modal.hidden) modalFocus = document.activeElement; modal.hidden = false; modal.querySelector('h2').textContent = title;
         var content = root.querySelector('[data-phone-modal-content]'); content.replaceChildren(element('p', 'ph-empty', text('loading'))); modal.querySelector('[role="dialog"]').focus(); return content;
     }
-    function invoiceHistory(page, date) {
+    function invoiceHistory(page, date, type) {
         if (locked()) return;
         if (!branch && !boot.can_view_all_branches) { notify(text('select_branch')); return; }
         var historyLabels = JSON.parse(document.querySelector('#phone-history-translations').textContent);
         var content = openModal(historyLabels.invoice_history), generation = modalGeneration, selectedBranch = branch;
         var controller = begin('modal');
         return window.DashboardInvoiceHistory.show({ content: content, labels: historyLabels, url: urls.receipts,
-            branch: branch || 'all', page: page, date: date, initialDate: boot.today && boot.today.date,
+            branch: branch || 'all', page: page, date: date, type: type, initialDate: boot.today && boot.today.date,
             signal: controller.signal, endpoint: endpoint, read: function (response) { return read(response, 'load_error'); }, money: money,
             isCurrent: function () { return !disposed && !modal.hidden && generation === modalGeneration && selectedBranch === branch; },
             reload: invoiceHistory, print: print, canReprint: function (item) { return item.can_reprint !== false && permissions.can_reprint !== false && (!boot.permissions || boot.permissions.can_reprint !== false); }

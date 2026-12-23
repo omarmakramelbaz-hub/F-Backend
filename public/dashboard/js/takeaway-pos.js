@@ -700,9 +700,9 @@
     }
     function receiptTable(items, content) {
         var rows = window.DashboardInvoiceRows, table = node('table', 'go-inv-table'), head = node('thead'), headings = node('tr'); if (rows) rows.styles(); ['invoice_number', 'branch', 'channel', 'date', 'payment_method', 'total', 'print_invoice'].forEach(function (key) { headings.appendChild(node('th', '', label(key))); }); head.appendChild(headings); table.appendChild(head); var body = node('tbody');
-        items.forEach(function (item) { var row = node('tr'); row.appendChild(node('td', '', item.number || item.id)); row.appendChild(node('td', '', item.branch && item.branch.name || '—')); row.appendChild(node('td', '', label(item.channel || 'takeaway') + (item.context && item.context.barber_name ? ' · ' + label('barber') + ': ' + item.context.barber_name : ''))); var when = node('td'); when.appendChild(rows ? rows.when(item.created_at, item.created_label) : document.createTextNode(item.created_label || item.created_at || '')); row.appendChild(when); row.appendChild(node('td', '', item.payment_label || label(item.payment_method === 'mobile_wallet' ? 'wallet' : item.payment_method))); row.appendChild(node('td', 'go-inv-total', money(item.total))); var cell = node('td', 'go-inv-actions'); if (canReprint(item) && item.receipt_url) { var link = node('a', '', label('print_invoice')); link.href = endpoint(item.receipt_url); link.addEventListener('click', function (event) { event.preventDefault(); printReceipt(link.href); }); cell.appendChild(link); } if (item.details_url) { var details = node('button', 'dashboard-details-button', label('details')); details.type = 'button'; details.addEventListener('click', function () { window.DashboardInvoiceDetails.open(endpoint(item.details_url)); }); cell.appendChild(details); } row.appendChild(cell); body.appendChild(row); }); table.appendChild(body); var scroll = node('div', 'go-inv-scroll'); scroll.appendChild(table); content.appendChild(scroll);
+        items.forEach(function (item) { var row = node('tr'); row.appendChild(node('td', '', item.number || item.id)); row.appendChild(node('td', '', item.branch && item.branch.name || '—')); row.appendChild(node('td', '', label(item.source || item.channel || 'takeaway') + (item.context && item.context.barber_name ? ' · ' + label('barber') + ': ' + item.context.barber_name : ''))); var when = node('td'); when.appendChild(rows ? rows.when(item.created_at, item.created_label) : document.createTextNode(item.created_label || item.created_at || '')); row.appendChild(when); row.appendChild(node('td', '', item.payment_label || label(item.payment_method === 'mobile_wallet' ? 'wallet' : item.payment_method))); row.appendChild(node('td', 'go-inv-total', money(item.total))); var cell = node('td', 'go-inv-actions'); if (canReprint(item) && item.receipt_url) { var link = node('a', '', label('print_invoice')); link.href = endpoint(item.receipt_url); link.addEventListener('click', function (event) { event.preventDefault(); printReceipt(link.href); }); cell.appendChild(link); } if (item.details_url) { var details = node('button', 'dashboard-details-button', label('details')); details.type = 'button'; details.addEventListener('click', function () { window.DashboardInvoiceDetails.open(endpoint(item.details_url)); }); cell.appendChild(details); } row.appendChild(cell); body.appendChild(row); }); table.appendChild(body); var scroll = node('div', 'go-inv-scroll'); scroll.appendChild(table); content.appendChild(scroll);
     }
-    async function daily(page, date) {
+    async function daily(page, date, type) {
         if (quarantined) { notify(label('pending_branch_unavailable')); return; }
         if (registerLocked) { notify(label('sale_locked')); return; }
         if (!branch && !boot.can_view_all_branches) { notify(label('choose_branch_first')); return; }
@@ -716,15 +716,17 @@
         var field = node('label'); field.appendChild(node('span', '', label('invoice_date'))); field.appendChild(input); form.appendChild(field);
         var show = node('button', '', label('show_invoices')); show.type = 'submit'; form.appendChild(show);
         var today = node('button', '', label('history_today')); today.type = 'button';
-        today.addEventListener('click', function () { daily(); }); form.appendChild(today);
+        today.addEventListener('click', function () { daily(1, undefined, type); }); form.appendChild(today);
         form.addEventListener('submit', function (event) {
-            event.preventDefault(); if (input.reportValidity()) daily(1, input.value);
+            event.preventDefault(); if (input.reportValidity()) daily(1, input.value, type);
         });
         var results = node('div', 'go-inv-results'); results.setAttribute('aria-live', 'polite'); results.setAttribute('aria-busy', 'true');
         results.appendChild(node('p', 'tp-empty', label('invoices_loading')));
-        content.replaceChildren(form, node('p', 'tp-history-hint', label('invoice_day_hint')), results);
+        input.title = label('invoice_day_hint');
+        var types = window.DashboardInvoiceRows && window.DashboardInvoiceRows.types;
+        content.replaceChildren(form, types ? types(label, type, function (chosen) { daily(1, input.value || undefined, chosen); }) : '', results);
         try {
-            var response = await fetch(endpoint(urls.daily, { branch: branch || 'all', page: page || 1, per_page: 500, date: date || undefined }), {
+            var response = await fetch(endpoint(urls.daily, { branch: branch || 'all', page: page || 1, per_page: 500, date: date || undefined, type: type || undefined }), {
                 credentials: 'same-origin', cache: 'no-store', headers: { 'Accept': 'application/json' }, signal: modalController.signal
             });
             var result = await read(response, 'invoices_error');
@@ -748,7 +750,7 @@
                 ['previous', 'next'].forEach(function (direction) {
                     var button = node('button', '', label(direction)); button.type = 'button';
                     button.disabled = direction === 'previous' ? pages.page <= 1 : pages.page >= pages.last_page;
-                    button.addEventListener('click', function () { daily(pages.page + (direction === 'next' ? 1 : -1), selectedDate); });
+                    button.addEventListener('click', function () { daily(pages.page + (direction === 'next' ? 1 : -1), selectedDate, type); });
                     controls.appendChild(button);
                 }); results.appendChild(controls);
             }

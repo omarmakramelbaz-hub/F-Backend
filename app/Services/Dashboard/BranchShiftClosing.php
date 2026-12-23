@@ -195,7 +195,8 @@ class BranchShiftClosing
             return $this->close($values,$actor);
         });
     }
-    private function appAmount(object $row,?\Illuminate\Support\Collection $lines=null,?int &$bps=null): array
+    /** An app order's total and its delivery part, in cents. */
+    public function appAmount(object $row,?\Illuminate\Support\Collection $lines=null,?int &$bps=null): array
     {
         $lines=$lines??DB::table('carts')->where('order_id',$row->id)->get();$subtotal=0;
         foreach($lines as $line){
