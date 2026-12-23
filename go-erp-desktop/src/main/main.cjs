@@ -416,7 +416,7 @@ async function dashboardAnswers() {
 
 const watch = new connection.ConnectionWatch({
   answers: dashboardAnswers, pause: PROBE_PAUSE, every: RECOVERY_EVERY, changed: connectionChanged,
-  runSync: () => { sync.restart().catch(() => {}); },
+  runSync: () => sync.restart().catch(() => {}),
   stillOnline: (reason) => {
     console.log(`[goerp] ${new Date().toISOString().slice(11, 19)} still online (${reason})`);
     // A page the device showed in place of that one failed load goes back to the dashboard's own once it is idle.
@@ -738,9 +738,11 @@ async function showDashboard(page) {
   let path = DASHBOARD_PAGES[page] || DASHBOARD_PAGES.home;
   if (watch.offline) {
     // Offline the dashboard opens from this account's saved pages; without any, the app's own screens are used.
-    if (!offline.hasCopy(user)) return false;
-    if (page === 'program' && !offline.hasPage(user, PROGRAM_PAGE)) return false;
-    if (!page || page === 'home') path = offline.landing(user) || path;
+    // (unless the internet is just back and the dashboard answers now).
+    const saved = offline.hasCopy(user) && (page !== 'program' || offline.hasPage(user, PROGRAM_PAGE));
+    if (!saved && !(await watch.backNow())) return false;
+    if (!current || !mainWindow) return false;
+    if (watch.offline && (!page || page === 'home')) path = offline.landing(user) || path;
   }
   const target = SERVER + path;
   dashboardTarget = page && page !== 'home' ? target : null;

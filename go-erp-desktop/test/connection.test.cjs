@@ -116,3 +116,15 @@ test('a line that drops again right after coming back has to answer twice as man
   watch.set(true, 'much later');
   assert.equal(await asked(), 3);
 });
+
+test('asked for a page the device does not have, the app goes back at once only when the dashboard answers and syncs', async () => {
+  const { watch, log } = watchWith([false, true, true]);
+  watch.set(true, 'network');
+  assert.equal(await watch.backNow(), false, 'Not answering: stays on the device');
+  assert.equal(log.includes('sync'), false);
+  assert.equal(await watch.backNow(), false, 'It answers but the sync did not go through');
+  assert.equal(watch.steadyNow, false);
+  watch.runSync = async () => { watch.synced(); };
+  assert.equal(await watch.backNow(), true);
+  assert.equal(watch.offline, false);
+});

@@ -105,6 +105,22 @@ class ConnectionWatch {
     this.set(false, reason);
     return true;
   }
+
+  /**
+   * Offline, and the person asks for something the device does not have: when the dashboard answers in time now, a sync
+   * brings the app back at once instead of after the steady answers. Whether the app is online now.
+   */
+  async backNow(limit = 5000) {
+    if (!this.offline) return true;
+    let answered = false;
+    try { answered = await this.answers(); } catch { answered = false; }
+    if (!this.offline) return true;
+    if (!answered) return false;
+    this.steadyNow = true;
+    await Promise.race([this.runSync(), this.wait(limit)]);
+    if (this.offline) this.steadyNow = false;
+    return !this.offline;
+  }
 }
 
 module.exports = { unreachable, ConnectionWatch, GATEWAY };
