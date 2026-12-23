@@ -1,0 +1,83 @@
+/*
+ * One look for every orange button and bar in the dashboard: a see-through orange tint with a fine orange edge
+ * instead of a solid fill. The colours follow the surface: dark by default (the dashboard's navy), light inside cards,
+ * dialogs and the white workspaces. Small counters, status dots, switches and chart bars keep their solid colour.
+ * The :not(#_) steps only add weight, so this wins over each page's own stylesheet whatever its order.
+ */
+.dashboard-theme,
+.dashboard-theme :is(.card-header, .modal-header, .meta-inbox-channels) {
+    --so-fill: rgba(255, 138, 32, .15);
+    --so-fill-strong: rgba(255, 138, 32, .27);
+    --so-line: rgba(255, 153, 66, .55);
+    --so-text: #ffb877;
+}
+.dashboard-theme :is(.card, .modal-content, .swal-modal, .swal2-popup, .dropdown-menu, .info-box,
+    #phone-orders, #dining-pos, #takeaway-pos, #branch-stock, #branch-shifts, #branch-expenses, #branch-operations,
+    .op-workspace, .ob-workspace dialog, .ho-wrapper, .meta-comments, .meta-message-hub, .meta-chat, .meta-connection, .meta-ai-controls,
+    .ih-filter) {
+    --so-fill: rgba(253, 114, 1, .1);
+    --so-fill-strong: rgba(253, 114, 1, .2);
+    --so-line: rgba(226, 101, 0, .5);
+    --so-text: #a03f00;
+}
+
+/* Buttons, chosen tabs, page numbers and labels. */
+body.dashboard-theme:not(#_):not(#_):not(#_) :is(
+    .btn-primary, .btn-info, .btn-warning, .swal-button:not(.swal-button--cancel), .dropdown-footer, #toggle-sound,
+    .dashboard-spa-status button, .page-item.active .page-link, .dashboard-quick-link.active,
+    .nav-pills:not(.nav-sidebar):not(.nav-treeview) .nav-link.active,
+    .ex-primary, .ex-multi-apply, .op-primary:not(.op-money-dialog *), .sh-close, [data-sh-pending-total],
+    [data-sh-expense-total], .bs-primary, .bs-basic-button, .ho-primary, .ob-filter-submit,
+    .dp-avatar, .dp-categories button.is-active, .dp-pagination span, .dp-unit-toggle button[aria-pressed="true"],
+    .dp-key-confirm, .dp-floor-filters button[aria-pressed="true"], .dp-bill-button, .dp-finish,
+    .dp-settings-form button, [data-dining-request-bill],
+    .tp-avatar, .tp-categories button.is-active, .tp-pagination span, .tp-unit-toggle button[aria-pressed="true"],
+    .tp-key-confirm, .tp-barber-option.is-selected, .tp-history-filter button[type="submit"],
+    .ih-filter button[type="submit"],
+    .ph-new-order, [data-phone-next-number], .ph-step-next, .is-bill, .ph-steps .is-current b, .ph-key-confirm,
+    .ph-categories button.is-active, .ph-board-preparing .ph-ticket-quick-actions button.is-orange:not(:first-child),
+    .chat-order-button, .meta-ai-toggle:not([aria-pressed="true"]), .meta-ai-save,
+    [data-mcai-toggle]:not([aria-pressed="true"]), .mc-button, .meta-connection-primary, .wa-replies-send,
+    .meta-inbox-channels :is([aria-pressed="true"], [aria-current="page"])) {
+    background: var(--so-fill) !important;
+    border: 1px solid var(--so-line) !important;
+    color: var(--so-text) !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+}
+body.dashboard-theme:not(#_):not(#_):not(#_) :is(
+    .btn-primary, .btn-info, .btn-warning, .swal-button:not(.swal-button--cancel), .dropdown-footer, #toggle-sound,
+    .dashboard-spa-status button, .ex-primary, .ex-multi-apply, .op-primary:not(.op-money-dialog *), .sh-close,
+    .bs-primary, .bs-basic-button, .ho-primary, .ob-filter-submit, .dp-key-confirm, .dp-bill-button, .dp-finish,
+    .dp-settings-form button, [data-dining-request-bill], .tp-key-confirm, .tp-history-filter button[type="submit"],
+    .ih-filter button[type="submit"], .ph-new-order, [data-phone-next-number], .ph-step-next, .is-bill, .ph-key-confirm,
+    .chat-order-button, .meta-ai-toggle:not([aria-pressed="true"]), .meta-ai-save,
+    [data-mcai-toggle]:not([aria-pressed="true"]), .mc-button, .meta-connection-primary,
+    .wa-replies-send):is(:hover, :focus-visible):not(:disabled) {
+    background: var(--so-fill-strong) !important;
+    border-color: #f07a12 !important;
+}
+/* Icons and the Enter hint inside them follow the button's own colour. */
+body.dashboard-theme:not(#_):not(#_):not(#_) :is(.btn-primary, .btn-info, .btn-warning, .ex-primary, .bs-primary,
+    .ph-new-order, .ph-step-next, [data-phone-next-number], .mc-button) :is(i, svg, kbd) { color: inherit !important; }
+body.dashboard-theme:not(#_):not(#_):not(#_) :is(.ph-step-next, [data-phone-next-number]) kbd {
+    background: rgba(253, 114, 1, .1) !important;
+    border-color: var(--so-line) !important;
+}
+
+/* The sidebar's current page. */
+body.dashboard-theme:not(#_):not(#_):not(#_) :is(#dashboard-sidebar, .dashboard-popup-content, .main-sidebar) .nav-link.active {
+    background: linear-gradient(100deg, rgba(255, 138, 32, .28), rgba(255, 138, 32, .1)) !important;
+    box-shadow: inset 0 0 0 1px rgba(255, 153, 66, .5) !important;
+    color: #ffc48d !important;
+}
+
+/* The order board's column bars: each stage keeps its own colour, as a tint. */
+body.dashboard-theme:not(#_):not(#_):not(#_) .ob-column-header {
+    background: color-mix(in srgb, var(--ob-stage) 12%, transparent) !important;
+    border-bottom: 1px solid color-mix(in srgb, var(--ob-stage) 38%, transparent);
+    color: color-mix(in srgb, var(--ob-stage) 62%, #000) !important;
+}
+
+.dashboard-theme ::-webkit-scrollbar-thumb { background: rgba(253, 114, 1, .4) !important; }
+
