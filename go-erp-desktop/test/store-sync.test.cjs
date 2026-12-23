@@ -504,3 +504,37 @@ test('the orders holding back a new setup are listed with where they are, and th
   assert.deepEqual(store.releaseBlockers(), { pending: 0, open: 0 });
   assert.deepEqual(store.openOrders(), []);
 });
+
+test('orders opened offline move to the dashboard only with the sync that brings the app back to it', async () => {
+  const { store } = fixture();
+  let asked = 0;
+  store.queueTicketMoves = () => { asked++; return 0; };
+  let back = false;
+  const engine = new SyncEngine({ store, api: { sync: async () => ({ results: [] }) }, token: () => 'token', intervalMs: 60000, mayMove: () => back });
+  await engine.run();
+  assert.equal(asked, 0, 'A sync through a weak line: the app still works from the device');
+  back = true;
+  await engine.run();
+  engine.stop();
+  assert.equal(asked, 1);
+});
+
+test('back on the line, a sync that hung is dropped and a new one starts at once', async () => {
+  const { store } = fixture();
+  let clock = 0;
+  let calls = 0;
+  const api = { sync: (device, token, body, signal) => {
+    if (++calls > 1) return Promise.resolve({ results: [] });
+    return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('dropped'), { status: 0 }))));
+  } };
+  const engine = new SyncEngine({ store, api, token: () => 'token', intervalMs: 60000, now: () => clock });
+  engine.run();
+  clock = 1000;
+  engine.restart();
+  assert.equal(calls, 1, 'One that has just started is left to finish');
+  clock = 20000;
+  await engine.restart();
+  engine.stop();
+  assert.equal(calls, 2);
+  assert.equal(engine.state.online, true);
+});

@@ -9,6 +9,7 @@ const { SyncEngine } = require('./sync.cjs');
 const auth = require('./auth.cjs');
 const printing = require('./printing.cjs');
 const connection = require('./connection.cjs');
+const { WaitingRequests } = require('./waiting.cjs');
 const { replayScript: deferredReplayScript } = require('./offline/deferred.cjs');
 const rules = require('./rules.cjs');
 const money = require('./money.cjs');
@@ -369,14 +370,6 @@ function layoutDashboard() {
   dashboardView.setBounds({ x: 0, y: 0, width, height: Math.max(0, height - (barShown ? BAR_HEIGHT : 0)) });
 }
 
-/**
- * Online or offline. Offline the dashboard window keeps working from the device (saved pages, the cashier page's
- * answers); the 30-second sync decides when the internet is back.
- */
-function setOfflineMode(value, reason = '') {
-  watch.set(value, reason);
-}
-
 /** What the program does when it switches (the watch below decides when). */
 function connectionChanged(value, reason) {
   console.log(`[goerp] ${new Date().toISOString().slice(11, 19)} ${value ? 'offline' : 'online'}${reason ? ': ' + reason : ''}`);
@@ -398,28 +391,32 @@ function connectionChanged(value, reason) {
 }
 
 /**
- * The app works from the device only while the dashboard cannot be reached: one request that failed or took too long,
- * a sync cut short or Windows saying the network is gone are not enough. Each makes the app ask the dashboard for a
- * small file twice, a few seconds apart; only when neither answers does it switch to the device's copy. While it
- * works from the device it asks again every few seconds and goes back to the dashboard as soon as it answers.
+ * The app works from the device only while the dashboard cannot be reached, or answers too slowly to work on: one request
+ * that failed or took too long, a sync cut short or Windows saying the network is gone are not enough. Each makes the
+ * app ask the dashboard for a small file twice, a second apart; only when neither answer comes within PROBE_TIMEOUT does
+ * it switch to the device's copy. While it works from the device it asks again every few seconds and goes back to the
+ * dashboard once it answers steadily.
  */
-const PROBE_PAUSE = Number(process.env.GOERP_PROBE_PAUSE_MS) || 5000;
+const PROBE_TIMEOUT = 2500;
+const PROBE_PAUSE = Number(process.env.GOERP_PROBE_PAUSE_MS) || 1000;
 const RECOVERY_EVERY = Number(process.env.GOERP_RECOVERY_MS) || 10000;
 
 async function dashboardAnswers() {
+  const asked = Date.now();
   try {
     const response = await require('electron').net.fetch(`${SERVER}/robots.txt?goerp=${Date.now()}`,
-      { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+      { cache: 'no-store', signal: AbortSignal.timeout(PROBE_TIMEOUT) });
     // Any answer of the site (not its gateway answering for it) means the internet and the dashboard work.
     return !connection.GATEWAY.has(response.status);
   } catch {
-    return false;
+    // A line busy with the pages' own files may hold this one back: it works as long as the pages get quick answers.
+    return waitingRequests.answeredSince(asked);
   }
 }
 
 const watch = new connection.ConnectionWatch({
   answers: dashboardAnswers, pause: PROBE_PAUSE, every: RECOVERY_EVERY, changed: connectionChanged,
-  runSync: () => { sync.run().catch(() => {}); },
+  runSync: () => { sync.restart().catch(() => {}); },
   stillOnline: (reason) => {
     console.log(`[goerp] ${new Date().toISOString().slice(11, 19)} still online (${reason})`);
     // A page the device showed in place of that one failed load goes back to the dashboard's own once it is idle.
@@ -431,6 +428,17 @@ const watch = new connection.ConnectionWatch({
 function suspectOffline(reason) {
   return watch.suspect(reason);
 }
+
+// The dashboard windows' requests that hang: the app checks the dashboard a few seconds after the click, instead of when
+// the next sync fails.
+let slowCheckedAt = 0;
+const waitingRequests = new WaitingRequests({ origin: new URL(SERVER).origin,
+  slow: (url) => {
+    // A page waits with many requests at once: one check every few seconds answers for all of them.
+    if (watch.offline || Date.now() - slowCheckedAt < 4000) return;
+    slowCheckedAt = Date.now();
+    suspectOffline('no answer yet ' + new URL(url).pathname);
+  } });
 
 // Windows whose current page came from the device's copy: reloaded from the dashboard once it is idle online.
 const fromCopy = new WeakSet();
@@ -569,6 +577,7 @@ function inlineImages(html, base) {
 function createDashboardView() {
   const dashboardSession = session.fromPartition('persist:dashboard');
   const allowed = new Set(['notifications', 'geolocation', 'clipboard-sanitized-write', 'fullscreen']);
+  waitingRequests.watch(dashboardSession.webRequest);
   dashboardSession.setPermissionRequestHandler((webContents, permission, callback) => callback(allowed.has(permission)));
   // backgroundThrottling off: new-order alerts keep sounding while the device's screens are in front.
   // The GO opening greets the person after signing in, as in a browser: the app signs the dashboard in itself, without a
@@ -651,6 +660,7 @@ function directPrintScript() {
 }
 
 function installDirectPrint(contents) {
+  if (contents && !contents.isDestroyed()) waitingRequests.loaded(contents.id);
   if (contents && !contents.isDestroyed() && sameServer(contents.getURL())) {
     contents.executeJavaScript(directPrintScript()).catch(() => {});
     contents.executeJavaScript(resendScript()).catch(() => {});
@@ -662,10 +672,11 @@ function installDirectPrint(contents) {
  * invoice's price, the sale itself) would wait for minutes and the cashier could neither finish nor print. The page's
  * own requests to the dashboard are kept, and when the app switches offline each one still waiting is sent again, now
  * answered from the device. Sales carry their operation number, so one that did reach the dashboard is not counted twice.
+ * It runs before the page's own scripts (interceptor.cjs), so the dashboard's in-place page switch goes through it too.
  */
 function resendScript() {
   return `(() => {
-    if (window.__goerpResend) return;
+    if (window.__goerpResend || window !== window.top) return;
     window.__goerpResend = true;
     const original = window.fetch.bind(window);
     const waiting = new Set();
@@ -675,7 +686,9 @@ function resendScript() {
       try { url = new URL(typeof input === 'string' || input instanceof URL ? String(input) : '', location.href); } catch (_) { return original(input, init); }
       const body = init && init.body;
       const repeatable = body == null || typeof body === 'string' || body instanceof URLSearchParams || body instanceof FormData;
-      if (url.origin !== location.origin || !repeatable) return original(input, init);
+      // A plain form of the dashboard (its page switch sends it) carries no operation number: sent once only.
+      const plainForm = !/^(GET|HEAD)$/i.test((init && init.method) || 'GET') && new Headers((init && init.headers) || {}).has('X-Dashboard-SPA');
+      if (url.origin !== location.origin || !repeatable || plainForm) return original(input, init);
       const caller = init && init.signal;
       return new Promise((resolve, reject) => {
         let done = false, controller = null;
@@ -705,11 +718,17 @@ function resendScript() {
   })()`;
 }
 
-/** The app switched offline: the dashboard windows send again what still waits (resendScript). */
+/**
+ * The app switched offline: the dashboard windows send again what still waits (resendScript), and a page still loading is
+ * asked for again, from the device.
+ */
 function resendWaiting() {
   const windows = [dashboardView && dashboardView.webContents, ...[...dashboardPopups].map((popup) => !popup.isDestroyed() && popup.webContents)];
   for (const contents of windows) {
-    if (contents && !contents.isDestroyed()) contents.executeJavaScript("window.dispatchEvent(new Event('goerp-offline'))").catch(() => {});
+    if (!contents || contents.isDestroyed()) continue;
+    const page = contents.isLoadingMainFrame() && waitingRequests.loading(contents.id);
+    if (page) contents.loadURL(page).catch(() => {});
+    else contents.executeJavaScript("window.dispatchEvent(new Event('goerp-offline'))").catch(() => {});
   }
 }
 
@@ -1024,7 +1043,8 @@ app.whenReady().then(async () => {
   backupDatabase();
   setInterval(backupDatabase, 6 * 60 * 60 * 1000);
   api = new Api({ baseUrl: SERVER, fetchImpl: (url, init) => require('electron').net.fetch(url, init) });
-  sync = new SyncEngine({ store, api, token: () => openToken(store.device()) });
+  sync = new SyncEngine({ store, api, token: () => openToken(store.device()),
+    mayMove: () => !watch.offline || watch.steadyNow });
   const origin = new URL(SERVER).origin;
   pageCache = new PageCache(path.join(app.getPath('userData'), 'dashboard-copy.sqlite'), { now });
   const stockPage = new StockOffline({ store, cache: pageCache, origin, now, kick: () => sync.kick() });
@@ -1034,7 +1054,7 @@ app.whenReady().then(async () => {
   const shiftsPage = new ShiftsOffline({ store, cache: pageCache, origin, now, kick: () => sync.kick(), services: [dinePage, deliveryPage],
     print: (html) => printing.print(BrowserWindow, html, printSettings(), { partition: 'persist:dashboard', baseURL: origin }) });
   boardPage = new OrdersBoardOffline({ store, cache: pageCache, origin, now });
-  offline = new DashboardOffline({ origin, cache: pageCache, user: sessionUser,
+  offline = new DashboardOffline({ origin, cache: pageCache, user: sessionUser, earlyScript: resendScript(),
     pages: [new TakeawayOffline({ store, origin, now, kick: () => sync.kick() }),
       new ExpensesOffline({ store, cache: pageCache, origin, now, kick: () => sync.kick() }),
       stockPage,
@@ -1061,8 +1081,7 @@ app.whenReady().then(async () => {
     // Only a finished sync says whether the dashboard answers (a starting one still carries the previous result).
     if (!status.running) {
       if (status.online === false) suspectOffline('sync: ' + (status.last_error || ''));
-      else if (status.online === true) {
-        setOfflineMode(false, 'sync');
+      else if (status.online === true && watch.synced()) {
         // The saved pages and numbers follow the dashboard with the sync (see warmUp); actions on app orders taken
         // offline reach the dashboard with it (see replayBoard).
         if (dashboardView && dashboardSignedIn) warmUp(dashboardView.webContents);
