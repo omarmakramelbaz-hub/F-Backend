@@ -812,7 +812,7 @@ class OrderBoardService
             'awaiting_confirmation'=>'بانتظار تأكيد العميل','disputed'=>'تحت المراجعة','expired'=>'انتهى البحث'][$status] ?? 'منتهي';
     }
 
-    private function payment(string $method): string
+    public function payment(string $method): string
     {
         return ['cash'=>'كاش','wallet'=>'محفظة التطبيق','card'=>'بطاقة بنكية','credit_card'=>'بطاقة بنكية',
             'mobile_wallet'=>'محفظة إلكترونية','v_cash'=>'فودافون كاش','paymob'=>'دفع إلكتروني','online'=>'بطاقة بنكية',

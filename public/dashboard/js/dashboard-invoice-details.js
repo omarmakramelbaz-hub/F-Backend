@@ -95,14 +95,15 @@
         var field = node('label'); field.appendChild(node('span', '', label('invoice_date'))); field.appendChild(input); form.appendChild(field);
         var submit = node('button', '', label('show_invoices')); submit.type = 'submit'; form.appendChild(submit);
         var today = node('button', '', label('history_today')); today.type = 'button';
-        today.addEventListener('click', function () { if (current()) options.reload(); }); form.appendChild(today);
-        form.addEventListener('submit', function (event) { event.preventDefault(); if (current() && input.reportValidity()) options.reload(1, input.value); });
+        today.addEventListener('click', function () { if (current()) options.reload(1, undefined, options.type); }); form.appendChild(today);
+        form.addEventListener('submit', function (event) { event.preventDefault(); if (current() && input.reportValidity()) options.reload(1, input.value, options.type); });
         var results = node('div', 'ih-results go-inv-results'); results.setAttribute('aria-live', 'polite'); results.setAttribute('aria-busy', 'true');
         results.appendChild(node('p', 'ih-empty', label('invoices_loading')));
-        content.replaceChildren(form, node('p', 'ih-hint', label('invoice_day_hint')), results);
+        input.title = label('invoice_day_hint');
+        content.replaceChildren(form, window.DashboardInvoiceRows.types(label, options.type, function (type) { if (current()) options.reload(1, input.value || undefined, type); }), results);
         var feedback = node('p', 'ih-feedback'); feedback.setAttribute('role', 'status');
         try {
-            var url = sameOrigin(options.endpoint(options.url, { branch: options.branch || 'all', page: options.page || 1, per_page: 500, date: options.date || undefined }));
+            var url = sameOrigin(options.endpoint(options.url, { branch: options.branch || 'all', page: options.page || 1, per_page: 500, date: options.date || undefined, type: options.type || undefined }));
             if (!url) throw new Error(label('forbidden'));
             var response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: options.signal, headers: { Accept: 'application/json' } });
             var result = await options.read(response, 'invoices_error');
@@ -124,7 +125,7 @@
                 head.appendChild(headings); table.appendChild(head);
                 items.forEach(function (item) {
                     var row = node('tr');
-                    [item.number || item.id, item.branch && item.branch.name || '—', label(item.channel || 'takeaway')].forEach(function (value) { row.appendChild(node('td', '', value)); });
+                    [item.number || item.id, item.branch && item.branch.name || '—', label(item.source || item.channel || 'takeaway')].forEach(function (value) { row.appendChild(node('td', '', value)); });
                     var when = node('td'); when.appendChild(window.DashboardInvoiceRows ? window.DashboardInvoiceRows.when(item.created_at, item.created_label) : document.createTextNode(item.created_label || item.created_at || '')); row.appendChild(when);
                     row.appendChild(node('td', '', item.payment_label || label(item.payment_method === 'mobile_wallet' ? 'wallet' : item.payment_method)));
                     row.appendChild(node('td', 'go-inv-total', options.money(item.total)));
@@ -155,7 +156,7 @@
                 ['previous', 'next'].forEach(function (direction) {
                     var button = node('button', '', label(direction)); button.type = 'button';
                     button.disabled = direction === 'previous' ? pages.page <= 1 : pages.page >= pages.last_page;
-                    button.addEventListener('click', function () { if (current()) options.reload(pages.page + (direction === 'next' ? 1 : -1), selectedDate); }); controls.appendChild(button);
+                    button.addEventListener('click', function () { if (current()) options.reload(pages.page + (direction === 'next' ? 1 : -1), selectedDate, options.type); }); controls.appendChild(button);
                 }); results.appendChild(controls);
             }
             results.appendChild(feedback);
@@ -186,11 +187,11 @@
         // Always rewrite: a page opened with an older copy of these rules keeps its <style> between pages.
         var style = document.getElementById('go-inv-rows-style');
         if (!style) { style = document.createElement('style'); style.id = 'go-inv-rows-style'; document.head.appendChild(style); }
-        var frames = ['.tp-modal', '.dp-modal', '.ph-modal'], has = function (suffix) { return frames.map(function (f) { return f + ':has(.go-inv-table)' + suffix; }).join(','); };
+        var frames = ['.tp-modal', '.dp-modal', '.ph-modal'], has = function (suffix) { return frames.map(function (f) { return f + ':has(.go-inv-table,.go-inv-types)' + suffix; }).join(','); };
         // One look in the takeaway, dining and delivery reviews: a wider window; the title, date, summary and the
         // heading row stay fixed while only the invoices scroll.
         style.textContent = has('') + '{width:min(920px,100%)!important;max-height:88vh!important;display:flex!important;flex-direction:column!important}'
-            + '.tp-modal-content:has(.go-inv-table),.dp-modal-content:has(.go-inv-table),.ph-modal-content:has(.go-inv-table){display:flex!important;flex-direction:column!important;flex:1 1 auto;min-height:0;overflow:hidden!important;gap:0!important;padding:14px!important}'
+            + '.tp-modal-content:has(.go-inv-table,.go-inv-types),.dp-modal-content:has(.go-inv-table,.go-inv-types),.ph-modal-content:has(.go-inv-table,.go-inv-types){display:flex!important;flex-direction:column!important;flex:1 1 auto;min-height:0;overflow:hidden!important;gap:0!important;padding:14px!important}'
             + '.go-inv-results{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}'
             + '.go-inv-scroll{flex:1 1 auto;min-height:0;overflow:auto!important;max-width:100%;border:1px solid #e5eaf0;border-radius:10px;background:#fff}'
             + '.go-inv-table{width:100%!important;min-width:0!important;border-collapse:separate!important;border-spacing:0;font-size:12px!important;margin:0!important}'
@@ -203,8 +204,22 @@
             + '.go-inv-table td.go-inv-actions{white-space:nowrap;min-width:0!important}'
             + '.go-inv-actions>a,.go-inv-actions>button{display:inline-flex!important;align-items:center;margin:0!important;margin-inline-end:6px!important;padding:5px 11px!important;border:1px solid #cbd5e1!important;border-radius:7px!important;background:#f1f5f9!important;color:#18314d!important;font-size:12px!important;font-weight:600;text-decoration:none!important;line-height:1.4;cursor:pointer;vertical-align:middle}'
             + '.go-inv-actions>a{background:#fff4e8!important;border-color:#f6c58f!important;color:#b85a00!important}'
+            + '.go-inv-types{display:flex;flex-wrap:wrap;gap:6px;flex:0 0 auto;margin:4px 0 12px}'
+            + '.go-inv-types>button{display:inline-flex!important;align-items:center;margin:0!important;padding:5px 14px!important;border:1px solid #cbd5e1!important;border-radius:7px!important;background:#f1f5f9!important;color:#18314d!important;font:inherit;font-size:12px!important;font-weight:600;line-height:1.4;cursor:pointer}'
+            + '.go-inv-types>button[aria-pressed=true]{background:#fff4e8!important;border-color:#f0a04b!important;color:#b85a00!important}'
             + '.go-inv-results .ih-summary,.go-inv-results .tp-history-summary{flex:0 0 auto}.go-inv-results .ih-pagination,.go-inv-results .tp-pagination{flex:0 0 auto;margin-top:8px}';
     }
     function stick() {}
-    window.DashboardInvoiceRows = { when: when, styles: styles, stick: stick };
+    // The order types above the invoices, in the look of the row buttons; the chosen one is orange.
+    function types(label, active, pick) {
+        styles();
+        var bar = document.createElement('div'); bar.className = 'go-inv-types'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', label('channel'));
+        ['', 'takeaway', 'dine', 'phone', 'app', 'whatsapp', 'website'].forEach(function (type) {
+            var button = document.createElement('button'); button.type = 'button'; button.textContent = label(type || 'all_types');
+            button.setAttribute('data-invoice-type', type); button.setAttribute('aria-pressed', String(type === (active || '')));
+            button.addEventListener('click', function () { pick(type || undefined); }); bar.appendChild(button);
+        });
+        return bar;
+    }
+    window.DashboardInvoiceRows = { when: when, styles: styles, stick: stick, types: types };
 }());
