@@ -71,6 +71,8 @@
         <link rel="stylesheet" href="{{ asset('dashboard/css/dashboard-fit.css') }}?v={{ filemtime(public_path('dashboard/css/dashboard-fit.css')) }}">
         <link rel="stylesheet" href="{{ asset('dashboard/css/go-hologram.css') }}?v={{ filemtime(public_path('dashboard/css/go-hologram.css')) }}">
         <link rel="stylesheet" href="{{ asset('dashboard/css/go-voice.css') }}?v={{ filemtime(public_path('dashboard/css/go-voice.css')) }}">
+        {{-- Last: orange buttons and bars as a see-through tint, over every other stylesheet. --}}
+        <link rel="stylesheet" href="{{ asset('dashboard/css/dashboard-soft-orange.css') }}?v={{ filemtime(public_path('dashboard/css/dashboard-soft-orange.css')) }}">
         
     <style>
     .cke_notification_warning{
