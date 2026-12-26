@@ -42,6 +42,9 @@ class SendVendorBalanceCommand extends Command
     {
             $vendors=User::where('account_type','vendor')->whereNotNull('min_wallet')->whereRaw('balance <= min_wallet / 2')->whereHas('base_resturant',function($q){
                 $q->whereNotNull(['lat','lng'])->has('resturant_products');
+                // A branch hidden from the customer app is not checked, so this nightly run never swaps
+                // 'hide' for 'disabled', a status the app still lists.
+                $q->where(fn ($s) => $s->whereNull('status')->orWhere('status', '!=', 'hide'));
                 
             })->get();
            foreach($vendors as $vendor){
