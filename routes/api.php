@@ -209,6 +209,8 @@ Route::post('/pusher/auth', function (Request $request) {
             Route::post('shipping/orders/{order}/offer/respond', [DelegateOrderController::class,'respondShippingRevision']);
             Route::post('orders/{order}/completed', [DelegateOrderController::class,'orderCompleted']);
             Route::get('/reports', [DelegateOrderController::class, 'reports']);
+            // A chat message's push, sent by the server (the courier app holds no Firebase key).
+            Route::post('chat_notify', [\App\Http\Controllers\Api\V1\Delegate\ChatPushController::class, '__invoke'])->middleware('throttle:30,1');
             Route::post('transfer/order/{order}/price',[DelegateOrderController::class,'transfer_order_price']);
         });
     
