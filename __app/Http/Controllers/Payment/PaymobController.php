@@ -53,7 +53,7 @@ $token = $json['token'];
         ]);
 
         $json_final=$response_final->json();
-        $json['token'] = 'Token egy_sk_live_71b7c9d07765512751d560dd95ae32c68b5324fca323bdeace5098ffee2bd0a3';
+        $json['token'] = 'Token '.config('go_payments.secret_key');
          if (isset($json_final['message']) && $json_final['message'] === 'duplicate') {
             //  dd($json_final);
             // Fetch existing order details from Paymob
@@ -131,9 +131,9 @@ $token = $json['token'];
                 'intention_order_id' => $intention_order_id,
             ]);
             if(auth('api')->check()){
-            return $this->successResponse(['order_id' => $order->id ,'link' => 'https://accept.paymob.com/unifiedcheckout/?publicKey=egy_pk_live_dJsMt2Cx3qwi11KgJlNmXpoQnouGYyyX&clientSecret='.$client_secret],__('api.wallet charge successfully'));
+            return $this->successResponse(['order_id' => $order->id ,'link' => 'https://accept.paymob.com/unifiedcheckout/?publicKey='.config('go_payments.public_key').'&clientSecret='.$client_secret],__('api.wallet charge successfully'));
             }
-            return redirect('https://accept.paymob.com/unifiedcheckout/?publicKey=egy_pk_live_dJsMt2Cx3qwi11KgJlNmXpoQnouGYyyX&clientSecret='.$client_secret);
+            return redirect('https://accept.paymob.com/unifiedcheckout/?publicKey='.config('go_payments.public_key').'&clientSecret='.$client_secret);
                 
         }
        

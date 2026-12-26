@@ -68,10 +68,11 @@ class PaymobController extends Controller
         $amountDecimal = intdiv($amountCents, 100) . '.'
             . str_pad((string) ($amountCents % 100), 2, '0', STR_PAD_LEFT);
 
-        // These placeholders are filled privately from the exact guarded live
-        // baseline, never from package contents, output, or request parameters.
-        $paymobAuthorization = 'Token egy_sk_live_71b7c9d07765512751d560dd95ae32c68b5324fca323bdeace5098ffee2bd0a3';
-        $paymobPublicKey = 'egy_pk_live_dJsMt2Cx3qwi11KgJlNmXpoQnouGYyyX';
+        // The keys live in the server settings only (PAYMOB_SECRET_KEY / PAYMOB_PUBLIC_KEY), never in the code.
+        $paymobSecretKey = preg_replace('/^Token\s+/i', '', trim((string) config('go_payments.secret_key')));
+        $paymobPublicKey = trim((string) config('go_payments.public_key'));
+        if ($paymobSecretKey === '' || $paymobPublicKey === '') return $failure('gateway_unavailable', 503);
+        $paymobAuthorization = 'Token ' . $paymobSecretKey;
         $names = preg_split('/\s+/', trim((string) $user->name), 2);
         $firstName = $names[0] ?? 'NA';
         $lastName = $names[1] ?? $firstName;
