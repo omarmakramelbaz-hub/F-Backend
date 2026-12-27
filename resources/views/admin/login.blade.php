@@ -8,7 +8,7 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $settings->site_name }}</title>
-    <link rel="icon" type="image/png" href="{{ asset('dashboard/branding/fasakhansta-logo-transparent.png') }}">
+    <link rel="icon" type="image/png" href="{{ asset('dashboard/branding/go-erp-icon.png') }}">
     <link rel="stylesheet" href="{{ url('dashboard') }}/plugins/fontawesome-free/css/all.min.css">
     <link rel="stylesheet" href="{{ url('dashboard') }}/dist/css/adminlte.min.css">
     @if(!config('desktop_dashboard.local'))
