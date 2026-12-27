@@ -76,3 +76,14 @@ test('one heavy page is not a weak line: while other answers come quickly nothin
   fire();
   assert.deepEqual(slow, [ORIGIN + '/admin/reports']);
 });
+
+test('a page this device answers is not an answer of the dashboard', () => {
+  const { clock, requests, listeners, start } = fixture();
+  const asked = clock.now;
+  start({ id: 1, url: ORIGIN + '/admin/takeaway', resourceType: 'mainFrame' });
+  listeners.onResponseStarted({ id: 1, statusCode: 200, responseHeaders: { 'X-GO-ERP-Copy': ['device'] } });
+  assert.equal(requests.answeredSince(asked), false, 'The line may be dead: the app must be able to go offline');
+  start({ id: 2, url: ORIGIN + '/admin/takeaway', resourceType: 'mainFrame' });
+  listeners.onResponseStarted({ id: 2, statusCode: 200, responseHeaders: { 'Content-Type': ['text/html'] } });
+  assert.equal(requests.answeredSince(asked), true);
+});
