@@ -59,6 +59,8 @@ return [
     ],
 
     'maps' => [
+        // Address searches a day for the customer app; Google's Geocoding is free up to 10,000 a month.
+        'app_search_daily_limit' => env('APP_PLACE_SEARCH_DAILY_LIMIT', 150),
         // Enable only after approval to send address queries/coordinates to these providers.
         'phone_open_enabled' => env('PHONE_OPEN_MAPS_ENABLED', false),
         'photon_url' => env('PHONE_PHOTON_URL', 'https://photon.komoot.io/api/'),

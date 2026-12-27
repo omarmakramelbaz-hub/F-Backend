@@ -85,6 +85,8 @@ Route::group(['namespace'  => 'Api',  'middleware' => ['CheckLang']], function (
     Route::get('/coupon_wheels', [CouponWheelController::class, 'coupon_wheels']);
     // The customer app's forced update: the lowest version allowed per platform and its store link.
     Route::get('/app-version', [\App\Http\Controllers\Api\V1\Home\AppVersionController::class, 'show'])->middleware('throttle:60,1');
+    // Address search of the customer app, through the server's key.
+    Route::get('/places/search', [\App\Http\Controllers\Api\V1\Home\PlaceSearchController::class, 'index'])->middleware('throttle:20,1');
     Route::get('/daily-advertising', [MainController::class, 'dailyAdvertising']);
 
     Route::get('/go-stores/order-capabilities', [\App\Http\Controllers\Api\V1\GoStores\OrderController::class, 'capabilities']);
