@@ -84,9 +84,7 @@ class AddressController extends Controller
     private function attachArea($address): void
     {
         try {
-            $city_name = trim((string) getCityName($address->lat, $address->lng));
-            if ($city_name === '') return;
-            $area = Area::where('title_ar', 'like', '%' . $city_name . '%')->orWhere('title_en', 'like', '%' . $city_name . '%')->first();
+            $area = Area::ofPoint($address->lat, $address->lng);
             if ($area) {
                 $address->area_id = $area->id;
                 $address->save();

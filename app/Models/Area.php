@@ -10,6 +10,14 @@ class Area extends Model
     use HasFactory;
     protected $guarded=[];
 
+    /** The area of a map point, or null when its city is unknown: an empty name must never match the first area. */
+    public static function ofPoint($lat, $lng): ?self
+    {
+        $city = trim((string) getCityName($lat, $lng));
+        if ($city === '') return null;
+        return self::where('title_ar', 'like', '%' . $city . '%')->orWhere('title_en', 'like', '%' . $city . '%')->first();
+    }
+
     public function parent(){
       return $this->belongsTo(Area::class,'parent_id');
     }

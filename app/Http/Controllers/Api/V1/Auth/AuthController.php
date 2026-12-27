@@ -113,9 +113,7 @@ class AuthController extends Controller {
         $id = auth('api')->user()->id;
         $user = $this->authRepository->update($id,$userDetails);
         \Log::info('ffff');
-        $city_name = getCityName($userDetails['lat'],$userDetails['lng']);         
-
-        $area = Area::where('title_ar', 'like', '%' . $city_name . '%')->orWhere('title_en', 'like', '%' . $city_name . '%')->first();
+        $area = Area::ofPoint($userDetails['lat'], $userDetails['lng']);
         if($area){
             $user = User::find($id);
             $user->area_id = $area->id;

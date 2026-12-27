@@ -17,58 +17,27 @@ function generateRandomCode(){
     return rand(0,99999);
 }
 
- use GuzzleHttp\Client;
 use Illuminate\Support\Facades\Http;
 
- function getCitiesInCountry()
-    {
-        $cities = [];
-        $nextPageToken = null;
-
-        do {
-            $response = Http::get('https://maps.googleapis.com/maps/api/place/textsearch/json', [
-                'query' => 'city in Egypt',
-                'key' => 'AIzaSyBDfirv6d7BiO-9YnsU5zCHEn9iM9iNtuM',
-                'pagetoken' => $nextPageToken,
-            ]);
-
-            $data = $response->json();
-
-            foreach ($data['results'] as $result) {
-                if (isset($result['formatted_address'])) {
-                    $addressComponents = $result['address_components'];
-                    foreach ($addressComponents as $component) {
-                        if (in_array('locality', $component['types'])) {
-                            $cities[] = $component['long_name'];
-                        }
-                    }
-                }
-            }
-
-            $nextPageToken = $data['next_page_token'] ?? null;
-
-            // Sleep to avoid hitting the API rate limit
-            sleep(2);
-        } while ($nextPageToken);
-
-        return array_unique($cities);
-    }
-
 function getCityName($latitude,$longitude){
-    $client = new Client();
                         $ignoreWords = ['ثان','مركز' ,'مدينة','قسم', 'اول','أول'];
 
        $url = 'https://maps.googleapis.com/maps/api/geocode/json';
-        $response = $client->get($url, [
-            'query' => [
+        $key = trim((string) config('services.maps.server_key'));
+        if ($key === '' || !is_numeric($latitude) || !is_numeric($longitude)) return null;
+        try {
+            $data = Http::withOptions(['connect_timeout' => 3])->timeout(5)->get($url, [
                 'latlng' => "{$latitude},{$longitude}",
-                'key' => 'AIzaSyBDfirv6d7BiO-9YnsU5zCHEn9iM9iNtuM',
+                'key' => $key,
                 'language' => 'ar' // Request results in Arabic
-            ]
-        ]);
-        
-        $data = json_decode($response->getBody()->getContents(), true);
-        if ($data['status'] === 'OK') {
+            ])->json();
+        } catch (\Throwable $e) {
+            // The message can carry the address and the key.
+            \Log::warning('City lookup unavailable', ['error_class' => get_class($e)]);
+            return null;
+        }
+        if (!is_array($data)) return null;
+        if (($data['status'] ?? '') === 'OK') {
             foreach ($data['results'] as $result) {
                 // dd($result['address_components']);
                 foreach ($result['address_components'] as $component) {
@@ -236,36 +205,5 @@ function permissionArrayLoop(){
     $permissions = ['admin','role','home','banner','wallet','feature','setting','support_contact','coupon_wheel','areas','paymob','fcm_notification','slidear','resturant_owner','vendor','delegate','user','contract','category','product','resturant','pending_vendor' , 'question_answer','contact','order','report'];
     return $permissions;
 }
- function shorten_URL ($longUrl) {
-  $key = 'AIzaSyCiHHQPjy6oeKoN9H-j1LNEBZnwIu7n1pQ';
-  $url = 'https://firebasedynamiclinks.googleapis.com/v1/shortLinks?key=' . $key;
-  $data = array(
-     "dynamicLinkInfo" => array(
-        "dynamicLinkDomain" => "freshcoupnn.page.link",
-        "link" => $longUrl
-     )
-  );
-
-  $headers = array('Content-Type: application/json');
-
-  $ch = curl_init ();
-  curl_setopt ( $ch, CURLOPT_URL, $url );
-  curl_setopt ( $ch, CURLOPT_POST, true );
-  curl_setopt ( $ch, CURLOPT_HTTPHEADER, $headers );
-  curl_setopt ( $ch, CURLOPT_RETURNTRANSFER, true );
-  curl_setopt ( $ch, CURLOPT_POSTFIELDS, json_encode($data) );
-
-  $data = curl_exec ( $ch );
-  curl_close ( $ch );
-
-  $short_url = json_decode($data);
-  if(isset($short_url->error)){
-      return $short_url->error->message;
-  } else {
-      return $short_url->shortLink;
-  }
-
-}
-
 
 ?>

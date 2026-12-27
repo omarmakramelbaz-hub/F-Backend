@@ -38,8 +38,7 @@ trait HomeTraits
             $latitude = request('lat');
             $longitude = request('lng');
 
-            $city_name = getCityName($latitude, $longitude);
-            $area = Area::where('title_ar', 'LIKE', '%' . $city_name . '%')->orWhere('title_en', 'LIKE', '%' . $city_name . '%')->first();
+            $area = Area::ofPoint($latitude, $longitude);
 
             $restaurantAreas = \App\Models\ResturantArea::whereNotNull('lat')
                 ->whereNotNull('lng')
