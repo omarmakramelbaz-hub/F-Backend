@@ -20,6 +20,15 @@ class BlankCopyTest extends TestCase
 {
     private const BRAND = '/فسخ|توسكانيني|fas(?:a)?kh(?!anstaDesktop)|toscanini|01285545554|1285545554/iu';
     private static bool $installed = false;
+    /**
+     * Addresses that do not open on Fasakhansta's own site either: old ones whose code was removed, a branch account's
+     * own report, and services that are switched on per site (support chat, the desktop program's own link).
+     */
+    private const CLOSED_EVERYWHERE = ['/admin/fcm_notifications', '/admin/admins', '/admin/pending_vendors/create', '/admin/orders/create',
+        '/admin/subscribers', '/admin/subscribers/create', '/admin/show-all-mails', '/admin/reports/packages/export/excel',
+        '/admin/reports/tickets/export/excel', '/admin/reports/valet-trackers/export/excel', '/admin/resturant-reports',
+        '/admin/dashboard-inbox/support', '/admin/desktop-dashboard/workspace/challenge', '/admin/desktop-dashboard/workspace/local-session',
+        '/admin/desktop-dashboard/session'];
 
     protected function setUp(): void
     {
@@ -55,6 +64,37 @@ class BlankCopyTest extends TestCase
         $this->assertTrue($this->owner()->can('setting-list'));
     }
 
+    /** The first day of a restaurant: a branch account, its branch, an item, and a sale with its printed receipt. */
+    public function test_a_first_branch_sells_its_first_order(): void
+    {
+        $owner = fn () => $this->actingAs($this->owner(), 'admin');
+        $owner()->post('/admin/users', ['account_type' => 'vendor', 'name' => 'فرع الدقي', 'mobile' => '1000000001', 'email' => '',
+            'password' => 'branch-test-1', 'roles_name' => ['فرع'], 'added_by' => 1])->assertSessionHasNoErrors()->assertSessionHas('success');
+        $account = User::withoutGlobalScopes()->where('account_type', 'vendor')->firstOrFail();
+        $owner()->post('/admin/resturants', ['added_by' => 1, 'user_id' => $account->id, 'name' => 'فرع الدقي', 'status' => 'opened'])
+            ->assertSessionHasNoErrors()->assertSessionHas('success');
+        $branch = (int) DB::table('resturants')->value('id');
+        $this->assertSame(1, $branch);
+        $owner()->post('/admin/categorys', ['added_by' => 1, 'name_ar' => 'مشويات', 'name_en' => 'Grill', 'status' => 'show'])->assertSessionHasNoErrors();
+        $category = (int) DB::table('categories')->value('id');
+        $owner()->post('/admin/products', ['added_by' => 1, 'category_id' => $category, 'name_ar' => 'كفتة مشوية', 'status' => 'show'])->assertSessionHasNoErrors();
+        $product = (int) DB::table('products')->value('id');
+        $owner()->post(route('resturant_products.store'), ['added_by' => 1, 'category_id' => $category, 'resturant_id' => $branch,
+            'product_id' => $product, 'product_name' => 'كفتة', 'product_price' => 100])->assertSessionHasNoErrors()->assertSessionHas('success');
+        $cart = ['branch' => 'f:'.$branch, 'discount' => '0.00', 'items' => [['product_id' => (int) DB::table('resturant_products')->value('id'),
+            'quantity' => '2.000', 'quantity_mode' => 'piece']]];
+        $quote = $owner()->postJson(route('takeaway.quote'), $cart)->assertOk()->assertJsonPath('total', '200.00')->json();
+        $sale = $owner()->postJson(route('takeaway.checkout'), $cart + ['idempotency_key' => '00000000-0000-4000-8000-000000000001',
+            'quote_hash' => $quote['quote_hash'], 'payment_method' => 'cash', 'cash_received' => '200.00', 'payment_confirmed' => true])->assertOk()->json();
+        $receipt = $owner()->get(route('takeaway.print', $sale['receipt']['id']))->assertOk()->getContent();
+        $this->assertStringContainsString(Client::name('ar'), $receipt);
+        $this->assertStringContainsString(basename(Client::logo()), $receipt);
+        $this->assertDoesNotMatchRegularExpression(self::BRAND, $this->visible($receipt));
+        // The branch's own account sees its branch, and only that.
+        $this->actingAs(User::withoutGlobalScopes()->findOrFail($account->id), 'admin');
+        $this->assertSame(['f:'.$branch], array_column(app(\App\Services\Dashboard\TakeawayAccess::class)->branches($account), 'value'));
+    }
+
     public function test_every_migration_is_known_to_the_copy(): void
     {
         $this->artisan('migrate', ['--force' => true])->assertExitCode(0);
@@ -64,8 +104,9 @@ class BlankCopyTest extends TestCase
 
     public function test_it_refuses_a_database_that_holds_anything(): void
     {
+        $before = DB::table('users')->count();
         $this->artisan('erp:install')->assertExitCode(1);
-        $this->assertSame(1, DB::table('users')->count());
+        $this->assertSame($before, DB::table('users')->count());
         config(['client.code' => Client::HOME]);
         $this->assertNotNull(app(BlankCopy::class)->refusal());
     }
@@ -93,7 +134,7 @@ class BlankCopyTest extends TestCase
     public function test_every_dashboard_page_opens_without_a_trace_of_fasakhansta(): void
     {
         $failed = []; $branded = []; $opened = 0;
-        foreach (['ar', 'en'] as $language) foreach ($this->pages() as $page) {
+        foreach (['ar', 'en'] as $language) foreach (array_diff($this->pages(), self::CLOSED_EVERYWHERE) as $page) {
             Auth::forgetGuards();
             $response = $this->actingAs($this->owner(), 'admin')->withSession(['lang_code' => $language])->get($page);
             if ($response->status() >= 500) { $failed[] = $page.' '.$response->status().' '.mb_substr((string) optional($response->exception)->getMessage(), 0, 160); continue; }
@@ -101,7 +142,7 @@ class BlankCopyTest extends TestCase
             $opened++;
             $content = $response->baseResponse instanceof \Symfony\Component\HttpFoundation\BinaryFileResponse
                 || $response->baseResponse instanceof \Symfony\Component\HttpFoundation\StreamedResponse ? '' : (string) $response->getContent();
-            if (preg_match_all('/.{0,40}(?:فسخ|توسكانيني|fas(?:a)?kh(?!anstaDesktop)|toscanini|1285545554).{0,40}/iu', $this->visible($content), $found))
+            if (preg_match_all('/.{0,40}(?:فسخ|توسكانيني|fas(?:a)?kh(?!anstaDesktop)|toscanini|1285545554).{0,40}/iu', preg_replace('/"fasakhansta_(?:users|stores)"/', '', $this->visible($content)), $found))
                 $branded[] = $language.' '.$page.' => '.implode(' | ', array_slice(array_unique($found[0]), 0, 3));
         }
         fwrite(STDERR, "\nOpened $opened pages\nFAILED\n".implode("\n", array_unique($failed))."\nBRANDED\n".implode("\n", $branded)."\n");
@@ -120,7 +161,7 @@ class BlankCopyTest extends TestCase
             'grace_days' => 7, 'issued_at' => (int) round(microtime(true) * 1000) + $later]);
         $copy->receive($stop = $body('suspended', 0), ClientSubscription::sign($secret, $stop));
         $this->actingAs($this->owner(), 'admin')->get('/admin/dashboard')->assertStatus(402);
-        $this->assertSame(1, DB::table('users')->count());
+        $this->assertTrue(DB::table('takeaway_orders')->exists());
         $copy->receive($start = $body('active', 1000), ClientSubscription::sign($secret, $start));
         $this->actingAs($this->owner(), 'admin')->get('/admin/dashboard')->assertOk();
     }

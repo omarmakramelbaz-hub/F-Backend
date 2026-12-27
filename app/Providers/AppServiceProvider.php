@@ -58,6 +58,11 @@ class AppServiceProvider extends ServiceProvider
     public function register()
     {
         \App\Support\Client::configure();
+        if (!\App\Support\Client::isHome()) $this->app->extend('translator', function ($translator) {
+            $named = new \App\Support\ClientTranslator($translator->getLoader(), $translator->getLocale());
+            $named->setFallback($translator->getFallback());
+            return $named;
+        });
         // MySQL connections remember which tables and columns they have, instead of asking the database on every
         // check (App\Database\SchemaMemory): those questions were 44% of the live database's statements.
         \Illuminate\Database\Connection::resolverFor('mysql', fn ($connection, $database, $prefix, $config) =>

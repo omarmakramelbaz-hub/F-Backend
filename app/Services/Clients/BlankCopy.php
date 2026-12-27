@@ -107,6 +107,9 @@ class BlankCopy
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $role = Role::create(['name' => 'Super Admin', 'guard_name' => 'admin']);
         $role->syncPermissions(Permission::where('guard_name', 'admin')->get());
+        // What a branch's own account needs; the owner changes it, or adds others, on the roles page.
+        Role::create(['name' => 'فرع', 'guard_name' => 'admin'])->syncPermissions(
+            Permission::where('guard_name', 'admin')->whereIn('name', ['home-list', 'order-list', 'product-list', 'report-list'])->get());
         return $role;
     }
 }

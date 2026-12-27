@@ -34,7 +34,7 @@
               </div>
               <div class="form-group col-sm-12">
                 <label for="message">نص الرسالة (اختياري)</label>
-                <textarea name="message" id="message" rows="2" maxlength="300" class="form-control @error('message') is-invalid @enderror" placeholder="{{ \App\Services\App\AppUpdatePolicy::DEFAULT_MESSAGE }}">{{ old('message', $values['message']) }}</textarea>
+                <textarea name="message" id="message" rows="2" maxlength="300" class="form-control @error('message') is-invalid @enderror" placeholder="{{ \App\Support\Client::text(\App\Services\App\AppUpdatePolicy::DEFAULT_MESSAGE) }}">{{ old('message', $values['message']) }}</textarea>
                 @error('message')<div class="invalid-feedback">{{ $message }}</div>@enderror
               </div>
             </div>

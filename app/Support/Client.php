@@ -46,8 +46,8 @@ final class Client
     /** A text written for Fasakhansta, with this restaurant's name in it. */
     public static function text(string $text): string
     {
-        return self::isHome() ? $text : str_replace(['فسخانستا', 'فسخانينجا', 'Fasakhansta', 'FASAKHANSTA'],
-            [self::name('ar'), self::name('ar'), self::name('en'), self::name('en')], $text);
+        return self::isHome() ? $text : preg_replace(['/فسخانستا|فسخانينجا/u', '/fasakhansta|faskhansta|faskhanista|faskhaninja|fasakha ninja/i'],
+            [addcslashes(self::name('ar'), '\\$'), addcslashes(self::name('en'), '\\$')], $text);
     }
 
     /**
