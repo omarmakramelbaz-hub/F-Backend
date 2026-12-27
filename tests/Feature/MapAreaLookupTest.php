@@ -45,6 +45,39 @@ class MapAreaLookupTest extends TestCase
         $this->assertNull(Area::ofPoint(31.04, 31.37));
     }
 
+    /** @dataProvider spellings */
+    public function test_the_area_is_found_however_google_spells_it(string $google, ?string $area): void
+    {
+        DB::table('areas')->insert([['id' => 3, 'title_ar' => 'قسم البساتين', 'title_en' => 'Al Basatin'], ['id' => 17, 'title_ar' => 'مدينة القاهرة الجديدة', 'title_en' => 'New Cairo'],
+            ['id' => 35, 'title_ar' => 'طره', 'title_en' => 'Tura'], ['id' => 59, 'title_ar' => 'مدينة ٦ أكتوبر', 'title_en' => 'Sixth of October'], ['id' => 89, 'title_ar' => 'حدائق اكتوبر', 'title_en' => 'October Gardens'],
+            ['id' => 147, 'title_ar' => 'تمى الآمديد', 'title_en' => 'Timay'], ['id' => 193, 'title_ar' => 'المحلة الكبرى', 'title_en' => 'Al Mahalla Al Kobra'], ['id' => 20, 'title_ar' => 'القنطرة شرق', 'title_en' => 'Qantara Sharq'],
+            ['id' => 399, 'title_ar' => '، المنصورة،', 'title_en' => '، المنصورة،'], ['id' => 402, 'title_ar' => 'التجمع الاول', 'title_en' => 'eltagamoa 1']]);
+        $this->google($this->city($google));
+        $found = Area::ofPoint(30.0, 31.0);
+        $this->assertSame($area, $found ? $found->title_ar : null);
+    }
+
+    public function spellings(): array
+    {
+        return array_map(null, ['قسم أولى القاهرة الجديدة', 'تالت القاهره الجديده', 'المحله الكبرى', 'أول المحلة الكبرى', 'مركز المحلة الكبرى', 'قسم ثالث 6 أكتوبر', 'حدائق أكتوبر', 'El Basatin', 'طرة', 'تمى الامديد', '، المنصورة،', 'التجمع الأول', 'التجمع', 'الطالبية', 'القنطرة'],
+            ['مدينة القاهرة الجديدة', 'مدينة القاهرة الجديدة', 'المحلة الكبرى', 'المحلة الكبرى', 'المحلة الكبرى', 'مدينة ٦ أكتوبر', 'حدائق اكتوبر', 'قسم البساتين', 'طره', 'تمى الآمديد', 'المنصورة', 'التجمع الاول', null, null, null]);
+    }
+
+    /** The daily ads failed with an error 500 when the area of the customer was unknown. */
+    public function test_the_daily_ads_are_empty_in_an_unknown_area(): void
+    {
+        foreach (['advertisings' => ['resturant_id', 'from_date', 'to_date'], 'resturants' => ['area_id', 'deleted_at'], 'resturant_areas' => ['resturant_id', 'area_id']] as $table => $columns) {
+            Schema::dropIfExists($table);
+            Schema::create($table, function (Blueprint $t) use ($columns) { $t->id(); foreach ($columns as $c) $t->string($c)->nullable(); $t->timestamps(); });
+        }
+        $this->google($this->city('الطالبية'));
+        request()->merge(['lat' => 30.0, 'lng' => 31.0]);
+        $answer = app(\App\Http\Controllers\Api\V1\Home\MainController::class)->dailyAdvertising();
+        $this->assertSame(200, $answer->getStatusCode());
+        $this->assertSame([], $answer->getData(true)['data']);
+        foreach (['advertisings', 'resturants', 'resturant_areas'] as $table) Schema::dropIfExists($table);
+    }
+
     public function test_a_google_failure_does_not_break_the_request(): void
     {
         Http::fake(fn () => throw new \Illuminate\Http\Client\ConnectionException('offline'));

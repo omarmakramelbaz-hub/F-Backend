@@ -20,8 +20,6 @@ function generateRandomCode(){
 use Illuminate\Support\Facades\Http;
 
 function getCityName($latitude,$longitude){
-                        $ignoreWords = ['ثان','مركز' ,'مدينة','قسم', 'اول','أول'];
-
        $url = 'https://maps.googleapis.com/maps/api/geocode/json';
         $key = trim((string) config('services.maps.server_key'));
         if ($key === '' || !is_numeric($latitude) || !is_numeric($longitude)) return null;
@@ -45,23 +43,11 @@ function getCityName($latitude,$longitude){
                     if (in_array('locality', $component['types'])) {
                         $text = ($component['long_name']);
 
-// Remove words
-$filteredText = str_replace($ignoreWords, '', $text);
-
-// Optionally, you may want to clean up extra spaces
-$area = preg_replace('/\s+/', ' ', trim($filteredText));
-
-                        return $area;
+                        return \App\Models\Area::plainName($text);
                     }elseif (in_array('administrative_area_level_2', $component['types'])) {
                         $text = ($component['long_name']);
 
-// Remove words
-$filteredText = str_replace($ignoreWords, '', $text);
-
-// Optionally, you may want to clean up extra spaces
-$area = preg_replace('/\s+/', ' ', trim($filteredText));
-
-                        return $area;
+                        return \App\Models\Area::plainName($text);
                     }
                 }
             }

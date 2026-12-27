@@ -65,8 +65,7 @@ class ResturantController extends Controller {
 
         $city_name = trim((string) $city_name);
         // Without a city the branch keeps its area.
-        $area = $city_name === '' ? Area::find($resturant->area_id)
-            : Area::where('title_ar', 'like', '%' . $city_name . '%')->orWhere('title_en', 'like', '%' . $city_name . '%')->first();
+        $area = $city_name === '' ? Area::find($resturant->area_id) : Area::named($city_name);
         if(!$area && $city_name !== ''){
             
             $area = Area::create([
