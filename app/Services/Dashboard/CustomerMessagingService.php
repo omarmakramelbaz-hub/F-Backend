@@ -24,7 +24,7 @@ class CustomerMessagingService
     private ?array $rawTemplateCache = null;
 
     /** Meta accepts small letters, digits and underscores; Fasakhansta's names are the ones already approved there. */
-    private static function feedbackTemplate(): string { return str_replace('-', '_', \App\Support\Client::code()).self::FEEDBACK_TEMPLATE_SUFFIX; }
+    private static function feedbackName(): string { return str_replace('-', '_', \App\Support\Client::code()).self::FEEDBACK_TEMPLATE_SUFFIX; }
     private static function marketingPrefix(): string { return str_replace('-', '_', \App\Support\Client::code()).self::MARKETING_TEMPLATE_SUFFIX; }
 
     public function __construct(?callable $transport = null, ?callable $authorizer = null,
@@ -91,7 +91,7 @@ class CustomerMessagingService
         $cfg = $this->cfg();
         // This operation only provisions the established two-field order feedback contract.
         if (($cfg['feedback_parameters'] ?? []) !== ['source_id', 'branch']) throw new HttpException(422, 'FEEDBACK_TEMPLATE_CONFIGURATION_INVALID');
-        $raw = ['name' => self::feedbackTemplate(), 'language' => self::FEEDBACK_TEMPLATE_LANGUAGE,
+        $raw = ['name' => self::feedbackName(), 'language' => self::FEEDBACK_TEMPLATE_LANGUAGE,
             'category' => 'UTILITY', 'status' => 'PENDING',
             'components' => [['type' => 'BODY', 'text' => $this->feedbackBody($cfg),
                 'example' => ['body_text' => [['PH301-S48-0044', 'شبرا الخيمة']]]]]];
@@ -562,7 +562,7 @@ class CustomerMessagingService
         $cfg = $this->cfg();
         // The current text's template takes over by itself as soon as Meta approves it.
         try {
-            $current = $this->template(self::feedbackTemplate(), self::FEEDBACK_TEMPLATE_LANGUAGE, 'UTILITY');
+            $current = $this->template(self::feedbackName(), self::FEEDBACK_TEMPLATE_LANGUAGE, 'UTILITY');
             if ($this->feedbackMatches($current, $cfg, false)) return $current;
         } catch (\Throwable $error) {}
         $template = $this->template((string) ($cfg['feedback_template_name'] ?? ''), (string) ($cfg['feedback_language'] ?? 'ar'), 'UTILITY');
@@ -702,7 +702,7 @@ class CustomerMessagingService
 
     private function feedbackSetupUnavailable(?string $reason): array
     {
-        return ['state' => 'unavailable', 'name' => self::feedbackTemplate(), 'language' => self::FEEDBACK_TEMPLATE_LANGUAGE,
+        return ['state' => 'unavailable', 'name' => self::feedbackName(), 'language' => self::FEEDBACK_TEMPLATE_LANGUAGE,
             'category' => 'UTILITY', 'template_status' => null, 'reason' => $reason ?? 'TEMPLATE_LOOKUP_UNAVAILABLE',
             'matches' => [], 'can_prepare' => false];
     }
@@ -721,7 +721,7 @@ class CustomerMessagingService
         foreach ($rawTemplates as $raw) {
             $value = $this->validateTemplate($raw, false);
             $compatible = $value !== null && $this->feedbackMatches($value, $cfg, false);
-            $isFixed = is_array($raw) && ($raw['name'] ?? null) === self::feedbackTemplate()
+            $isFixed = is_array($raw) && ($raw['name'] ?? null) === self::feedbackName()
                 && ($raw['language'] ?? null) === self::FEEDBACK_TEMPLATE_LANGUAGE;
             if ($isFixed) {
                 if (!$compatible) {
