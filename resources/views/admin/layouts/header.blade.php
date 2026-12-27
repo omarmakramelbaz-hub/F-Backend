@@ -8,7 +8,7 @@
     <!-- Tell the browser to be responsive to screen width -->
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <!-- Font Awesome -->
-    <link rel="icon" type="image/png" href="{{ asset('dashboard/branding/fasakhansta-logo-transparent.png') }}">
+    <link rel="icon" type="image/png" href="{{ asset('dashboard/branding/go-erp-icon.png') }}">
     <meta name="csrf-token" content="{{ csrf_token() }}" />
     <script src="{{ asset('dashboard/js/dashboard-spa.js') }}?v={{ filemtime(public_path('dashboard/js/dashboard-spa.js')) }}"></script>
     <script src="{{ asset('dashboard/js/desktop-client.js') }}?v={{ filemtime(public_path('dashboard/js/desktop-client.js')) }}" defer></script>
