@@ -85,7 +85,8 @@ class BlankCopyTest extends TestCase
             'quantity' => '2.000', 'quantity_mode' => 'piece']]];
         $quote = $owner()->postJson(route('takeaway.quote'), $cart)->assertOk()->assertJsonPath('total', '200.00')->json();
         $sale = $owner()->postJson(route('takeaway.checkout'), $cart + ['idempotency_key' => '00000000-0000-4000-8000-000000000001',
-            'quote_hash' => $quote['quote_hash'], 'payment_method' => 'cash', 'cash_received' => '200.00', 'payment_confirmed' => true])->assertOk()->json();
+            'quote_hash' => $quote['quote_hash'], 'payment_method' => 'cash', 'cash_received' => '200.00', 'payment_confirmed' => true,
+            'customer_phone' => '01012345678', 'service_consent' => true])->assertOk()->json();
         $receipt = $owner()->get(route('takeaway.print', $sale['receipt']['id']))->assertOk()->getContent();
         $this->assertStringContainsString(Client::name('ar'), $receipt);
         $this->assertStringContainsString(basename(Client::logo()), $receipt);
@@ -137,8 +138,8 @@ class BlankCopyTest extends TestCase
         foreach (['ar', 'en'] as $language) foreach (array_diff($this->pages(), self::CLOSED_EVERYWHERE) as $page) {
             Auth::forgetGuards();
             $response = $this->actingAs($this->owner(), 'admin')->withSession(['lang_code' => $language])->get($page);
-            if ($response->status() >= 500) { $failed[] = $page.' '.$response->status().' '.mb_substr((string) optional($response->exception)->getMessage(), 0, 160); continue; }
-            if ($response->status() !== 200) continue;
+            if ($response->getStatusCode() >= 500) { $failed[] = $page.' '.$response->getStatusCode().' '.mb_substr((string) optional($response->exception ?? null)->getMessage(), 0, 160); continue; }
+            if ($response->getStatusCode() !== 200) continue;
             $opened++;
             $content = $response->baseResponse instanceof \Symfony\Component\HttpFoundation\BinaryFileResponse
                 || $response->baseResponse instanceof \Symfony\Component\HttpFoundation\StreamedResponse ? '' : (string) $response->getContent();
