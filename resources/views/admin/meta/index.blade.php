@@ -11,7 +11,7 @@
 <div class="content-wrapper wa-inbox-wrapper">
 <main id="meta-message-hub" class="wa-inbox meta-message-hub" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}" aria-labelledby="meta-message-hub-title">
     <header class="wa-inbox-heading">
-        <div class="wa-inbox-brand"><span class="wa-inbox-icon"><i class="fas fa-comments" aria-hidden="true"></i></span><div><h1 id="meta-message-hub-title">{{ $waInbox['labels']['title'] }}</h1><p>{{ app()->getLocale() === 'ar' ? 'فسخانستا · واتساب / ماسنجر / إنستجرام' : 'Fasakhansta · WhatsApp / Messenger / Instagram' }}</p></div></div>
+        <div class="wa-inbox-brand"><span class="wa-inbox-icon"><i class="fas fa-comments" aria-hidden="true"></i></span><div><h1 id="meta-message-hub-title">{{ $waInbox['labels']['title'] }}</h1><p>{{ \App\Support\Client::name() }} · {{ app()->getLocale() === 'ar' ? 'واتساب / ماسنجر / إنستجرام' : 'WhatsApp / Messenger / Instagram' }}</p></div></div>
         <div class="wa-inbox-tools">@if(!empty($waInbox['connection_url']))<a href="{{ $waInbox['connection_url'] }}" class="wa-inbox-button"><i class="fas fa-link" aria-hidden="true"></i> {{ app()->getLocale() === 'ar' ? 'ربط ميتا' : 'Connect Meta' }}</a>@endif<span class="wa-inbox-unread-total" data-hub-unread hidden></span><button type="button" class="wa-inbox-button wa-icon-button" data-hub-refresh title="{{ $waInbox['labels']['refresh'] }}" aria-label="{{ $waInbox['labels']['refresh'] }}"><i class="fas fa-sync-alt" aria-hidden="true"></i></button></div>
     </header>
     @if($whatsAppInbox)

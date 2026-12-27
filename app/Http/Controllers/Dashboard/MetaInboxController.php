@@ -408,7 +408,7 @@ class MetaInboxController extends Controller
     private function labels(): array
     {
         if (app()->getLocale() !== 'ar') return [
-            'title' => 'Meta inbox', 'subtitle' => 'Fasakhansta · Instagram / Messenger',
+            'title' => 'Meta inbox', 'subtitle' => \App\Support\Client::text('Fasakhansta · Instagram / Messenger'),
             'read_only' => 'Review received customer messages and outgoing business messages.',
             'no_send' => 'Reply through Meta Business Suite. This page displays received copies.',
             'central_scope' => 'Central inbox', 'refresh' => 'Refresh', 'loading' => 'Loading…',
@@ -430,7 +430,7 @@ class MetaInboxController extends Controller
                 'order' => 'WhatsApp order message', 'system' => 'System message', 'other' => 'Message'],
         ];
         return [
-            'title' => 'رسائل ميتا', 'subtitle' => 'فسخانستا · إنستجرام / ماسنجر',
+            'title' => 'رسائل ميتا', 'subtitle' => \App\Support\Client::text('فسخانستا · إنستجرام / ماسنجر'),
             'read_only' => 'متابعة رسائل العملاء والرسائل الصادرة من حساب النشاط.',
             'no_send' => 'الرد من ميتا بيزنس. هذه الصفحة تعرض نسخ الرسائل المستلمة.',
             'central_scope' => 'صندوق الإدارة', 'refresh' => 'تحديث', 'loading' => 'جارٍ التحميل…',

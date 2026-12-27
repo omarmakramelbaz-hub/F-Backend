@@ -13,7 +13,7 @@
                         طلبات انضمام الشركاء
                         <small class="countModule">( {{ $pending_vendors->total() }} )</small>
                     </h1>
-                    <p class="text-muted mb-0 mt-1">كل طلبات الانضمام من FASAKHANSTA و GO في مكان واحد. بعد الموافقة أو الرفض يختفي الطلب من هذه القائمة.</p>
+                    <p class="text-muted mb-0 mt-1">كل طلبات الانضمام من {{ \App\Support\Client::text('FASAKHANSTA') }} و GO في مكان واحد. بعد الموافقة أو الرفض يختفي الطلب من هذه القائمة.</p>
                 </div>
             </div>
         </div>

@@ -522,8 +522,8 @@ class CustomerMessagingService
         $cfg = $cfg ?? $this->cfg();
         $body = (string) ($cfg['feedback_body'] ?? '');
         // Meta also treats punctuation-only endings as trailing variables; use actual closing words.
-        if (preg_match('/\{\{[1-9][0-9]*\}\}\z/', $body)) return $body . '. شكرًا لاختيارك فسخانستا.';
-        if (preg_match('/\{\{[1-9][0-9]*\}\}\.\z/', $body)) return $body . ' شكرًا لاختيارك فسخانستا.';
+        if (preg_match('/\{\{[1-9][0-9]*\}\}\z/', $body)) return \App\Support\Client::text($body . '. شكرًا لاختيارك فسخانستا.');
+        if (preg_match('/\{\{[1-9][0-9]*\}\}\.\z/', $body)) return \App\Support\Client::text($body . ' شكرًا لاختيارك فسخانستا.');
         return $body;
     }
 

@@ -1,6 +1,6 @@
 @extends('admin.index')
 @section('content')
-<div class="content-wrapper"><section class="content-header"><h1>برنامج الكمبيوتر — فسخانستا</h1></section>
+<div class="content-wrapper"><section class="content-header"><h1>برنامج الكمبيوتر — {{ \App\Support\Client::name('ar') }}</h1></section>
 <section class="content">
 <div class="card"><div class="card-body">
     <p>يفتح برنامج الكمبيوتر الداشبورد الأصلية كاملة بنفس حسابك وصلاحياتك. بعد تجهيز ربط الجهاز، تعمل الطلبات والطباعة محليًا وقت انقطاع الإنترنت وتُرفع العمليات تلقائيًا عند عودة الاتصال.</p>

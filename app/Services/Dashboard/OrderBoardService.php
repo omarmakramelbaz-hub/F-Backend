@@ -585,7 +585,7 @@ class OrderBoardService
         $created = Carbon::parse($row->created_at, $source === 'website' ? 'UTC' : config('app.timezone', 'Africa/Cairo'))
             ->setTimezone(config('app.timezone', 'Africa/Cairo'));
         $card = ['id'=>(int) $row->id, 'source'=>$source, 'key'=>$source.':'.$row->id,
-            'app'=>$app, 'app_label'=>$app === 'go' ? 'جو' : 'فسخانستا',
+            'app'=>$app, 'app_label'=>$app === 'go' ? 'جو' : \App\Support\Client::name('ar'),
             'number'=>$row->order_no ?? ($source === 'store' ? 'GS-' : ($source === 'legacy' ? '#' : 'GO-')).$row->id,
             'status'=>$status, 'status_label'=>$this->statusLabel($status), 'group'=>$this->group($source, $row),
             'created_at'=>$created->toIso8601String(), 'created_label'=>$created->format('d/m/Y H:i'),

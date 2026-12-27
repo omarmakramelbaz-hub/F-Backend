@@ -1,6 +1,6 @@
 @extends('admin.index')
 @section('content')
-<div class="content-wrapper"><section class="content-header"><h1>{{ \App\Services\Dashboard\EmployeeRegulation::TITLE }}</h1>
+<div class="content-wrapper"><section class="content-header"><h1>{{ \App\Services\Dashboard\EmployeeRegulation::title() }}</h1>
 <p class="text-muted mb-0">نسخة {{ \App\Services\Dashboard\EmployeeRegulation::VERSION }}</p></section>
 <section class="content" dir="rtl">
 <div class="card"><div class="card-body employee-regulation">

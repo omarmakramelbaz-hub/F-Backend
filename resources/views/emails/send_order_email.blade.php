@@ -90,7 +90,7 @@
         <div class="section">
             <p class="m-1">
                 @if($cart->status == 'pending')
-                تم ارسال طلبك من فسخانينجا يا 
+                تم ارسال طلبك من {{ \App\Support\Client::text('فسخانينجا') }} يا 
                 @elseif($cart->status == 'accepted')
                 تم تأكيد طلبك ونحن نعمل على تجهيزه يا
                 @elseif($cart->status == 'shipped')

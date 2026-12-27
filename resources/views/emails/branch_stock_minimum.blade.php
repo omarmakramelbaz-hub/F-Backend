@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
-    <title>تقرير رصيد البضاعة — فسخانستا</title>
+    <title>تقرير رصيد البضاعة — {{ \App\Support\Client::name('ar') }}</title>
     <style>
         .stock-table td{border-bottom:1px solid #e7edf3;vertical-align:top;text-align:center}
         .stock-table td.stock-name{text-align:right;word-wrap:break-word;overflow-wrap:anywhere}
@@ -22,7 +22,7 @@
         <table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:740px;border-collapse:separate;border-spacing:0;background-color:#ffffff;border:1px solid #dce4ed;border-radius:14px;overflow:hidden;">
             <tr><td style="height:5px;background-color:#f58220;font-size:1px;line-height:5px;">&nbsp;</td></tr>
             <tr><td style="padding:25px 20px 24px;background-color:#17304a;color:#ffffff;text-align:right;">
-                <p style="margin:0 0 12px;color:#ffb36d;font-size:13px;font-weight:bold;letter-spacing:1px;"><span dir="ltr">FASAKHANSTA</span> &nbsp; | &nbsp; فسخانستا</p>
+                <p style="margin:0 0 12px;color:#ffb36d;font-size:13px;font-weight:bold;letter-spacing:1px;"><span dir="ltr">{{ \App\Support\Client::text('FASAKHANSTA') }}</span> &nbsp; | &nbsp; {{ \App\Support\Client::name('ar') }}</p>
                 <h1 style="margin:0 0 10px;color:#ffffff;font-size:25px;line-height:1.5;font-weight:bold;">تقرير رصيد البضاعة</h1>
                 <p style="margin:0;color:#d8e3ee;font-size:13px;line-height:1.8;">جميع الفروع &nbsp;•&nbsp; <span dir="ltr" style="white-space:nowrap;">{{ $alert['generated_at'] }}</span> &nbsp;بتوقيت مصر</p>
             </td></tr>
@@ -83,7 +83,7 @@
             </td></tr>
         </table>
         <!--[if mso]></td></tr></table><![endif]-->
-        <p style="margin:13px 0 0;color:#8490a1;font-family:Tahoma,Arial,sans-serif;font-size:11px;line-height:1.6;">فسخانستا &nbsp;•&nbsp; متابعة مخزون الفروع</p>
+        <p style="margin:13px 0 0;color:#8490a1;font-family:Tahoma,Arial,sans-serif;font-size:11px;line-height:1.6;">{{ \App\Support\Client::name('ar') }} &nbsp;•&nbsp; متابعة مخزون الفروع</p>
     </td></tr>
 </table>
 </body>

@@ -1,0 +1,63 @@
+name: New restaurant copy checks
+on:
+  pull_request:
+    paths:
+      - 'config/**'
+      - 'database/**'
+      - 'routes/**'
+      - 'app/**'
+      - 'resources/views/**'
+      - 'tests/Feature/BlankCopyTest.php'
+      - 'tests/Feature/ErpClientsTest.php'
+      - '.github/workflows/client-copy-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: client-copy-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_DATABASE: blank_copy
+          MARIADB_ROOT_PASSWORD: test-only
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, sqlite3, pdo_sqlite, pdo_mysql, gd, zip
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress --no-scripts --ignore-platform-req=php+ --no-security-blocking
+      - name: Prepare isolated test runtime
+        run: |
+          mkdir -p storage/framework/{cache/data,sessions,views} bootstrap/cache
+          cp .env.example .env
+          php artisan key:generate
+          php artisan jwt:secret --force
+      - name: The clients register and the signed subscription
+        run: vendor/bin/phpunit tests/Feature/ErpClientsTest.php
+      - name: A new restaurant's copy from an empty database
+        if: always()
+        env:
+          BLANK_COPY_TEST: '1'
+          CLIENT_CODE: sharkawy
+          CLIENT_NAME_AR: مطعم الشرقاوي
+          CLIENT_NAME_EN: Sharkawy
+          APP_NAME: Sharkawy
+          APP_URL: http://sharkawy.test
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_DATABASE: blank_copy
+          DB_USERNAME: root
+          DB_PASSWORD: test-only
+        run: vendor/bin/phpunit tests/Feature/BlankCopyTest.php
+      - name: Fasakhansta's own receipts, stores and stock are unchanged
+        if: always()
+        run: vendor/bin/phpunit --filter 'ReceiptBranding|DashboardDeviceGate|DashboardBranchStock|DashboardBranchRecipe|DashboardBranchShift|DashboardHomeOverview'

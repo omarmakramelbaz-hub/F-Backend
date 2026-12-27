@@ -67,6 +67,8 @@ class FasakhanstaStoreFulfillment
 
     private static function isStore(object $row): bool
     {
+        // Online stores prepared by the Shubra branch are Fasakhansta's own arrangement.
+        if (!\App\Support\Client::isHome()) return false;
         $id = (int) $row->id;
         if (in_array($id, FasakhanstaDeliveryOrigin::PHYSICAL_BRANCH_IDS, true)) return false;
         $parent = (int) ($row->parent_id ?? 0);

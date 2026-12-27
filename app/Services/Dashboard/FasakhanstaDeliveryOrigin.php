@@ -38,12 +38,19 @@ class FasakhanstaDeliveryOrigin
         359 => 'شبرا ستور',
         360 => 'كرداسة ستور',
     ];
+    /** The branches that hold stock: the reviewed ones here, and every branch of another restaurant. */
+    public static function physicalBranchIds(): array
+    {
+        return \App\Support\Client::isHome() ? self::PHYSICAL_BRANCH_IDS
+            : DB::table('resturants')->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all();
+    }
+
     private TakeawayAccess $access;
     public function __construct(TakeawayAccess $access) { $this->access = $access; }
 
     public static function isConfiguredOrigin(string $value): bool
     {
-        return preg_match('/\Af:([1-9][0-9]{0,18})\z/', $value, $match)
+        return \App\Support\Client::isHome() && preg_match('/\Af:([1-9][0-9]{0,18})\z/', $value, $match)
             && (string) (int) $match[1] === $match[1]
             && isset(self::CAIRO_ORIGINS[(int) $match[1]]);
     }

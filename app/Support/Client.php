@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Support;
+
+/** Whose copy of GO ERP this is (config/client.php): Fasakhansta's own site, or another restaurant's. */
+final class Client
+{
+    public const HOME = 'fasakhansta';
+
+    /** Fasakhansta's own accounts and numbers written in the configuration, and what another restaurant starts with. */
+    private const HOME_VALUES = [
+        'services.fcm.project_id' => ['fasakhaninjatest', null],
+        'services.support_chat.project_id' => ['fasakha-16ecd', null],
+        'services.google.client_id' => ['224648167390-efdtr7rjcnept7eiml1d642sdn8n9ki7.apps.googleusercontent.com', null],
+        'services.google.android_client_id' => ['224648167390-d4fc6jflatn61r66guemktla3itbsqum.apps.googleusercontent.com', null],
+        'services.meta_conversions.android_package' => ['com.smartvision.faskhanista', null],
+        'services.meta_conversions.ios_bundle_id' => ['com.faskhaninja.clients', null],
+        'mail.from.address' => ['info@faskhansta.com', null],
+        'mail.from.name' => ['Fasakha Ninja', 'GO ERP'],
+        'dashboard_payments.alternatives.online' => [['5971490'], []],
+        'takeaway.pinned_branches' => [['f:363', 'f:364'], []],
+    ];
+
+    public static function isHome(): bool
+    {
+        return self::code() === self::HOME;
+    }
+
+    public static function code(): string
+    {
+        return (string) config('client.code', self::HOME);
+    }
+
+    /** The restaurant's name in the page's language, or in the one asked for. */
+    public static function name(?string $locale = null): string
+    {
+        return ($locale ?? app()->getLocale()) === 'ar'
+            ? (string) config('client.name_ar', 'فسخانستا') : (string) config('client.name_en', 'Fasakhansta');
+    }
+
+    public static function logo(): string
+    {
+        return (string) config('client.logo', 'dashboard/branding/fasakhansta-logo-transparent.png');
+    }
+
+    /** A text written for Fasakhansta, with this restaurant's name in it. */
+    public static function text(string $text): string
+    {
+        return self::isHome() ? $text : str_replace(['فسخانستا', 'فسخانينجا', 'Fasakhansta', 'FASAKHANSTA'],
+            [self::name('ar'), self::name('ar'), self::name('en'), self::name('en')], $text);
+    }
+
+    /**
+     * Another restaurant never works with Fasakhansta's accounts: whatever it has not set for itself stays empty. The
+     * assistant that answers customers knows only Fasakhansta's menu, prices and branches, so it stays off there.
+     */
+    public static function configure(): void
+    {
+        if (self::isHome()) return;
+        $changes = [];
+        foreach (self::HOME_VALUES as $key => [$home, $neutral]) if (config($key) === $home) $changes[$key] = $neutral;
+        config($changes + [
+            'whatsapp_cart.branch_aliases' => [],
+            'crm_whatsapp.feedback_body' => self::text((string) config('crm_whatsapp.feedback_body')),
+            'fasakhansta_ai_training.comments_enabled' => false,
+            'fasakhansta_ai_training.messages_enabled' => false,
+            'fasakhansta_ai_training.messages_api_key' => null,
+            'meta_comment_ai.api_key' => null,
+            'whatsapp_orders.enabled' => false,
+            'whatsapp_orders.api_key' => null,
+        ]);
+    }
+}

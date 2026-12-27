@@ -37,6 +37,11 @@ class Kernel extends ConsoleKernel
 
     protected function schedule(Schedule $schedule)
     {
+        // A client whose subscription stopped: only its payments are still settled, nothing is sent to anyone.
+        if (app(\App\Services\Clients\ClientSubscription::class)->blocked()) {
+            $schedule->command('order-payments:reconcile --apply --limit=5')->everyFiveMinutes()->withoutOverlapping(5);
+            return;
+        }
         $schedule->command('orders:sync-live-activities')->everyMinute()->withoutOverlapping();
         // The central server owns provider dispatch, attendance automation and releases.
         if (config('desktop_dashboard.local')) return;
@@ -44,13 +49,14 @@ class Kernel extends ConsoleKernel
         $schedule->command('crm:customers-sync')->everyFiveMinutes()->withoutOverlapping(5);
         $schedule->command('crm:whatsapp-process')->everyMinute()->withoutOverlapping(5);
         // «منيو فسخانستا» to customers who just wrote text, 2 hours after our last message.
-        $schedule->command('chat-menu:auto-send')->everyMinute()->withoutOverlapping(5);
+        if (\App\Support\Client::isHome()) $schedule->command('chat-menu:auto-send')->everyMinute()->withoutOverlapping(5);
         // Menu orders go to the branch with no employee once the customer confirms on the page (per-channel switch).
         $schedule->command('chat-menu:dispatch-orders')->everyMinute()->withoutOverlapping(5);
         // A chat answered from any device (dashboard, phone app, Business Suite) stops counting as unread.
         $schedule->command('inbox:mark-answered')->everyMinute()->withoutOverlapping(5);
         // Notice a WhatsApp Cloud API disconnect within minutes: inbox banner + Owner email.
         $schedule->command('whatsapp:check-connection')->everyTenMinutes()->withoutOverlapping(5);
+        if (\App\Services\Clients\ClientRegistry::enabled()) $schedule->command('erp-clients:deliver')->everyFiveMinutes()->withoutOverlapping(5);
         $schedule->command('dashboard-push:dispatch')->everyMinute()->withoutOverlapping(2);
         $schedule->command('order-board:advance')->everyMinute()->withoutOverlapping(5);
         $schedule->command('order-payments:reconcile --apply --limit=5')->everyFiveMinutes()->withoutOverlapping(5);

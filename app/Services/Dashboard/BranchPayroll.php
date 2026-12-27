@@ -416,7 +416,7 @@ class BranchPayroll
     }
     public function voidEntry(array $values,$actor): array
     {
-        abort_unless($this->canVoidEntries($actor),403,'إلغاء الحركة متاح لحساب الأونر فسخانينجا فقط.');
+        abort_unless($this->canVoidEntries($actor),403,\App\Support\Client::text('إلغاء الحركة متاح لحساب الأونر فسخانينجا فقط.'));
         $v=Validator::make($values,$this->ops->rules()+['entry_id'=>'required|integer|min:1','reason'=>'required|string|max:500'])->validate();abort_if(trim($v['reason'])==='',422,'اكتب سبب إلغاء الحركة.');
         return $this->ops->write('employee.void',$v,$actor,function($branch,$actor)use($v){
             $row=DB::table('branch_employee_entries')->where('branch',$v['branch'])->where('id',$v['entry_id'])->lockForUpdate()->first();abort_unless($row,404);$this->ops->revision($row,$v);abort_if($row->voided_at,409);$this->openMonth($row->employee_id,substr($row->day,0,7));

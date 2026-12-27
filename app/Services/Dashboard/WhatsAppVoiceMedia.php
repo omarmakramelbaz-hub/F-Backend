@@ -20,7 +20,7 @@ class WhatsAppVoiceMedia
     public function __construct(?callable $runner = null, ?string $directory = null)
     {
         $this->runner = $runner;
-        $this->directory = $directory ?? '/home/fasakha/whatsapp-voice-tmp';
+        $this->directory = $directory ?? (\App\Support\Client::isHome() ? '/home/fasakha/whatsapp-voice-tmp' : storage_path('app/private/whatsapp-voice-tmp'));
     }
 
     public function available(): bool

@@ -6,9 +6,9 @@
 @php
 $ar = app()->getLocale() === 'ar';
 $labels = $ar ? [
-    'title'=>'ربط حساب ميتا', 'subtitle'=>'اربط صفحة فسخانستا وحساب إنستجرام لاستقبال الرسائل والرد عليها من الداشبورد.',
+    'title'=>'ربط حساب ميتا', 'subtitle'=>\App\Support\Client::text('اربط صفحة فسخانستا وحساب إنستجرام لاستقبال الرسائل والرد عليها من الداشبورد.'),
     'back'=>'العودة إلى الرسائل', 'owner'=>'إدارة الاتصال للمالك فقط', 'start'=>'الربط باستخدام فيسبوك',
-    'start_note'=>'سجّل الدخول بحساب فيسبوك الذي يدير صفحة فسخانستا، ثم اختر الصفحة وحساب إنستجرام المطلوبين.',
+    'start_note'=>\App\Support\Client::text('سجّل الدخول بحساب فيسبوك الذي يدير صفحة فسخانستا، ثم اختر الصفحة وحساب إنستجرام المطلوبين.'),
     'callback'=>'رابط الرجوع للداشبورد', 'callback_note'=>'أضف هذا الرابط كما هو في إعدادات Facebook Login for Business لدى ميتا.',
     'not_ready'=>'إعداد الربط لم يكتمل بعد. يجب استكمال إعدادات اتصال ميتا على السيرفر أولًا.',
     'saved_accounts'=>'الحسابات المحفوظة', 'none_saved'=>'لم تُحفظ حسابات عبر تسجيل الدخول بعد.',
@@ -16,9 +16,9 @@ $labels = $ar ? [
     'review_note'=>'اختر الحسابات التي تريد تفعيلها. لا يتم حفظ الاتصال حتى تضغط على تأكيد وحفظ. تنتهي هذه المراجعة بعد 10 دقائق.',
     'confirm'=>'تأكيد وحفظ الاتصال', 'channel'=>'القناة', 'id'=>'رقم الحساب',
 ] : [
-    'title'=>'Connect Meta', 'subtitle'=>'Connect the Fasakhansta Page and Instagram account to receive and reply to messages in your dashboard.',
+    'title'=>'Connect Meta', 'subtitle'=>\App\Support\Client::text('Connect the Fasakhansta Page and Instagram account to receive and reply to messages in your dashboard.'),
     'back'=>'Back to inbox', 'owner'=>'Connection management is restricted to the Owner', 'start'=>'Connect using Facebook',
-    'start_note'=>'Sign in with the Facebook account that manages the Fasakhansta Page, then choose the Page and Instagram account.',
+    'start_note'=>\App\Support\Client::text('Sign in with the Facebook account that manages the Fasakhansta Page, then choose the Page and Instagram account.'),
     'callback'=>'Dashboard callback URL', 'callback_note'=>'Add this exact URL to your Facebook Login for Business settings in Meta.',
     'not_ready'=>'Connection setup is incomplete. Complete the Meta connection settings on the server first.',
     'saved_accounts'=>'Saved accounts', 'none_saved'=>'No accounts have been saved through Facebook Login yet.',
@@ -30,7 +30,7 @@ $notices = $ar ? [
     'failed'=>'تعذّر إكمال اتصال ميتا. حاول الربط مرة أخرى.',
     'expired'=>'انتهت صلاحية محاولة الربط أو لم تتطابق مع حسابك. ابدأ الربط مرة أخرى.',
     'cancelled'=>'تم إلغاء تسجيل الدخول. يمكنك بدء الربط مرة أخرى.',
-    'no_accounts'=>'لم تظهر حسابات مسموح بها للربط. راجع اختيار صفحة فسخانستا والصلاحيات، ثم حاول مرة أخرى.',
+    'no_accounts'=>\App\Support\Client::text('لم تظهر حسابات مسموح بها للربط. راجع اختيار صفحة فسخانستا والصلاحيات، ثم حاول مرة أخرى.'),
     'review'=>'تم تسجيل الدخول. راجع الحسابات أدناه ثم أكّد حفظ الاتصال.',
     'selection_required'=>'يجب اختيار حساب واحد على الأقل. ابدأ الربط مرة أخرى لاختيار الحسابات.',
     'saved'=>'تم التحقق من الحسابات وحفظ الاتصال بنجاح.',

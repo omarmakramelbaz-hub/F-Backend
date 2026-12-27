@@ -161,7 +161,7 @@ class BranchStockMinimums
     /** The physical branch registry excludes retail-store identities and the GO namespace. */
     private function emailBranchKeys(): array
     {
-        return array_map(fn($id)=>'f:'.$id, FasakhanstaDeliveryOrigin::PHYSICAL_BRANCH_IDS);
+        return array_map(fn($id)=>'f:'.$id, FasakhanstaDeliveryOrigin::physicalBranchIds());
     }
 
     private function emailAlerts(array $branches): \Illuminate\Database\Query\Builder
@@ -212,7 +212,7 @@ class BranchStockMinimums
     private function claimReport(): ?array
     {
         return DB::transaction(function () {
-            $restaurants = DB::table('resturants')->whereIn('id', FasakhanstaDeliveryOrigin::PHYSICAL_BRANCH_IDS)->orderBy('id')->lockForUpdate()->get();
+            $restaurants = DB::table('resturants')->whereIn('id', FasakhanstaDeliveryOrigin::physicalBranchIds())->orderBy('id')->lockForUpdate()->get();
             if ($restaurants->isEmpty()) return null;
             $now = now('UTC');
             $branches = $restaurants->map(fn($restaurant)=>'f:'.$restaurant->id)->all();

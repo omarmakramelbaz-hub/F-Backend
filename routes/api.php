@@ -342,6 +342,10 @@ require __DIR__.'/meta_messaging.php';
 
 require __DIR__.'/customer_crm_api.php';
 
+// A client's own copy takes its yearly subscription from the main GO ERP dashboard (signed).
+\Illuminate\Support\Facades\Route::post('erp-client/state', \App\Http\Controllers\Clients\ClientStateController::class)
+    ->withoutMiddleware([\App\Http\Middleware\EnsureGoSchema::class, 'throttle:api'])->middleware('throttle:30,1')->name('erp-client.state');
+
 
 // Dedicated registration for the typed ActivityKit content-state client.
 \Illuminate\Support\Facades\Route::middleware(['CheckLang', 'auth:api', 'app.scope', 'custom.jwt', 'throttle:60,1'])->group(function () {

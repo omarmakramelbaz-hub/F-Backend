@@ -97,6 +97,14 @@ Route::post('send_chat_notification', [FcmNotificationsController::class, 'send_
         Route::get('/dashboard/overview', [HomeController::class, 'overview'])->name('dashboard.overview');
         Route::get('/dashboard/pulse', [\App\Http\Controllers\Dashboard\DashboardPulseController::class, 'index'])->middleware('throttle:120,1')->name('dashboard.pulse');
         Route::get('/notifications', [HomeController::class, 'notifications'])->name('notifications');
+        // The restaurants that use GO ERP, for the main owner (config client.registry).
+        Route::prefix('erp-clients')->name('erp-clients.')->group(function () {
+            $page = \App\Http\Controllers\Dashboard\ErpClientsController::class;
+            Route::get('/', [$page, 'index'])->name('index');
+            Route::post('/', [$page, 'store'])->name('store');
+            foreach (['update', 'suspend', 'resume', 'renew', 'relink', 'deliver'] as $action)
+                Route::post('/{client}/'.$action, [$page, $action])->whereNumber('client')->name($action);
+        });
         Route::get('/dashboard-devices', [\App\Http\Controllers\Dashboard\DashboardDevicesController::class, 'index'])->name('dashboard-devices.index');
         Route::post('/dashboard-devices/{device}', [\App\Http\Controllers\Dashboard\DashboardDevicesController::class, 'decide'])->whereNumber('device')->name('dashboard-devices.decide');
         Route::put('/read/{id}', [HomeController::class, 'read'])->name('read_notify');

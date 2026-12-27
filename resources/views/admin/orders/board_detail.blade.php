@@ -60,7 +60,7 @@
             <div class="app-name">{{ $card['app_label'] }}</div>
             <div class="muted"><bdi class="created-at">{{ $card['created_label'] }}</bdi> · {{ $card['status_label'] }}</div>
         </div>
-        <img class="logo" src="{{ asset('dashboard/branding/fasakhansta-logo-transparent.png') }}" alt="فسخانستا" width="1254" height="1254">
+        <img class="logo" src="{{ asset(\App\Support\Client::logo()) }}" alt="{{ \App\Support\Client::name('ar') }}" width="1254" height="1254">
     </header>
     <dl class="information">
         <div class="info-row"><dt>العميل</dt><dd>{{ $card['customer'] }}</dd></div>

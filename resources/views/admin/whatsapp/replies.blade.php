@@ -1,6 +1,6 @@
 @php
 $waReplyLabels = app()->getLocale() === 'ar' ? [
-    'title'=>'الرد على العميل', 'placeholder'=>'اكتب ردًا من حساب فسخانستا…', 'send'=>'إرسال الرد',
+    'title'=>'الرد على العميل', 'placeholder'=>\App\Support\Client::text('اكتب ردًا من حساب فسخانستا…'), 'send'=>'إرسال الرد',
     'refresh'=>'مراجعة حالة الإرسال', 'loading'=>'جارٍ التحقق…', 'sending'=>'جارٍ إرسال الرد…',
     'accepted'=>'قُبل الإرسال ويظهر ردك في المحادثة.',
     'api_source'=>'رد من الداشبورد · قبله واتساب',
@@ -23,7 +23,7 @@ $waReplyLabels = app()->getLocale() === 'ar' ? [
     'attachment_unavailable'=>'إرسال المرفقات غير متاح الآن.',
     'attachment_single'=>'اختر مرفقًا واحدًا في كل رسالة.',
 ] : [
-    'title'=>'Reply to customer', 'placeholder'=>'Write a reply from Fasakhansta…', 'send'=>'Send reply',
+    'title'=>'Reply to customer', 'placeholder'=>\App\Support\Client::text('Write a reply from Fasakhansta…'), 'send'=>'Send reply',
     'refresh'=>'Check send status', 'loading'=>'Checking…', 'sending'=>'Sending reply…',
     'accepted'=>'WhatsApp accepted the send; your reply appears in the conversation.',
     'api_source'=>'Dashboard reply · accepted by WhatsApp',

@@ -24,7 +24,7 @@ class BranchOperationsController extends Controller
         if($module==='employees'&&!config('desktop_dashboard.local',false))$urls['identity']=route('employees.identity');
         $urls['recover']=route('branch-operations.recover');$urls['orders']=route('phone-orders.index');
         $boot=['module'=>$module,'branches'=>$branches,'selected_branch'=>$selected,'initial'=>$initial,'actor_id'=>(int)$actor->id,'allow_all'=>$allowAll,'today'=>\App\Services\Dashboard\OperatingDay::date(),'urls'=>$urls];
-        if($module==='employees')$boot['regulation']=['title'=>EmployeeRegulation::TITLE,'version'=>EmployeeRegulation::VERSION,'sha256'=>EmployeeRegulation::sha256(),
+        if($module==='employees')$boot['regulation']=['title'=>EmployeeRegulation::title(),'version'=>EmployeeRegulation::VERSION,'sha256'=>EmployeeRegulation::sha256(),
             'acceptance'=>EmployeeRegulation::ACCEPTANCE,'sections'=>EmployeeRegulation::sections()];
         if($module==='customers')$boot['can_message']=!config('desktop_dashboard.local',false)&&app(WhatsAppInboxAccess::class)->canAccess($actor);
         $view=$module==='customers'&&($initial['registry']??false)?'admin.customer_crm.index':'admin.branch_operations.index';
