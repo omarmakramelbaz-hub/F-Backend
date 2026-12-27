@@ -8,6 +8,10 @@ const { GATEWAY } = require('./connection.cjs');
 
 const HANDLED = new Set(['GET', 'HEAD']);
 
+// The replies this device gives in place of the dashboard (offline/interceptor.cjs marks them) reach webRequest like any
+// other answer; they say nothing about the line.
+const fromDevice = (headers) => Object.keys(headers || {}).some((name) => name.toLowerCase() === 'x-go-erp-copy');
+
 class WaitingRequests {
   /**
    * origin: the dashboard's address (only its requests make the app check it).
@@ -29,7 +33,8 @@ class WaitingRequests {
     const ended = (details) => this.ended(details.id);
     webRequest.onResponseStarted((details) => {
       const held = this.waiting.get(details.id);
-      if (held && !details.fromCache && !GATEWAY.has(details.statusCode) && this.now() - held.since <= this.quick) this.quickAt = this.now();
+      if (held && !details.fromCache && !fromDevice(details.responseHeaders) && !GATEWAY.has(details.statusCode)
+        && this.now() - held.since <= this.quick) this.quickAt = this.now();
       ended(details);
     });
     webRequest.onCompleted(ended);
