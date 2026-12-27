@@ -63,17 +63,16 @@ class MainController extends Controller {
          $resturant = Resturant::query();
     if(! empty($request->lat)  && ! empty($request->lng) ){
       
-      $latitude = $request->lat;
-      $longitude = $request->lng; 
-      $city_name = getCityName($latitude,$longitude);         
-    $area = Area::where('title_ar', 'LIKE', '%' . $city_name . '%')->orWhere('title_en', 'LIKE', '%' . $city_name . '%')->first();
-    // dd($area);
+      $latitude = (float) $request->lat;
+      $longitude = (float) $request->lng;
+      // 0 matches no area when the city is unknown.
+      $area_id = Area::ofPoint($latitude, $longitude)->id ?? 0;
   
       $resturant =$resturant->select(\DB::raw('*, ( 6367 * acos( cos( radians('.$latitude.') ) * cos( radians( lat ) ) * 
                       cos( radians( lng ) - radians('.$longitude.') ) + sin( radians('.$latitude.') ) * sin( radians( lat ) ) ) ) AS distance'))
                     ->having('distance', '<', 10000000)
-                    ->orderBy('distance','asc')->orWhereHas('resturant_areas',function($q) use ($area){
-                        $q->where('area_id' ,$area->id);
+                    ->orderBy('distance','asc')->orWhereHas('resturant_areas',function($q) use ($area_id){
+                        $q->where('area_id' ,$area_id);
                     });
     }
     
@@ -170,14 +169,11 @@ class MainController extends Controller {
  
   public function dailyAdvertising(){
       if(request('lat') != null && request('lng') != null){
-        $city_name =getCityName(request('lat'), request('lng'));
-        $area = Area::where('title_ar', 'LIKE', '%' . $city_name . '%')->orWhere('title_en', 'LIKE', '%' . $city_name . '%')->first();
-        if(!$area){
-            $area = null;
-        }
-        $advertisings= Advertising::whereHas('resturant',function($q) use($area){
-            $q->where('area_id', $area->id)->orWhereHas('resturant_areas',function($q) use ($area){
-                        $q->where('area_id' ,$area->id);
+        // 0 matches no area when the city is unknown.
+        $area_id = Area::ofPoint(request('lat'), request('lng'))->id ?? 0;
+        $advertisings= Advertising::whereHas('resturant',function($q) use($area_id){
+            $q->where('area_id', $area_id)->orWhereHas('resturant_areas',function($q) use ($area_id){
+                        $q->where('area_id' ,$area_id);
                     });
         })->where('from_date','<=',\Carbon\Carbon::now())->where('to_date','>=',\Carbon\Carbon::now())->get();
         $data = AdvertisingResource::collection($advertisings);
