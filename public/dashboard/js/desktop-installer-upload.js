@@ -45,7 +45,7 @@
             if (busy) return;
             var file = input.files[0];
             if (!file || file.size !== Number(form.dataset.bytes) || !/\.exe$/i.test(file.name)) {
-                status.textContent = 'اختر ملف Fasakhansta-POS-Setup.exe الذي تم تنزيله من هنا.';
+                status.textContent = 'اختر ملف ' + (form.dataset.file || 'برنامج ويندوز') + ' الذي تم تنزيله من هنا.';
                 return;
             }
             busy = true; input.disabled = true; button.disabled = true; download.hidden = true;

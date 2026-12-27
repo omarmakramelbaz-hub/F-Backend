@@ -161,10 +161,34 @@ class BlankCopyTest extends TestCase
         $body = fn (string $status, int $later) => json_encode(['client' => Client::code(), 'status' => $status, 'paid_until' => '2099-01-01',
             'grace_days' => 7, 'issued_at' => (int) round(microtime(true) * 1000) + $later]);
         $copy->receive($stop = $body('suspended', 0), ClientSubscription::sign($secret, $stop));
-        $this->actingAs($this->owner(), 'admin')->get('/admin/dashboard')->assertStatus(402);
+        $closed = $this->actingAs($this->owner(), 'admin')->get('/admin/dashboard')->assertStatus(402);
+        if (!is_dir(storage_path('pages'))) mkdir(storage_path('pages'));
+        file_put_contents(storage_path('pages/stopped.html'), $closed->getContent());
         $this->assertTrue(DB::table('takeaway_orders')->exists());
         $copy->receive($start = $body('active', 1000), ClientSubscription::sign($secret, $start));
         $this->actingAs($this->owner(), 'admin')->get('/admin/dashboard')->assertOk();
+    }
+
+    /** The same code as the main site: its owner sees the register, and the pages are kept for a look by eye. */
+    public function test_the_register_opens_for_the_main_owner(): void
+    {
+        $keep = function (string $name, $response) {
+            if (!is_dir(storage_path('pages'))) mkdir(storage_path('pages'));
+            file_put_contents(storage_path('pages/'.$name.'.html'), $response->getContent());
+            return $response;
+        };
+        $this->actingAs($this->owner(), 'admin')->get('/admin/erp-clients')->assertNotFound();
+        $keep('client-dashboard', $this->actingAs($this->owner(), 'admin')->get('/admin/dashboard'))->assertOk();
+        config(['client.code' => Client::HOME, 'client.registry' => true]);
+        $registry = app(\App\Services\Clients\ClientRegistry::class);
+        foreach ([['sharkawy', 'مطعم الشرقاوي', today('Africa/Cairo')->addMonths(8)], ['bahr', 'مطعم البحر', today('Africa/Cairo')->addDays(12)],
+            ['nile', 'كافيه النيل', today('Africa/Cairo')->subDays(20)]] as [$code, $name, $until])
+            $registry->create(['code' => $code, 'name' => $name, 'domain' => $code.'.example.com', 'yearly_fee' => 12000,
+                'paid_until' => $until->format('Y-m-d'), 'grace_days' => 7], 1);
+        $registry->suspend(2, 1);
+        $page = $keep('clients', $this->actingAs($this->owner(), 'admin')->get('/admin/erp-clients'))->assertOk();
+        foreach (['مطعم الشرقاوي', 'مطعم البحر', 'كافيه النيل', 'sharkawy.example.com'] as $text) $page->assertSee($text);
+        $keep('new-code', $this->actingAs($this->owner(), 'admin')->withSession(['erp_link_code' => str_repeat('ab', 32)])->get('/admin/erp-clients'))->assertOk();
     }
 
     /** Every dashboard page that opens without a number in its address. */

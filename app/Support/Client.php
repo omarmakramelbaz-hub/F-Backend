@@ -26,6 +26,12 @@ final class Client
         return self::code() === self::HOME;
     }
 
+    /** The Windows program's file as people download it. */
+    public static function installer(): string
+    {
+        return self::isHome() ? 'Fasakhansta-POS-Setup.exe' : 'GO-ERP-POS-Setup.exe';
+    }
+
     public static function code(): string
     {
         return (string) config('client.code', self::HOME);

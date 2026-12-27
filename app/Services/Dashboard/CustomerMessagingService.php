@@ -12,9 +12,9 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 class CustomerMessagingService
 {
     private const GRAPH = 'https://graph.facebook.com/v25.0/';
-    private const FEEDBACK_TEMPLATE_NAME = 'fasakhansta_order_thanks_v2';
+    private const FEEDBACK_TEMPLATE_SUFFIX = '_order_thanks_v2';
     private const FEEDBACK_TEMPLATE_LANGUAGE = 'ar';
-    private const MARKETING_TEMPLATE_PREFIX = 'fasakhansta_promotion_';
+    private const MARKETING_TEMPLATE_SUFFIX = '_promotion_';
     private $transport;
     private $authorizer;
     private $clock;
@@ -22,6 +22,10 @@ class CustomerMessagingService
     private ?array $configuration;
     private ?array $templateCache = null;
     private ?array $rawTemplateCache = null;
+
+    /** Meta accepts small letters, digits and underscores; Fasakhansta's names are the ones already approved there. */
+    private static function feedbackTemplate(): string { return str_replace('-', '_', \App\Support\Client::code()).self::FEEDBACK_TEMPLATE_SUFFIX; }
+    private static function marketingPrefix(): string { return str_replace('-', '_', \App\Support\Client::code()).self::MARKETING_TEMPLATE_SUFFIX; }
 
     public function __construct(?callable $transport = null, ?callable $authorizer = null,
         ?callable $clock = null, ?array $configuration = null, ?callable $purchaseGuard = null)
@@ -87,7 +91,7 @@ class CustomerMessagingService
         $cfg = $this->cfg();
         // This operation only provisions the established two-field order feedback contract.
         if (($cfg['feedback_parameters'] ?? []) !== ['source_id', 'branch']) throw new HttpException(422, 'FEEDBACK_TEMPLATE_CONFIGURATION_INVALID');
-        $raw = ['name' => self::FEEDBACK_TEMPLATE_NAME, 'language' => self::FEEDBACK_TEMPLATE_LANGUAGE,
+        $raw = ['name' => self::feedbackTemplate(), 'language' => self::FEEDBACK_TEMPLATE_LANGUAGE,
             'category' => 'UTILITY', 'status' => 'PENDING',
             'components' => [['type' => 'BODY', 'text' => $this->feedbackBody($cfg),
                 'example' => ['body_text' => [['PH301-S48-0044', 'شبرا الخيمة']]]]]];
@@ -140,7 +144,7 @@ class CustomerMessagingService
         }
         $body = trim(str_replace(["\r\n", "\r"], "\n", $body));
         if ($body === '' || mb_strlen($body, 'UTF-8') > 1024) throw new HttpException(422, 'INVALID_MARKETING_TEMPLATE_BODY');
-        $name = self::MARKETING_TEMPLATE_PREFIX . substr(hash('sha256', $body), 0, 16);
+        $name = self::marketingPrefix() . substr(hash('sha256', $body), 0, 16);
         $this->rawTemplateCache = $this->templateCache = null;
         try { $templates = $this->rawTemplates(); }
         catch (\Throwable $error) {
@@ -558,7 +562,7 @@ class CustomerMessagingService
         $cfg = $this->cfg();
         // The current text's template takes over by itself as soon as Meta approves it.
         try {
-            $current = $this->template(self::FEEDBACK_TEMPLATE_NAME, self::FEEDBACK_TEMPLATE_LANGUAGE, 'UTILITY');
+            $current = $this->template(self::feedbackTemplate(), self::FEEDBACK_TEMPLATE_LANGUAGE, 'UTILITY');
             if ($this->feedbackMatches($current, $cfg, false)) return $current;
         } catch (\Throwable $error) {}
         $template = $this->template((string) ($cfg['feedback_template_name'] ?? ''), (string) ($cfg['feedback_language'] ?? 'ar'), 'UTILITY');
@@ -622,7 +626,7 @@ class CustomerMessagingService
     {
         $state = ['APPROVED' => 'approved', 'PENDING' => 'pending', 'REJECTED' => 'rejected'][$template['status']] ?? 'unavailable';
         return $this->publicTemplate($template) + ['category' => $template['category'], 'status' => $template['status'],
-            'managed' => $template['language'] === 'ar' && preg_match('/\Afasakhansta_promotion_[a-f0-9]{16}\z/', $template['name']) === 1,
+            'managed' => $template['language'] === 'ar' && preg_match('/\A'.self::marketingPrefix().'[a-f0-9]{16}\z/', $template['name']) === 1,
             'state' => $state, 'reason' => $state === 'unavailable' ? 'MARKETING_TEMPLATE_NOT_APPROVED' : null];
     }
 
@@ -639,12 +643,12 @@ class CustomerMessagingService
     {
         $setup = $this->marketingSetupUnavailable(null);
         $setup['state'] = 'missing'; $setup['reason'] = null; $setup['can_prepare'] = true;
-        $name = $body !== null ? self::MARKETING_TEMPLATE_PREFIX . substr(hash('sha256', $body), 0, 16) : null;
+        $name = $body !== null ? self::marketingPrefix() . substr(hash('sha256', $body), 0, 16) : null;
         $exact = []; $sameName = []; $hasManagedConflict = false; $statuses = [];
         foreach ($rawTemplates as $raw) {
             if (!is_array($raw)) continue;
             $value = $this->validateTemplate($raw, false);
-            $managed = is_string($raw['name'] ?? null) && preg_match('/\Afasakhansta_promotion_[a-f0-9]{16}\z/', $raw['name']) === 1
+            $managed = is_string($raw['name'] ?? null) && preg_match('/\A'.self::marketingPrefix().'[a-f0-9]{16}\z/', $raw['name']) === 1
                 && ($raw['language'] ?? null) === 'ar';
             if ($body !== null && ($raw['name'] ?? null) === $name && ($raw['language'] ?? null) === 'ar') $sameName[] = $raw;
             if ($body !== null && $this->marketingBodyMatches($raw, $value, $body)) $exact[] = $this->marketingLifecycle($value);
@@ -698,7 +702,7 @@ class CustomerMessagingService
 
     private function feedbackSetupUnavailable(?string $reason): array
     {
-        return ['state' => 'unavailable', 'name' => self::FEEDBACK_TEMPLATE_NAME, 'language' => self::FEEDBACK_TEMPLATE_LANGUAGE,
+        return ['state' => 'unavailable', 'name' => self::feedbackTemplate(), 'language' => self::FEEDBACK_TEMPLATE_LANGUAGE,
             'category' => 'UTILITY', 'template_status' => null, 'reason' => $reason ?? 'TEMPLATE_LOOKUP_UNAVAILABLE',
             'matches' => [], 'can_prepare' => false];
     }
@@ -717,7 +721,7 @@ class CustomerMessagingService
         foreach ($rawTemplates as $raw) {
             $value = $this->validateTemplate($raw, false);
             $compatible = $value !== null && $this->feedbackMatches($value, $cfg, false);
-            $isFixed = is_array($raw) && ($raw['name'] ?? null) === self::FEEDBACK_TEMPLATE_NAME
+            $isFixed = is_array($raw) && ($raw['name'] ?? null) === self::feedbackTemplate()
                 && ($raw['language'] ?? null) === self::FEEDBACK_TEMPLATE_LANGUAGE;
             if ($isFixed) {
                 if (!$compatible) {

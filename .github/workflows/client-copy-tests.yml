@@ -58,6 +58,13 @@ jobs:
           DB_USERNAME: root
           DB_PASSWORD: test-only
         run: vendor/bin/phpunit tests/Feature/BlankCopyTest.php
+      - name: Keep the pages for a look
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-pages
+          path: storage/pages
+          retention-days: 5
       - name: Fasakhansta's own receipts, stores and stock are unchanged
         if: always()
         run: vendor/bin/phpunit --filter 'ReceiptBranding|DashboardDeviceGate|DashboardBranchStock|DashboardBranchRecipe|DashboardBranchShift|DashboardHomeOverview'

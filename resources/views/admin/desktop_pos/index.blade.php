@@ -8,10 +8,10 @@
     @if(!$ready)<p>البرنامج يحتاج تفعيل تحديثه على السيرفر.</p>@endif
     @if($installer)<a class="btn btn-warning my-3" href="{{ route('desktop-pos.download') }}">تحميل برنامج ويندوز</a>@else<p class="my-3">ملف تثبيت ويندوز لم يُرفع بعد.</p>@endif
     @if($canUpload)
-    <form data-desktop-installer-upload data-spa-off data-start="{{ route('desktop-pos.upload-start') }}" data-chunk="{{ route('desktop-pos.upload-chunk') }}" data-finish="{{ route('desktop-pos.upload-finish') }}" data-bytes="{{ config('desktop_pos.installer_bytes') }}" class="border rounded p-3 mb-3">
+    <form data-desktop-installer-upload data-spa-off data-file="{{ \App\Support\Client::installer() }}" data-start="{{ route('desktop-pos.upload-start') }}" data-chunk="{{ route('desktop-pos.upload-chunk') }}" data-finish="{{ route('desktop-pos.upload-finish') }}" data-bytes="{{ config('desktop_pos.installer_bytes') }}" class="border rounded p-3 mb-3">
         @csrf
         <label class="d-block">رفع ملف برنامج ويندوز <input class="d-block mt-2" type="file" name="installer" accept=".exe" required></label>
-        <p class="text-muted">اختر ملف Fasakhansta-POS-Setup.exe من التنزيلات على جهازك. بعد اكتمال الرفع يستطيع باقي الأجهزة تحميله من هنا.</p>
+        <p class="text-muted">اختر ملف {{ \App\Support\Client::installer() }} من التنزيلات على جهازك. بعد اكتمال الرفع يستطيع باقي الأجهزة تحميله من هنا.</p>
         <button type="submit" class="btn btn-primary">رفع البرنامج</button>
         <progress class="mt-3" max="100" value="0" style="width:100%" aria-label="نسبة رفع البرنامج" hidden></progress>
         <p data-upload-status role="status" aria-live="polite" class="mt-2 mb-0"></p>
@@ -37,5 +37,5 @@
 </section></div>
 @endsection
 @push('custom-js')
-<script src="{{ asset('dashboard/js/desktop-installer-upload.js') }}?v=1" data-dashboard-page-init></script>
+<script src="{{ asset('dashboard/js/desktop-installer-upload.js') }}?v=2" data-dashboard-page-init></script>
 @endpush
