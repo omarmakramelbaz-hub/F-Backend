@@ -38,7 +38,7 @@
         <div class="client-card {{ $client->stopped ? 'stopped' : ($client->days_left <= 30 ? 'ending' : '') }}">
           <div class="client-head">
             <div class="client-name">{{ $client->name }}</div>
-            <span class="badge-state {{ $client->stopped ? 'state-off' : 'state-on' }}">{{ $client->stopped ? 'متوقف' : 'شغال' }}</span>
+            <span class="badge-state {{ $client->stopped ? 'state-off' : 'state-on' }}">{{ $client->stopped ? ($client->status === 'suspended' ? 'متوقف' : 'انتهى الاشتراك') : 'شغال' }}</span>
           </div>
           <div class="client-meta">
             <a href="https://{{ $client->domain }}" target="_blank" rel="noopener noreferrer" dir="ltr">{{ $client->domain }}</a> · الكود: <bdi dir="ltr">{{ $client->code }}</bdi>
@@ -50,7 +50,7 @@
           <div class="client-actions">
             <form method="POST" action="{{ route('erp-clients.renew', $client->id) }}" onsubmit="return confirm('تجديد سنة كاملة للعميل ده؟')">@csrf<input type="hidden" name="paid_until" value="{{ $client->paid_until }}"><button class="btn btn-success btn-sm">دفع، جدّد سنة</button></form>
             @if($client->status === 'suspended')
-              <form method="POST" action="{{ route('erp-clients.resume', $client->id) }}">@csrf<button class="btn btn-primary btn-sm">تشغيل</button></form>
+              <form method="POST" action="{{ route('erp-clients.resume', $client->id) }}">@csrf<button class="btn btn-success btn-sm">تشغيل</button></form>
             @else
               <form method="POST" action="{{ route('erp-clients.suspend', $client->id) }}" onsubmit="return confirm('إيقاف العميل ده؟ البرنامج هيقفل عنده، وبياناته هتفضل محفوظة.')">@csrf<button class="btn btn-danger btn-sm">إيقاف</button></form>
             @endif
