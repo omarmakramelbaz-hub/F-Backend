@@ -65,6 +65,8 @@ return [
         'osrm_url' => env('PHONE_OSRM_URL', 'https://routing.openstreetmap.de/routed-car'),
         'tile_url' => env('MAP_TILE_URL', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
         'browser_key' => env('MAP_BROWSER_KEY', env('MAP_KEY')),
+        // Geocoding from the server only. Without it no address goes to Google and the area stays as it is.
+        'server_key' => env('MAP_SERVER_KEY'),
     ],
 
     'google' => [

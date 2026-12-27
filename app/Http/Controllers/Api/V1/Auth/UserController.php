@@ -55,9 +55,7 @@ class UserController extends Controller {
                 'lat'           => $request->lat,
                 'lng'           => $request->lng,
             ]);
-        $city_name = getCityName($up_Resturant->lat,$up_Resturant->lng);         
-
-        $area = Area::where('title_ar', 'like', '%' . $city_name . '%')->orWhere('title_en', 'like', '%' . $city_name . '%')->first();
+        $area = Area::ofPoint($up_Resturant->lat, $up_Resturant->lng);
         if($area){
             $up_Resturant->area_id = $area->id;
             $up_Resturant->save();

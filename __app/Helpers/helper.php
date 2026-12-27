@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\Http;
         do {
             $response = Http::get('https://maps.googleapis.com/maps/api/place/textsearch/json', [
                 'query' => 'city in Egypt',
-                'key' => 'AIzaSyBDfirv6d7BiO-9YnsU5zCHEn9iM9iNtuM',
+                'key' => config('services.maps.server_key'),
                 'pagetoken' => $nextPageToken,
             ]);
 
@@ -62,7 +62,7 @@ function getCityName($latitude,$longitude){
         $response = $client->get($url, [
             'query' => [
                 'latlng' => "{$latitude},{$longitude}",
-                'key' => 'AIzaSyBDfirv6d7BiO-9YnsU5zCHEn9iM9iNtuM',
+                'key' => config('services.maps.server_key'),
                 'language' => 'ar' // Request results in Arabic
             ]
         ]);
@@ -237,7 +237,7 @@ function permissionArrayLoop(){
     return $permissions;
 }
  function shorten_URL ($longUrl) {
-  $key = 'AIzaSyCiHHQPjy6oeKoN9H-j1LNEBZnwIu7n1pQ';
+  $key = config('services.maps.server_key');
   $url = 'https://firebasedynamiclinks.googleapis.com/v1/shortLinks?key=' . $key;
   $data = array(
      "dynamicLinkInfo" => array(
