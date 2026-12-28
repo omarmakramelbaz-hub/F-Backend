@@ -106,9 +106,14 @@ class BlankCopyTest extends TestCase
         $this->post('/admin/signin', ['email' => '01000000001', 'password' => 'branch-test-1'])->assertRedirect(url('admin/dashboard'));
         $this->assertSame((int) $account->id, Auth::guard('admin')->id());
         $this->assertFalse(\App\Services\Clients\RestaurantSetup::for($account));
+        // A new device waits for the owner, who sees it on the setup page and approves it.
+        $this->get('/admin/dashboard')->assertForbidden();
+        $this->keep('setup-device', $owner()->get('/admin/setup'))->assertOk()->assertSee('1 مستني موافقتك');
+        $owner()->post(route('dashboard-devices.decide', DB::table('dashboard_devices')->where('status', 'pending')->value('id')), ['decision' => 'approve'])->assertSessionHas('success');
+        $this->actingAs(User::withoutGlobalScopes()->findOrFail($account->id), 'admin');
         $this->get('/admin/login')->assertRedirect(url('admin/dashboard'));
-        $this->get('/admin/dashboard')->assertOk();
-        foreach (['/admin/setup', '/admin/channels'] as $closed) $this->assertContains($this->get($closed)->getStatusCode(), [403, 404], $closed);
+        $this->keep('branch-home', $this->get('/admin/dashboard'))->assertOk();
+        foreach (['/admin/setup', '/admin/channels'] as $closed) $this->get($closed)->assertNotFound();
         // The branch's own account sees its branch, and only that.
         $this->actingAs(User::withoutGlobalScopes()->findOrFail($account->id), 'admin');
         $this->assertSame(['f:'.$branch], array_column(app(\App\Services\Dashboard\TakeawayAccess::class)->branches($account), 'value'));
