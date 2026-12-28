@@ -45,7 +45,7 @@ class WhatsAppAnsweredChatsTest extends TestCase
             $migration->up();
         }
         $this->start = Carbon::parse('2026-12-27 10:00:00', 'UTC')->getTimestamp();
-        $this->at(0);
+        $this->clock(0);
     }
 
     protected function tearDown(): void
@@ -54,7 +54,7 @@ class WhatsAppAnsweredChatsTest extends TestCase
         parent::tearDown();
     }
 
-    private function at(int $seconds): void
+    private function clock(int $seconds): void
     {
         Carbon::setTestNow(Carbon::createFromTimestampUTC($this->start + $seconds));
         CarbonImmutable::setTestNow(CarbonImmutable::createFromTimestampUTC($this->start + $seconds));
@@ -109,10 +109,10 @@ class WhatsAppAnsweredChatsTest extends TestCase
     public function test_a_hidden_number_that_becomes_known_does_not_break_older_replies(): void
     {
         $this->receive('one', 0, $this->text('عاوز اطلب'));
-        $this->at(60); $this->reply('اهلا بحضرتك');
+        $this->clock(60); $this->reply('اهلا بحضرتك');
         $this->assertSame(['عاوز اطلب', 'اهلا بحضرتك'], $this->transcript());
 
-        $this->at(120); $this->receive('two', 120, $this->text('كيلو فسيخ'), true);
+        $this->clock(120); $this->receive('two', 120, $this->text('كيلو فسيخ'), true);
         $this->assertSame(self::PHONE, json_decode(Crypt::decryptString($this->thread()->customer), true)['phone']);
         $this->assertSame(['عاوز اطلب', 'اهلا بحضرتك', 'كيلو فسيخ'], $this->transcript());
     }
@@ -120,7 +120,7 @@ class WhatsAppAnsweredChatsTest extends TestCase
     public function test_a_reply_to_another_customer_is_still_refused(): void
     {
         $this->receive('one', 0, $this->text('عاوز اطلب'));
-        $this->at(60); $this->reply('اهلا بحضرتك');
+        $this->clock(60); $this->reply('اهلا بحضرتك');
         $this->someoneElse();
         $this->expectExceptionMessage('INVALID_ACCEPTED_REPLY');
         $this->transcript();
@@ -129,8 +129,8 @@ class WhatsAppAnsweredChatsTest extends TestCase
     public function test_an_answer_sent_before_the_real_text_arrived_stays_valid(): void
     {
         $this->receive('one', 0, $this->unavailable());
-        $this->at(30); $this->reply('ممكن تبعت الرسالة تاني');
-        $this->at(700); $metrics = $this->receive('one', 690, $this->text('كيلو فسيخ'));
+        $this->clock(30); $this->reply('ممكن تبعت الرسالة تاني');
+        $this->clock(700); $metrics = $this->receive('one', 690, $this->text('كيلو فسيخ'));
         $this->assertSame(1, $metrics['messages_hydrated']);
         $this->assertEqualsCanonicalizing(['كيلو فسيخ', 'ممكن تبعت الرسالة تاني'], $this->transcript());
     }
@@ -138,24 +138,24 @@ class WhatsAppAnsweredChatsTest extends TestCase
     public function test_the_real_text_is_shown_when_it_arrives_hours_later(): void
     {
         $this->receive('one', 0, $this->unavailable());
-        $this->at(43400); $this->assertSame(1, $this->receive('one', 43368, $this->text('كيلو فسيخ'))['messages_hydrated']);
+        $this->clock(43400); $this->assertSame(1, $this->receive('one', 43368, $this->text('كيلو فسيخ'))['messages_hydrated']);
         $this->assertSame(['كيلو فسيخ'], $this->transcript());
     }
 
     public function test_a_chat_that_cannot_be_read_waits_until_a_new_message(): void
     {
         $this->receive('one', 0, $this->text('عاوز اطلب'));
-        $this->at(60); $this->reply('اهلا بحضرتك');
+        $this->clock(60); $this->reply('اهلا بحضرتك');
         $right = $this->thread()->customer; $this->someoneElse();
         $workflow = $this->automatic();
 
-        $this->at(120); $this->assertSame([1, 1], $this->scan($workflow));
-        $this->at(130); $this->assertSame([0, 0], $this->scan($workflow));
-        $this->at(1800); $this->assertSame([0, 0], $this->scan($workflow));
+        $this->clock(120); $this->assertSame([1, 1], $this->scan($workflow));
+        $this->clock(130); $this->assertSame([0, 0], $this->scan($workflow));
+        $this->clock(1800); $this->assertSame([0, 0], $this->scan($workflow));
 
         $this->receive('two', 1800, $this->text('كيلو فسيخ'));
-        $this->at(1830); $this->assertSame([1, 1], $this->scan($workflow));
-        $this->at(1840); $this->assertSame([0, 0], $this->scan($workflow));
+        $this->clock(1830); $this->assertSame([1, 1], $this->scan($workflow));
+        $this->clock(1840); $this->assertSame([0, 0], $this->scan($workflow));
 
         // The employee's button does not wait for the automatic back-off.
         DB::table('whatsapp_inbox_conversations')->update(['customer' => $right]);
