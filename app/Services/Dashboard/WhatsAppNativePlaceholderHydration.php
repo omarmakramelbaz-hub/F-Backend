@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Crypt;
 final class WhatsAppNativePlaceholderHydration
 {
     public const VERSION = 'whatsapp-native-placeholder-hydration-v1';
+    /** The real text was seen arriving hours after its marker. */
+    private const MAX_DELAY = 86400;
 
     public static function transition(object $thread, object $existing, array $before, array $incoming): bool
     {
@@ -39,7 +41,7 @@ final class WhatsAppNativePlaceholderHydration
                 if (self::canonical($raw[$field]??null)!==self::canonical($full[$field]??null)) return false;
             if (!self::referralTransition($raw,$full)) return false;
             $old=self::time($existing->sent_at); $new=self::time($incoming['sent_at']??null);
-            if ($old===null||$new===null||$new<$old||$new->getTimestamp()-$old->getTimestamp()>3600) return false;
+            if ($old===null||$new===null||$new<$old||$new->getTimestamp()-$old->getTimestamp()>self::MAX_DELAY) return false;
             $proved=(new WhatsAppInboxMessage())->projected($thread,$existing);
             return $proved['native_id']===$before['message_id']&&$proved['kind']==='unsupported'&&$proved['text']===null;
         } catch (\Throwable $error) { return false; }

@@ -231,12 +231,17 @@ class WhatsAppAcceptedReplyEvidence
         }
         if ($native['peer_phone'] !== $phone || !is_string($identity)) throw new RuntimeException('INVALID_ACCEPTED_REPLY');
         $customer = $this->decode($thread->customer, 65536);
-        if (($customer['phone'] ?? null) !== null && $customer['phone'] !== $phone
+        // The number of a customer who hid it can become known in the chat after this reply; the user ID still has to match.
+        if ($phone !== null && ($customer['phone'] ?? null) !== null && $customer['phone'] !== $phone
             || ($customer['user_id'] ?? null) !== null && $customer['user_id'] !== $user)
             throw new RuntimeException('INVALID_ACCEPTED_REPLY');
         $accepted = $this->time($r->completed_at); $started = $this->time($r->send_started_at); $claimed = $this->time($r->claimed_at);
         $at = $this->time($inbound->sent_at);
-        if ($claimed > $started || $started > $accepted || $at > $started || $accepted->getTimestamp() >= $at->getTimestamp() + 86400
+        // The employee may have answered the "unavailable message" marker before WhatsApp delivered its text with a later time.
+        $marker = $dto['content']['hydration'] ?? null;
+        $answered = is_array($marker) && ($marker['version'] ?? null) === WhatsAppNativePlaceholderHydration::VERSION
+            ? $this->time($marker['before']['sent_at'] ?? null) : $at;
+        if ($claimed > $started || $started > $accepted || $answered > $started || $accepted->getTimestamp() >= $at->getTimestamp() + 86400
             || $accepted > now('UTC')) throw new RuntimeException('INVALID_ACCEPTED_REPLY');
         return ['reply_id' => (int) $r->id, 'native_id' => $id, 'peer_identity' => $identity, 'peer_phone' => $phone,
             'peer_user_id' => $user, 'text' => $text, 'sent_at' => $r->completed_at, 'native_message_key' => $nativeKey,
