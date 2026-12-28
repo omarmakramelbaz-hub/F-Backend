@@ -6,8 +6,12 @@
 .client-site .branch-shortcut,.client-site .branch-shortcut svg{color:var(--ink)}
 .client-site .saved-customer>span,.client-site .site-header .header-store-picker>span{color:var(--muted)}
 .client-site .site-header .saved-customer select,.client-site .site-header .header-store-picker select,.client-site .site-header .header-store-picker select:disabled{color:var(--ink);background-color:#fff}
-.client-site .cart-trigger{background:var(--brand)}
-.client-site .primary:hover{background:var(--brand);filter:brightness(.88)}
+.client-site .site-header .cart-trigger{background:var(--brand);color:#fff}
+.client-site .site-header .cart-trigger b{background:#ffffff2e}
+.client-site .primary,.client-site .primary:hover{background:var(--brand);color:#fff}
+.client-site .primary:hover{filter:brightness(.88)}
+.client-site .delivery-intro .eyebrow{color:var(--brand)}
+.client-site .delivery-steps b{border-color:var(--line);background:#fff;color:var(--brand)}
 .client-site .text-link,.client-site .delivery-summary .text-link,.client-site #forget-customer{color:var(--brand)!important}
 .client-hero{background:var(--brand);color:#fff}
 .client-hero .section-wrap{padding-block:72px 78px}

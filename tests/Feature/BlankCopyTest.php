@@ -147,6 +147,8 @@ class BlankCopyTest extends TestCase
         Auth::forgetGuards();
         $home = $this->keep('website', $this->get('/'))->assertOk()->assertSee(Client::name('ar'))->assertSee('مشويات على الفحم')->assertSee('#7c2d12')->assertSee('فرع الدقي');
         $this->assertDoesNotMatchRegularExpression(self::BRAND, $home->getContent());
+        $script = $this->get('/shop/site.js')->assertOk()->getContent();
+        foreach ([$home->getContent(), $script] as $text) $this->assertDoesNotMatchRegularExpression('/متجر|متاجر|اللمة/u', $text);
         $privacy = $this->keep('privacy', $this->get('/privacy-policy.html'))->assertOk()->assertSee('owner@restaurant.test');
         $this->assertDoesNotMatchRegularExpression(self::BRAND, $privacy->getContent());
         $this->assertStringContainsString('Disallow: /admin', $this->get('/robots.txt')->assertOk()->getContent());

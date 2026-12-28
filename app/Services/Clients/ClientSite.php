@@ -19,6 +19,20 @@ class ClientSite
 
     private const START = ['open' => false, 'headline' => '', 'color' => '#c2410c', 'automatic_menu' => false];
 
+    /** The ordering steps are written for Fasakhansta's branches and partner stores; a restaurant has branches only. */
+    private const WORDS = [
+        'حسب نطاقات التوصيل المسجلة في التطبيق' => 'حسب نطاق توصيل كل فرع', 'متجر وفرع' => 'فرع',
+        'المتاجر' => 'الفروع', 'متاجر' => 'فروع', 'المتجر' => 'الفرع', 'للمتجر' => 'للفرع', 'متجر' => 'فرع',
+        'اللمة تبدأ من عنوانك' => 'مكان التوصيل', 'كل مزاج وليه اختياره' => 'الأصناف والأسعار', 'المنيو اللي يجمعنا.' => 'المنيو',
+        'اللمة بتبدأ من هنا' => 'راجع أصنافك', 'فاضل خطوة على الأكلة الحلوة' => 'آخر خطوة', 'اتضاف لسلتك. جهّز اللمة!' => 'اتضاف لسلتك.',
+        'سلتك مستنية اللمة' => 'السلة فاضية', 'اللمة في الطريق.' => 'طلبك اتسجل.',
+    ];
+
+    public static function words(string $text): string
+    {
+        return strtr($text, self::WORDS);
+    }
+
     public function settings(): array
     {
         if (Client::isHome() || !is_file($this->file('site'))) return self::START;

@@ -30,7 +30,7 @@ $places = array_filter($site->branches(), fn ($branch) => in_array($branch->stat
         'endpoints' => ['branches' => route('storefront.branches'), 'catalog' => route('storefront.catalog'), 'addresses' => route('storefront.addresses'),
             'quote' => route('storefront.quote'), 'checkout' => route('storefront.checkout')]], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) !!}</script>
     <script src="{{ asset('dashboard/vendor/leaflet/leaflet.js') }}" defer></script>
-    <script src="{{ asset('storefront/storefront.js') }}?v=20261228-1" defer></script>
+    <script src="{{ route('storefront.client-script') }}?v={{ filemtime(public_path('storefront/storefront.js')) }}" defer></script>
 </head>
 <body class="client-site">
 <a class="skip-link" href="#menu">انتقل للمنيو</a>
@@ -56,7 +56,7 @@ $places = array_filter($site->branches(), fn ($branch) => in_array($branch->stat
         @foreach($dishes as $dish)<figure><img src="{{ $dish['image'] }}" alt="" width="360" height="270" loading="lazy"><figcaption>{{ $dish['name'] }}</figcaption></figure>@endforeach
     </section>
     @endif
-@include('site.order.sections')
+{!! $site::words(view('site.order.sections')->render()) !!}
     <section class="section-wrap client-places" id="places">
         <h2>فروعنا</h2>
         <ul>
@@ -81,6 +81,6 @@ $places = array_filter($site->branches(), fn ($branch) => in_array($branch->stat
         </nav>
     </div>
 </footer>
-@include('site.order.dialogs')
+{!! $site::words(view('site.order.dialogs')->render()) !!}
 </body>
 </html>

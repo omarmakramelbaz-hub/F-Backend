@@ -21,6 +21,13 @@ class StorefrontController extends Controller
         abort_if(Client::isHome(),404);
         return response("User-agent: *\nDisallow: /admin\nDisallow: /m/\n")->header('Content-Type','text/plain; charset=UTF-8');
     }
+    /** The same ordering script, in the words of a restaurant that has branches only. */
+    public function script()
+    {
+        abort_if(Client::isHome(),404);
+        return response(ClientSite::words((string)file_get_contents(public_path('storefront/storefront.js'))))
+            ->header('Content-Type','text/javascript; charset=UTF-8')->header('Cache-Control','public, max-age=3600');
+    }
     public function privacy(WebStorefront $store)
     {
         abort_if(Client::isHome(),404);
