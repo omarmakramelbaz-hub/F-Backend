@@ -23,7 +23,7 @@ class GuestAdmin
             if($user->account_type=='admin'){
             return redirect('admin/dashboard');
            }elseif($user->account_type=='vendor'){
-               return redirect('admin/applies-orders');
+               return redirect(\App\Support\Client::isHome() ? 'admin/applies-orders' : 'admin/dashboard');
            }
            elseif($user->account_type=='resturant_owner'){
                return redirect('admin/resturants');

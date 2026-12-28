@@ -106,6 +106,8 @@ class BlankCopyTest extends TestCase
         $this->post('/admin/signin', ['email' => '01000000001', 'password' => 'branch-test-1'])->assertRedirect(url('admin/dashboard'));
         $this->assertSame((int) $account->id, Auth::guard('admin')->id());
         $this->assertFalse(\App\Services\Clients\RestaurantSetup::for($account));
+        $this->get('/admin/login')->assertRedirect(url('admin/dashboard'));
+        $this->get('/admin/dashboard')->assertOk();
         foreach (['/admin/setup', '/admin/channels'] as $closed) $this->assertContains($this->get($closed)->getStatusCode(), [403, 404], $closed);
         // The branch's own account sees its branch, and only that.
         $this->actingAs(User::withoutGlobalScopes()->findOrFail($account->id), 'admin');
@@ -151,6 +153,16 @@ class BlankCopyTest extends TestCase
         $chat = DB::table('whatsapp_inbox_conversations')->first();
         $this->assertSame(['111000111', '222000222'], [$chat->waba_id, $chat->phone_number_id]);
         $owner()->getJson('/admin/whatsapp/conversations/'.$chat->id.'/messages')->assertOk()->assertJsonPath('messages.0.text', 'عايز أطلب كفتة');
+        // The answer leaves from the restaurant's own number, with its own token.
+        $sent = [];
+        $replies = new \App\Services\Dashboard\WhatsAppReplyService(function ($endpoint, $payload, $token) use (&$sent) {
+            $sent[] = [$endpoint, $token];
+            return ['status' => 200, 'body' => json_encode(['messaging_product' => 'whatsapp', 'contacts' => [['input' => '201111111111', 'wa_id' => '201111111111']],
+                'messages' => [['id' => 'wamid.cmVwbHk=']]])];
+        });
+        $replies->send($this->owner(), (int) $chat->id, ['client_request_id' => '00000000-0000-4000-8000-000000000003', 'text' => 'تمام يا فندم',
+            'expected_inbound_id' => (int) DB::table('whatsapp_inbox_messages')->max('id')]);
+        $this->assertSame([['https://graph.facebook.com/v25.0/222000222/messages', 'test-permanent-token-of-the-restaurant']], $sent);
         $owner()->get('/admin/meta/connection')->assertRedirect(route('channels.index'));
         $owner()->post('/admin/channels/disconnect')->assertSessionHas('success');
         $this->assertFalse(app(ClientChannels::class)->connected());
