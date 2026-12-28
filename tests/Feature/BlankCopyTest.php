@@ -136,7 +136,9 @@ class BlankCopyTest extends TestCase
         $this->get('/')->assertRedirect(url('admin/login'));
         $this->postJson('/shop/branches', [])->assertNotFound();
         $owner()->post('/admin/site/branches/'.$branch, ['radius' => 5, 'km_price' => 10])->assertSessionHasErrors('lat');
-        $owner()->post('/admin/site/branches/'.$branch, ['lat' => '30.0384', 'lng' => '31.2109', 'radius' => 5, 'km_price' => 10])
+        $spot = ['lat' => '30.0384', 'lng' => '31.2109', 'radius' => 5, 'km_price' => 10];
+        $owner()->post('/admin/site/branches/'.$branch, $spot + ['min_delivery' => 31])->assertSessionHasErrors('min_delivery');
+        $owner()->post('/admin/site/branches/'.$branch, $spot + ['min_delivery' => 15])
             ->assertSessionHasNoErrors()->assertSessionHas('success');
         $owner()->post('/admin/site', ['color' => '#ffe066'] + $look)->assertSessionHasErrors('color');
         $owner()->post('/admin/site', $look)->assertSessionHasNoErrors()->assertSessionHas('success');
@@ -156,7 +158,8 @@ class BlankCopyTest extends TestCase
         $menu = $this->getJson('/shop/catalog?branch_id='.$branch)->assertOk()->assertJsonPath('products.0.price', '100.00')->json();
         $quote = $this->postJson('/shop/quote', $place + ['branch_id' => $branch, 'items' => [['product_id' => $menu['products'][0]['id'],
             'quantity' => '2', 'quantity_mode' => 'piece']]])->assertOk()->assertJsonPath('summary.subtotal', '200.00')->json();
-        $this->assertGreaterThan(0, (float) $quote['summary']['delivery']);
+        // 1.7 km: the price of two to three kilometres, three times the kilometre.
+        $this->assertSame('30.00', $quote['summary']['delivery']);
         $this->postJson('/shop/checkout', ['token' => $quote['token'], 'idempotency_key' => '00000000-0000-4000-8000-000000000004'])
             ->assertOk()->assertJsonPath('order.total', $quote['summary']['total']);
         $this->assertSame(1, DB::table('web_storefront_orders')->where('branch_id', $branch)->count());
@@ -198,7 +201,7 @@ class BlankCopyTest extends TestCase
         // The employee's button reads the chat with this key, and the question holds nothing of Fasakhansta's name.
         $sent = [];
         (new \App\Services\Dashboard\WhatsAppOrderAiProvider(function ($body, $used) use (&$sent) { $sent[] = [$body, $used]; return ['status' => 503, 'body' => '']; }))
-            ->extract([['id' => 'm1', 'speaker' => 'customer', 'sent_at' => '2026-12-28T10:00:00Z', 'text' => 'عايز 2 كفتة', 'location' => null]]);
+            ->extract([['id' => 'm1', 'speaker' => 'customer', 'sent_at' => '2026-12-28 10:00:00', 'text' => 'عايز 2 كفتة', 'location' => null]]);
         $this->assertCount(1, $sent);
         $this->assertSame($key, $sent[0][1]);
         $this->assertDoesNotMatchRegularExpression('/fasakhansta/i', $sent[0][0]);
@@ -272,6 +275,8 @@ class BlankCopyTest extends TestCase
         $this->assertSame([['https://graph.facebook.com/v25.0/222000222/messages', 'test-permanent-token-of-the-restaurant']], $sent);
         // The chat's menu button sends the restaurant's own menu, and promises nothing in Fasakhansta's words.
         $this->app->bind(\App\Services\Dashboard\WhatsAppReplyService::class, fn () => $replies);
+        \Illuminate\Support\Facades\URL::forceRootUrl('https://sharkawy.example.com');
+        \Illuminate\Support\Facades\URL::forceScheme('https');
         $owner()->postJson(route('chat-menu.link'), ['channel' => 'whatsapp', 'conversation' => (int) $chat->id])->assertOk();
         $this->assertStringContainsString('منيو '.Client::name('ar'), end($texts));
         $this->assertDoesNotMatchRegularExpression(self::BRAND, end($texts));

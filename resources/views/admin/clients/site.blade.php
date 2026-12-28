@@ -30,6 +30,7 @@
           <div class="fields">
             <div><label for="radius-{{ $branch->id }}">بيوصّل لحد كام كيلو</label><input class="form-control" id="radius-{{ $branch->id }}" name="radius" type="number" min="0.5" max="40" step="0.5" dir="ltr" value="{{ $branch->radius ?: 5 }}" required></div>
             <div><label for="km-{{ $branch->id }}">سعر الكيلو (جنيه)</label><input class="form-control" id="km-{{ $branch->id }}" name="km_price" type="number" min="0" max="1000" step="0.25" dir="ltr" value="{{ $branch->km_price !== null ? $branch->km_price + 0 : '' }}" required></div>
+            <div><label for="near-{{ $branch->id }}">أقل سعر توصيل (اختياري)</label><input class="form-control" id="near-{{ $branch->id }}" name="min_delivery" type="number" min="0" max="3000" step="1" dir="ltr" value="{{ $branch->min_delivery !== null ? $branch->min_delivery + 0 : '' }}"></div>
             <div><label for="min-{{ $branch->id }}">أقل طلب (اختياري)</label><input class="form-control" id="min-{{ $branch->id }}" name="min_order_price" type="number" min="0" max="20000" step="1" dir="ltr" value="{{ $branch->min_order_price > 0 ? $branch->min_order_price + 0 : '' }}"></div>
           </div>
           <button class="btn btn-success btn-sm">احفظ {{ $branch->name }}</button>

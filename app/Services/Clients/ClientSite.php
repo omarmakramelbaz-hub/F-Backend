@@ -50,12 +50,14 @@ class ClientSite
     public function branches(): array
     {
         $areas = DB::table('resturant_areas')->whereNotNull('lat')->whereNotNull('lng')->orderBy('id')->get()->groupBy('resturant_id');
-        return DB::table('resturants')->orderBy('id')->get(['id', 'name', 'address', 'status', 'resturant_phone', 'lat', 'lng', 'km_price', 'min_order_price'])
+        return DB::table('resturants')->orderBy('id')->get(['id', 'name', 'address', 'status', 'resturant_phone', 'lat', 'lng', 'km_price', 'min_order_price', 'default_0_1', 'default_1_2', 'default_2_3'])
             ->each(function ($branch) use ($areas) {
                 $area = optional($areas->get($branch->id))->first();
                 $branch->radius = $area !== null && is_numeric($area->expected_delivery) ? (float) $area->expected_delivery : null;
                 $branch->pinned = is_numeric($branch->lat) && is_numeric($branch->lng) && ((float) $branch->lat !== 0.0 || (float) $branch->lng !== 0.0);
-                $branch->ready = $branch->pinned && $branch->km_price !== null && $branch->radius > 0;
+                // The first three kilometres have their own prices (BranchDeliveryTariff); without them no delivery is priced.
+                $branch->ready = $branch->pinned && $branch->radius > 0 && !in_array(null, [$branch->km_price, $branch->default_0_1, $branch->default_1_2, $branch->default_2_3], true);
+                $branch->min_delivery = $branch->ready && (float) $branch->default_0_1 > (float) $branch->km_price ? (float) $branch->default_0_1 : null;
             })->all();
     }
 
@@ -64,8 +66,9 @@ class ClientSite
         abort_if(Client::isHome() || config('desktop_dashboard.local'), 404);
         DB::transaction(function () use ($id, $values, $owner) {
             $branch = Resturant::withoutGlobalScopes()->whereKey($id)->lockForUpdate()->firstOrFail();
+            $near = fn (int $km) => (int) round(max($km * (float) $values['km_price'], (float) ($values['min_delivery'] ?? 0)));
             $branch->forceFill(['lat' => $values['lat'], 'lng' => $values['lng'], 'km_price' => $values['km_price'],
-                'min_order_price' => $values['min_order_price'] ?? 0])->save();
+                'default_0_1' => $near(1), 'default_1_2' => $near(2), 'default_2_3' => $near(3), 'min_order_price' => $values['min_order_price'] ?? 0])->save();
             // One circle around the branch. A second one that someone added by hand stays as it is.
             $circle = ['lat' => $values['lat'], 'lng' => $values['lng'], 'expected_delivery' => $values['radius'], 'type' => 'kilo', 'updated_at' => now()];
             $area = DB::table('resturant_areas')->where('resturant_id', $id)->orderBy('id')->value('id');

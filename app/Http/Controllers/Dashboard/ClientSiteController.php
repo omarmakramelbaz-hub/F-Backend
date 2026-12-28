@@ -47,9 +47,12 @@ class ClientSiteController extends Controller
     public function branch(Request $request, int $branch)
     {
         $values = $request->validate(['lat' => 'required|numeric|between:22,32', 'lng' => 'required|numeric|between:24,37',
-            'radius' => 'required|numeric|min:0.5|max:40', 'km_price' => 'required|numeric|min:0|max:1000', 'min_order_price' => 'nullable|numeric|min:0|max:20000'],
+            'radius' => 'required|numeric|min:0.5|max:40', 'km_price' => 'required|numeric|min:0|max:1000', 'min_order_price' => 'nullable|numeric|min:0|max:20000',
+            // Past three kilometres the price is by the kilometre alone, so the least price stays below it.
+            'min_delivery' => 'nullable|numeric|min:0|max:'.(3 * max(0, (float) $request->input('km_price')))],
             ['lat.*' => 'حط الدبوس على مكان الفرع في الخريطة.', 'lng.*' => 'حط الدبوس على مكان الفرع في الخريطة.',
-                'radius.*' => 'نطاق التوصيل من نص كيلو إلى 40 كيلو.', 'km_price.*' => 'اكتب سعر الكيلو (0 لو التوصيل مجاني).', 'min_order_price.*' => 'أقل طلب مش مكتوب صح.']);
+                'radius.*' => 'نطاق التوصيل من نص كيلو إلى 40 كيلو.', 'km_price.*' => 'اكتب سعر الكيلو (0 لو التوصيل مجاني).', 'min_order_price.*' => 'أقل طلب مش مكتوب صح.',
+                'min_delivery.*' => 'أقل سعر توصيل ما يزيدش عن سعر 3 كيلو.']);
         $this->site->saveBranch($branch, $values, Auth::guard('admin')->user());
         return redirect()->route('client-site.index')->with('success', 'مكان الفرع وتوصيله اتحفظوا.');
     }
