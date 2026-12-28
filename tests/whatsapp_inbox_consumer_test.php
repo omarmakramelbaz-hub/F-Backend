@@ -203,6 +203,7 @@ namespace {
     function config($key) { return $key === 'app.key' ? 'base64:' . base64_encode(str_repeat('fixture-key-', 3)) : null; }
     function now($timezone = null) { return '2026-10-10 00:00:00'; }
     require __DIR__ . '/../app/Support/WhatsAppInboxProtocol.php';
+    require __DIR__ . '/../app/Support/WhatsAppNumber.php';
     require __DIR__ . '/../app/Services/Dashboard/WhatsAppInboxQuarantinedEvent.php';
     require __DIR__ . '/../app/Services/Dashboard/WhatsAppInboxConsumer.php';
 

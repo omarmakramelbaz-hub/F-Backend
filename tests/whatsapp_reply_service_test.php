@@ -41,6 +41,7 @@ $container->instance('db.schema', $capsule->getConnection()->getSchemaBuilder())
 $container->instance('encrypter', new Encrypter($key, 'AES-256-CBC')); unset($key);
 Facade::setFacadeApplication($container);
 require __DIR__ . '/../app/Support/WhatsAppInboxProtocol.php';
+require __DIR__ . '/../app/Support/WhatsAppNumber.php';
 require __DIR__ . '/../app/Services/Dashboard/WhatsAppInboxQuarantinedEvent.php';
 require __DIR__ . '/../app/Services/Dashboard/WhatsAppInboxConsumer.php';
 require __DIR__ . '/../app/Services/Dashboard/WhatsAppVoiceMedia.php';

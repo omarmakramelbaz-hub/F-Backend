@@ -114,7 +114,7 @@ class WhatsAppInboxController extends Controller
             $last = $rows->last();
             return ['success' => true, 'conversations' => $items, 'total' => $total,
                 'next_cursor' => $more && $last ? Crypt::encryptString(json_encode([
-                    'waba' => WhatsAppInboxAccess::WABA_ID, 'phone' => WhatsAppInboxAccess::PHONE_ID,
+                    'waba' => \App\Support\WhatsAppNumber::waba(), 'phone' => \App\Support\WhatsAppNumber::phone(),
                     'last' => $last->last_message_at, 'id' => (int) $last->id,
                 ], JSON_THROW_ON_ERROR)) : null];
         });
@@ -150,8 +150,8 @@ class WhatsAppInboxController extends Controller
             $reactionKeys = $rows->pluck('message_key')->filter(fn ($key) => is_string($key) && preg_match('/\A[a-f0-9]{64}\z/', $key))->all();
             $reactions = $messageService->reactions($actor, $conversation, $reactionKeys);
             $indexes = Schema::hasTable(WhatsAppInboxMessage::INDEX) ? DB::table(WhatsAppInboxMessage::INDEX)
-                ->where('conversation_id', $conversation)->where('waba_id', WhatsAppInboxAccess::WABA_ID)
-                ->where('phone_number_id', WhatsAppInboxAccess::PHONE_ID)->where('valid', true)
+                ->where('conversation_id', $conversation)->where('waba_id', \App\Support\WhatsAppNumber::waba())
+                ->where('phone_number_id', \App\Support\WhatsAppNumber::phone())->where('valid', true)
                 ->whereIn('message_key', $rows->pluck('message_key')->all())->get()->keyBy('message_key') : null;
             $items = [];
             foreach ($rows as $row) {
@@ -200,7 +200,7 @@ class WhatsAppInboxController extends Controller
                         }
                         $context = $native['raw']['context']['id'] ?? null;
                         if (is_string($context)) $item['reply_to'] = $quoted[hash('sha256', 'whatsapp-message-v1:'
-                            . WhatsAppInboxAccess::WABA_ID . ':' . WhatsAppInboxAccess::PHONE_ID . ':' . $context)] ?? null;
+                            . \App\Support\WhatsAppNumber::waba() . ':' . \App\Support\WhatsAppNumber::phone() . ':' . $context)] ?? null;
                         // Receipt evidence carries a signed quote pointer, not a native webhook context.
                         // Resolve it under this operator's current access and hidden-message rules.
                         $quote = $row->source === 'dashboard_api' ? ($native['quote_source'] ?? null) : null;
@@ -236,7 +236,7 @@ class WhatsAppInboxController extends Controller
         foreach ($rows as $row) {
             $dto = $this->decrypt($row->content); $native = $dto['content']['message']['context']['id'] ?? null;
             if (is_string($native) && preg_match('/\Awamid\.[A-Za-z0-9_+\/=.-]{1,500}\z/', $native))
-                $keys[] = hash('sha256', 'whatsapp-message-v1:' . WhatsAppInboxAccess::WABA_ID . ':' . WhatsAppInboxAccess::PHONE_ID . ':' . $native);
+                $keys[] = hash('sha256', 'whatsapp-message-v1:' . \App\Support\WhatsAppNumber::waba() . ':' . \App\Support\WhatsAppNumber::phone() . ':' . $native);
         }
         if (!$keys) return [];
         $thread = $this->scopedConversations()->where('id', $conversation)->first();
@@ -281,16 +281,16 @@ class WhatsAppInboxController extends Controller
     private function scopedConversations()
     {
         return DB::table('whatsapp_inbox_conversations')
-            ->where('waba_id', WhatsAppInboxAccess::WABA_ID)
-            ->where('phone_number_id', WhatsAppInboxAccess::PHONE_ID);
+            ->where('waba_id', \App\Support\WhatsAppNumber::waba())
+            ->where('phone_number_id', \App\Support\WhatsAppNumber::phone());
     }
 
     private function decodeCursor(string $value): array
     {
         try {
             $cursor = json_decode(Crypt::decryptString($value), true, 512, JSON_THROW_ON_ERROR);
-            if (!is_array($cursor) || ($cursor['waba'] ?? null) !== WhatsAppInboxAccess::WABA_ID
-                || ($cursor['phone'] ?? null) !== WhatsAppInboxAccess::PHONE_ID
+            if (!is_array($cursor) || ($cursor['waba'] ?? null) !== \App\Support\WhatsAppNumber::waba()
+                || ($cursor['phone'] ?? null) !== \App\Support\WhatsAppNumber::phone()
                 || !is_int($cursor['id'] ?? null) || $cursor['id'] < 1
                 || !is_string($cursor['last'] ?? null)
                 || !preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\z/', $cursor['last'])) {

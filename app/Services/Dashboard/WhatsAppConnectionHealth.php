@@ -20,7 +20,6 @@ use Illuminate\Support\Facades\Schema;
 class WhatsAppConnectionHealth
 {
     public const CACHE_KEY = 'whatsapp_connection_health';
-    private const PHONE = '515388018324075';
     private const GRAPH = 'https://graph.facebook.com/v25.0/';
     /** Minutes without any webhook event before it counts as a problem. */
     private const SILENCE_MINUTES = 120;
@@ -117,8 +116,8 @@ class WhatsAppConnectionHealth
         if ($token === '') return ['status' => null, 'error' => 'no_token'];
         try {
             $response = $this->transport
-                ? ($this->transport)(self::PHONE, $token)
-                : $this->httpGet(self::GRAPH.self::PHONE.'?fields=status', $token);
+                ? ($this->transport)(\App\Support\WhatsAppNumber::phone(), $token)
+                : $this->httpGet(self::GRAPH.\App\Support\WhatsAppNumber::phone().'?fields=status', $token);
         } catch (\Throwable $error) {
             Log::warning('WhatsApp connection check could not reach Meta', ['reason' => class_basename($error)]);
             return ['status' => null, 'error' => 'unreachable'];

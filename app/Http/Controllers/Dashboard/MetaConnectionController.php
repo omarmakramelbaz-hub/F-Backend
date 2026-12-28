@@ -21,6 +21,8 @@ class MetaConnectionController extends Controller
 
     public function index(Request $request, MetaInboxAccess $access, MetaOAuthCredentials $credentials)
     {
+        // Another restaurant connects its own Meta app on its own page.
+        if (!\App\Support\Client::isHome()) return redirect()->route('channels.index');
         try {
             $actor = $this->owner($access);
             $status = $credentials->status();

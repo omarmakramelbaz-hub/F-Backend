@@ -62,6 +62,7 @@ final class Client
      */
     public static function configure(): void
     {
+        WhatsAppNumber::use(self::isHome() ? WhatsAppNumber::HOME_WABA : '', self::isHome() ? WhatsAppNumber::HOME_PHONE : '');
         if (self::isHome()) return;
         $changes = [];
         foreach (self::HOME_VALUES as $key => [$home, $neutral]) if (config($key) === $home) $changes[$key] = $neutral;

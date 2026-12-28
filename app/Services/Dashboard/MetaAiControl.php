@@ -236,8 +236,8 @@ class MetaAiControl
     private function unsettledReplies(array $channels): bool
     {
         if (in_array('whatsapp', $channels, true) && Schema::hasTable('whatsapp_reply_requests')) {
-            $pending = DB::table('whatsapp_reply_requests')->where('waba_id', WhatsAppInboxAccess::WABA_ID)
-                ->where('phone_number_id', WhatsAppInboxAccess::PHONE_ID)->whereIn('state', ['CLAIMED', 'UNKNOWN'])
+            $pending = DB::table('whatsapp_reply_requests')->where('waba_id', \App\Support\WhatsAppNumber::waba())
+                ->where('phone_number_id', \App\Support\WhatsAppNumber::phone())->whereIn('state', ['CLAIMED', 'UNKNOWN'])
                 ->lockForUpdate()->first(['id']);
             if ($pending !== null) return true;
         }
@@ -334,7 +334,7 @@ class MetaAiControl
     private function scope(string $channel): string
     {
         return hash('sha256', $channel.'|'.implode('|', $channel === 'whatsapp'
-            ? [WhatsAppInboxAccess::WABA_ID, WhatsAppInboxAccess::PHONE_ID] : $this->accounts($channel)));
+            ? [\App\Support\WhatsAppNumber::waba(), \App\Support\WhatsAppNumber::phone()] : $this->accounts($channel)));
     }
 
     private function captureAvailable(string $channel): bool
@@ -351,8 +351,8 @@ class MetaAiControl
         $prefix = $channel === 'whatsapp' ? 'whatsapp' : 'meta';
         $query = DB::table($prefix.'_inbox_messages as m')
             ->join($prefix.'_inbox_conversations as c', 'c.id', '=', 'm.conversation_id');
-        if ($channel === 'whatsapp') $query->where('c.waba_id', WhatsAppInboxAccess::WABA_ID)
-            ->where('c.phone_number_id', WhatsAppInboxAccess::PHONE_ID);
+        if ($channel === 'whatsapp') $query->where('c.waba_id', \App\Support\WhatsAppNumber::waba())
+            ->where('c.phone_number_id', \App\Support\WhatsAppNumber::phone());
         else MetaInboxAccess::scope($query, 'c.')->where('c.waba_id', $channel);
         $floor = ['message_floor' => (int)($query->max('m.id') ?? 0),
             'event_floor' => (int)(DB::table($prefix.'_webhook_events')->max('id') ?? 0),
@@ -375,8 +375,8 @@ class MetaAiControl
             ->where('m.direction', 'inbound')->whereIn('m.source', ['messages', 'standby'])
             ->where('m.sent_at', '>=', $started)->where('m.sent_at', '<=', $floor['started_at_utc'])
             ->where('m.id', '<=', $floor['message_floor']);
-        if ($channel === 'whatsapp') $query->where('c.waba_id', WhatsAppInboxAccess::WABA_ID)
-            ->where('c.phone_number_id', WhatsAppInboxAccess::PHONE_ID);
+        if ($channel === 'whatsapp') $query->where('c.waba_id', \App\Support\WhatsAppNumber::waba())
+            ->where('c.phone_number_id', \App\Support\WhatsAppNumber::phone());
         else MetaInboxAccess::scope($query, 'c.')->where('c.waba_id', $channel);
         $first = $query->min('m.id');
         return ['version' => 1, 'message_floor' => $first === null ? $floor['message_floor'] : max(0, (int)$first - 1),

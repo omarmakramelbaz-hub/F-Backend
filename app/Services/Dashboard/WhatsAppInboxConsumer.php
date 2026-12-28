@@ -15,8 +15,6 @@ use Throwable;
 /** Projects verified, encrypted webhook events without calling Meta or creating orders. */
 class WhatsAppInboxConsumer
 {
-    public const WABA_ID = '468336579702269';
-    public const PHONE_ID = '515388018324075';
     public const QUARANTINE_BATCH_RECHECK = true;
     private const MAX_EVENT_BYTES = 4194304;
 
@@ -85,11 +83,11 @@ class WhatsAppInboxConsumer
                 if(strlen($json)>self::MAX_EVENT_BYTES)throw new RuntimeException('UNAVAILABLE_REPLAY_PROOF_REQUIRED');
                 $payload=json_decode($json,true,512,JSON_THROW_ON_ERROR);
                 if(!is_array($payload))throw new RuntimeException('UNAVAILABLE_REPLAY_PROOF_REQUIRED');
-                $report=WhatsAppInboxProtocol::report($payload,self::WABA_ID,self::PHONE_ID);
+                $report=WhatsAppInboxProtocol::report($payload,\App\Support\WhatsAppNumber::waba(),\App\Support\WhatsAppNumber::phone());
                 if(($report['quarantined_count']??null)!==0||($report['ignored_count']??null)!==0||($report['status_count']??null)!==0
                     ||!is_array($report['messages']??null)||count($report['messages'])!==1)throw new RuntimeException('UNAVAILABLE_REPLAY_PROOF_REQUIRED');
                 $incoming=$report['messages'][0];$this->assertMessage($incoming);
-                $messageKey=hash('sha256','whatsapp-message-v1:'.self::WABA_ID.':'.self::PHONE_ID.':'.$incoming['message_id']);
+                $messageKey=hash('sha256','whatsapp-message-v1:'.\App\Support\WhatsAppNumber::waba().':'.\App\Support\WhatsAppNumber::phone().':'.$incoming['message_id']);
                 $existing=DB::table('whatsapp_inbox_messages')->where('message_key',$messageKey)->lockForUpdate()
                     ->select('id','conversation_id','message_key','direction','source','type','sent_at')
                     ->selectRaw('CASE WHEN LENGTH(content)<=8388608 THEN content ELSE NULL END AS content')->first();
@@ -171,7 +169,7 @@ class WhatsAppInboxConsumer
                         if (!is_array($payload)) {
                             throw new WhatsAppInboxQuarantinedEvent();
                         }
-                        $report = WhatsAppInboxProtocol::report($payload, self::WABA_ID, self::PHONE_ID);
+                        $report = WhatsAppInboxProtocol::report($payload, \App\Support\WhatsAppNumber::waba(), \App\Support\WhatsAppNumber::phone());
                     } catch (DecryptException | \JsonException | InvalidArgumentException $error) {
                         throw new WhatsAppInboxQuarantinedEvent();
                     }
@@ -335,7 +333,7 @@ class WhatsAppInboxConsumer
 
     private function persist(array $message, string $key, int $eventId = 0, ?string $rawHash = null, bool $unavailableOnly = false): string
     {
-        $scope = self::WABA_ID . ':' . self::PHONE_ID . ':';
+        $scope = \App\Support\WhatsAppNumber::waba() . ':' . \App\Support\WhatsAppNumber::phone() . ':';
         $peerHash = hash_hmac('sha256', 'whatsapp-peer-v1:' . $scope . $message['peer_identity'], $key);
         $messageKey = hash('sha256', 'whatsapp-message-v1:' . $scope . $message['message_id']);
         $existing = DB::table('whatsapp_inbox_messages')->where('message_key', $messageKey)
@@ -343,8 +341,8 @@ class WhatsAppInboxConsumer
         if ($existing) {
             $conversation = DB::table('whatsapp_inbox_conversations')->where('id', $existing->conversation_id)
                 ->lockForUpdate()->first();
-            if (!$conversation || $conversation->waba_id !== self::WABA_ID
-                || $conversation->phone_number_id !== self::PHONE_ID
+            if (!$conversation || $conversation->waba_id !== \App\Support\WhatsAppNumber::waba()
+                || $conversation->phone_number_id !== \App\Support\WhatsAppNumber::phone()
                 || !hash_equals($conversation->peer_hash, $peerHash)
                 || $existing->direction !== $message['direction']
                 || ($existing->type !== $message['type'] && !$this->hydrationShape($existing, $message))) {
@@ -415,7 +413,7 @@ class WhatsAppInboxConsumer
 
         if ($unavailableOnly) throw new RuntimeException('RECOVERY_NOT_ELIGIBLE');
         $conversation = DB::table('whatsapp_inbox_conversations')
-            ->where('waba_id', self::WABA_ID)->where('phone_number_id', self::PHONE_ID)
+            ->where('waba_id', \App\Support\WhatsAppNumber::waba())->where('phone_number_id', \App\Support\WhatsAppNumber::phone())
             ->where('peer_hash', $peerHash)->lockForUpdate()->first();
         $now = now('UTC');
         if (!$conversation) {
@@ -424,7 +422,7 @@ class WhatsAppInboxConsumer
                 'user_id' => $message['peer_user_id'],
             ];
             $row = [
-                'waba_id' => self::WABA_ID, 'phone_number_id' => self::PHONE_ID,
+                'waba_id' => \App\Support\WhatsAppNumber::waba(), 'phone_number_id' => \App\Support\WhatsAppNumber::phone(),
                 'peer_hash' => $peerHash,
                 'customer' => Crypt::encryptString(json_encode($customer, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)),
                 'first_message_at' => $message['sent_at'], 'last_message_at' => $message['sent_at'],

@@ -61,7 +61,7 @@ class WhatsAppInboxMessage
     {
         if (!Schema::hasTable(self::INDEX)) return false;
         if ($row->state !== 'ACCEPTED' || !in_array($row->kind, self::DISPLAY_KINDS, true)
-            || $row->waba_id !== WhatsAppInboxAccess::WABA_ID || $row->phone_number_id !== WhatsAppInboxAccess::PHONE_ID) return false;
+            || $row->waba_id !== \App\Support\WhatsAppNumber::waba() || $row->phone_number_id !== \App\Support\WhatsAppNumber::phone()) return false;
         return DB::transaction(function () use ($row) {
             $key = null; $valid = false;
             $receipt = is_string($row->response_details) && strlen($row->response_details) <= 65536 ? $row->response_details : '';
@@ -71,7 +71,7 @@ class WhatsAppInboxMessage
                 $native = $this->decrypt($receipt)['message_id'] ?? null;
                 if (!is_string($native) || !preg_match('/\Awamid\.[A-Za-z0-9_+\/=.-]{1,500}\z/', $native)
                     || !hash_equals((string) $row->remote_message_key, hash('sha256', 'whatsapp-reply-message-v1:'
-                        . WhatsAppInboxAccess::WABA_ID . ':' . WhatsAppInboxAccess::PHONE_ID . ':' . $native))) throw new \RuntimeException();
+                        . \App\Support\WhatsAppNumber::waba() . ':' . \App\Support\WhatsAppNumber::phone() . ':' . $native))) throw new \RuntimeException();
                 $key = $this->replyNativeKey($row); $valid = true;
             } catch (\Throwable $error) { $key = null; }
             $old = DB::table(self::INDEX)->where('reply_id', $row->id)->lockForUpdate()->first();
@@ -95,14 +95,14 @@ class WhatsAppInboxMessage
                 $join->on('p.reply_id', '=', 'r.id')->on('p.conversation_id', '=', 'r.conversation_id')
                     ->on('p.waba_id', '=', 'r.waba_id')->on('p.phone_number_id', '=', 'r.phone_number_id')->on('p.kind', '=', 'r.kind');
             })
-            ->where('r.waba_id', WhatsAppInboxAccess::WABA_ID)->where('r.phone_number_id', WhatsAppInboxAccess::PHONE_ID)
+            ->where('r.waba_id', \App\Support\WhatsAppNumber::waba())->where('r.phone_number_id', \App\Support\WhatsAppNumber::phone())
             ->where('r.state', 'ACCEPTED')->whereIn('r.kind', self::DISPLAY_KINDS)->whereNull('p.reply_id');
     }
 
     public function indexReaction($row): bool
     {
         if (!Schema::hasTable(self::REACTIONS) || $row->state !== 'ACCEPTED' || $row->kind !== 'reaction'
-            || $row->waba_id !== WhatsAppInboxAccess::WABA_ID || $row->phone_number_id !== WhatsAppInboxAccess::PHONE_ID) return false;
+            || $row->waba_id !== \App\Support\WhatsAppNumber::waba() || $row->phone_number_id !== \App\Support\WhatsAppNumber::phone()) return false;
         $key = null; $source = null; $emoji = ''; $valid = false;
         $responseBytes = is_string($row->response_details) && strlen($row->response_details) <= 65536 ? $row->response_details : '';
         $hash = hash('sha256', $responseBytes);
@@ -115,10 +115,10 @@ class WhatsAppInboxMessage
                 || !is_string($source['fingerprint'] ?? null) || !preg_match('/\A[a-f0-9]{64}\z/', $source['fingerprint'])
                 || !is_string($native) || !preg_match('/\Awamid\.[A-Za-z0-9_+\/=.-]{1,500}\z/', $native)
                 || !hash_equals((string) $row->remote_message_key, hash('sha256', 'whatsapp-reply-message-v1:'
-                    . WhatsAppInboxAccess::WABA_ID . ':' . WhatsAppInboxAccess::PHONE_ID . ':' . $native))
+                    . \App\Support\WhatsAppNumber::waba() . ':' . \App\Support\WhatsAppNumber::phone() . ':' . $native))
                 || !in_array($audit['emoji'] ?? null, ['', '👍', '❤️', '😂', '😮', '😢', '🙏', '✅'], true)) throw new \RuntimeException();
             $thread = DB::table('whatsapp_inbox_conversations')->where('id', $row->conversation_id)
-                ->where('waba_id', WhatsAppInboxAccess::WABA_ID)->where('phone_number_id', WhatsAppInboxAccess::PHONE_ID)->first();
+                ->where('waba_id', \App\Support\WhatsAppNumber::waba())->where('phone_number_id', \App\Support\WhatsAppNumber::phone())->first();
             if (!$thread) throw new \RuntimeException();
             if ($source['kind'] === 'message') {
                 $target = DB::table('whatsapp_inbox_messages')->where('conversation_id', $row->conversation_id)->where('id', $source['id'])->first();
@@ -155,7 +155,7 @@ class WhatsAppInboxMessage
     private function unindexedReactions()
     {
         return DB::table('whatsapp_reply_requests as r')->leftJoin(self::REACTIONS . ' as t', 't.reply_id', '=', 'r.id')
-            ->where('r.waba_id', WhatsAppInboxAccess::WABA_ID)->where('r.phone_number_id', WhatsAppInboxAccess::PHONE_ID)
+            ->where('r.waba_id', \App\Support\WhatsAppNumber::waba())->where('r.phone_number_id', \App\Support\WhatsAppNumber::phone())
             ->where('r.state', 'ACCEPTED')->where('r.kind', 'reaction')->whereNull('t.reply_id');
     }
 
@@ -166,10 +166,10 @@ class WhatsAppInboxMessage
         if (count($keys) > 100) throw new HttpException(422);
         foreach ($keys as $key) if (!is_string($key) || !preg_match('/\A[a-f0-9]{64}\z/', $key)) throw new HttpException(422);
         $latest = DB::table(self::REACTIONS . ' as candidate')->where('candidate.valid', true)->where('candidate.conversation_id', $conversation)
-            ->where('candidate.waba_id', WhatsAppInboxAccess::WABA_ID)->where('candidate.phone_number_id', WhatsAppInboxAccess::PHONE_ID)
+            ->where('candidate.waba_id', \App\Support\WhatsAppNumber::waba())->where('candidate.phone_number_id', \App\Support\WhatsAppNumber::phone())
             ->whereIn('candidate.message_key', array_unique($keys))->whereNotExists(function ($q) use ($conversation) {
                 $q->selectRaw('1')->from(self::REACTIONS . ' as newer')->where('newer.valid', true)->where('newer.conversation_id', $conversation)
-                    ->where('newer.waba_id', WhatsAppInboxAccess::WABA_ID)->where('newer.phone_number_id', WhatsAppInboxAccess::PHONE_ID)
+                    ->where('newer.waba_id', \App\Support\WhatsAppNumber::waba())->where('newer.phone_number_id', \App\Support\WhatsAppNumber::phone())
                     ->whereColumn('newer.message_key', 'candidate.message_key')->where(function ($recent) {
                         $recent->whereColumn('newer.accepted_at', '>', 'candidate.accepted_at')->orWhere(function ($tie) {
                             $tie->whereColumn('newer.accepted_at', 'candidate.accepted_at')->whereColumn('newer.reply_id', '>', 'candidate.reply_id');
@@ -179,7 +179,7 @@ class WhatsAppInboxMessage
         $rows = DB::table(self::REACTIONS . ' as t')->joinSub($latest, 'latest', 'latest.reply_id', '=', 't.reply_id')
             ->join('whatsapp_reply_requests as r', 'r.id', '=', 't.reply_id')->where('r.state', 'ACCEPTED')
             ->where('r.kind', 'reaction')->where('r.conversation_id', $conversation)
-            ->where('r.waba_id', WhatsAppInboxAccess::WABA_ID)->where('r.phone_number_id', WhatsAppInboxAccess::PHONE_ID)
+            ->where('r.waba_id', \App\Support\WhatsAppNumber::waba())->where('r.phone_number_id', \App\Support\WhatsAppNumber::phone())
             ->get(['t.message_key', 't.emoji', 't.actor_id', 't.accepted_at', 't.reply_id']);
         $result = [];
         foreach ($rows as $row) {
@@ -213,7 +213,7 @@ class WhatsAppInboxMessage
                     ->orWhere('item_key', 'all');
             })->get();
         $indexes = Schema::hasTable(self::INDEX) ? DB::table(self::INDEX)->where('valid', true)
-            ->where('waba_id', WhatsAppInboxAccess::WABA_ID)->where('phone_number_id', WhatsAppInboxAccess::PHONE_ID)
+            ->where('waba_id', \App\Support\WhatsAppNumber::waba())->where('phone_number_id', \App\Support\WhatsAppNumber::phone())
             ->whereIn('message_key', $rows->pluck('message_key')->all())->get()->keyBy('message_key') : null;
         return $rows->filter(function ($row) use ($hidden, $indexes) {
             $index = $indexes ? $indexes->get($row->message_key) : null;
@@ -251,7 +251,7 @@ class WhatsAppInboxMessage
         $fresh = $this->actor($actor);
         if ($conversation < 1 || $message < 1 || config('desktop_dashboard.local', false)) throw new HttpException(404);
         $threads = DB::table('whatsapp_inbox_conversations')->where('id', $conversation)
-            ->where('waba_id', WhatsAppInboxAccess::WABA_ID)->where('phone_number_id', WhatsAppInboxAccess::PHONE_ID);
+            ->where('waba_id', \App\Support\WhatsAppNumber::waba())->where('phone_number_id', \App\Support\WhatsAppNumber::phone());
         $thread = ($lock ? $threads->lockForUpdate() : $threads)->first();
         if (!$thread) throw new HttpException(404);
         $query = DB::table('whatsapp_inbox_messages')->where('conversation_id', $conversation)->where('id', $message);
@@ -264,8 +264,8 @@ class WhatsAppInboxMessage
     public function projected($thread, $row): array
     {
         $message = (int) $row->id; $conversation = (int) $thread->id;
-        if (($thread->waba_id ?? null) !== WhatsAppInboxAccess::WABA_ID
-            || ($thread->phone_number_id ?? null) !== WhatsAppInboxAccess::PHONE_ID
+        if (($thread->waba_id ?? null) !== \App\Support\WhatsAppNumber::waba()
+            || ($thread->phone_number_id ?? null) !== \App\Support\WhatsAppNumber::phone()
             || (int) ($row->conversation_id ?? 0) !== $conversation) throw new HttpException(422);
         try {
             if ($row->source === 'dashboard_api') {
@@ -290,7 +290,7 @@ class WhatsAppInboxMessage
             $hasUser = is_string($user) && $user !== '' && strlen($user) <= 512;
             $hasPhone = is_string($phone) && preg_match('/\A[1-9][0-9]{7,14}\z/', $phone);
             $expectedIdentity = $hasUser ? 'user:' . $user : ($hasPhone ? 'phone:' . $phone : null);
-            $scope = WhatsAppInboxAccess::WABA_ID . ':' . WhatsAppInboxAccess::PHONE_ID . ':';
+            $scope = \App\Support\WhatsAppNumber::waba() . ':' . \App\Support\WhatsAppNumber::phone() . ':';
             $key = (string) config('app.key', '');
             if (str_starts_with($key, 'base64:')) $key = base64_decode(substr($key, 7), true);
             $direction = $row->direction;
@@ -342,7 +342,7 @@ class WhatsAppInboxMessage
             $native = $response['message_id'] ?? null;
             if (!is_string($native) || !preg_match('/\Awamid\.[A-Za-z0-9_+\/=.-]{1,500}\z/', $native)
                 || !hash_equals((string) $row->remote_message_key, hash('sha256', 'whatsapp-reply-message-v1:'
-                    . WhatsAppInboxAccess::WABA_ID . ':' . WhatsAppInboxAccess::PHONE_ID . ':' . $native))
+                    . \App\Support\WhatsAppNumber::waba() . ':' . \App\Support\WhatsAppNumber::phone() . ':' . $native))
                 || !in_array($row->kind, ['text', 'audio', 'image', 'video', 'document'], true)
                 || !is_string($audit['recipient'] ?? null) || !preg_match('/\A[1-9][0-9]{7,14}\z/', $audit['recipient'])
                     && WhatsAppReplyService::bsuid($audit['recipient']) === null) throw new \RuntimeException();
@@ -462,8 +462,8 @@ class WhatsAppInboxMessage
             $replyMax = (int) $this->replies($conversation)->where('state', 'ACCEPTED')->whereIn('kind', self::DISPLAY_KINDS)->max('id');
             $projectionMax = (int) DB::table(self::INDEX)->where('conversation_id', $conversation)->max('id');
             $counts = $this->visibleCounts($fresh, $conversation, $messageMax, $projectionMax);
-            $snapshot = ['actor' => (int) $fresh->id, 'conversation' => $conversation, 'waba' => WhatsAppInboxAccess::WABA_ID,
-                'phone' => WhatsAppInboxAccess::PHONE_ID, 'expires' => time() + 900, 'message_max' => $messageMax, 'reply_max' => $replyMax, 'projection_max' => $projectionMax];
+            $snapshot = ['actor' => (int) $fresh->id, 'conversation' => $conversation, 'waba' => \App\Support\WhatsAppNumber::waba(),
+                'phone' => \App\Support\WhatsAppNumber::phone(), 'expires' => time() + 900, 'message_max' => $messageMax, 'reply_max' => $replyMax, 'projection_max' => $projectionMax];
             return ['success' => true, 'snapshot_token' => Crypt::encryptString(json_encode($snapshot, JSON_THROW_ON_ERROR)),
                 'total_count' => $counts['messages'] + $counts['replies'], 'message_count' => $counts['messages'], 'reply_count' => $counts['replies'],
                 'max_message_id' => $messageMax, 'max_reply_id' => $replyMax, 'max_projection_id' => $projectionMax, 'select_all_available' => true, 'truncated' => false];
@@ -478,7 +478,7 @@ class WhatsAppInboxMessage
             || !is_bool($input['select_all'] ?? null)) throw new HttpException(422);
         try { $snapshot = $this->decrypt($input['snapshot_token']); } catch (\Throwable $error) { throw new HttpException(422); }
         if (($snapshot['actor'] ?? null) !== (int) $fresh->id || ($snapshot['conversation'] ?? null) !== $conversation
-            || ($snapshot['waba'] ?? null) !== WhatsAppInboxAccess::WABA_ID || ($snapshot['phone'] ?? null) !== WhatsAppInboxAccess::PHONE_ID
+            || ($snapshot['waba'] ?? null) !== \App\Support\WhatsAppNumber::waba() || ($snapshot['phone'] ?? null) !== \App\Support\WhatsAppNumber::phone()
             || !is_int($snapshot['expires'] ?? null) || $snapshot['expires'] < time()
             || !is_int($snapshot['message_max'] ?? null) || $snapshot['message_max'] < 0
             || !is_int($snapshot['reply_max'] ?? null) || $snapshot['reply_max'] < 0
@@ -544,8 +544,8 @@ class WhatsAppInboxMessage
             })->whereNotExists(function ($q) use ($actor, $conversation) {
                 $q->selectRaw('1')->from(self::INDEX . ' as p')->join(self::HIDDEN . ' as cutoff', function ($join) use ($actor, $conversation) {
                     $join->where('cutoff.actor_id', (int) $actor->id)->where('cutoff.conversation_id', $conversation)->where('cutoff.item_key', 'all');
-                })->where('p.conversation_id', $conversation)->where('p.valid', true)->where('p.waba_id', WhatsAppInboxAccess::WABA_ID)
-                    ->where('p.phone_number_id', WhatsAppInboxAccess::PHONE_ID)->whereColumn('p.message_key', 'm.message_key')
+                })->where('p.conversation_id', $conversation)->where('p.valid', true)->where('p.waba_id', \App\Support\WhatsAppNumber::waba())
+                    ->where('p.phone_number_id', \App\Support\WhatsAppNumber::phone())->whereColumn('p.message_key', 'm.message_key')
                     ->where('m.direction', 'outbound')->whereColumn('m.type', 'p.kind')
                     ->whereColumn('p.id', '<=', 'cutoff.projection_cutoff');
             });
@@ -557,8 +557,8 @@ class WhatsAppInboxMessage
                 $join->on('p.reply_id', '=', 'r.id')->on('p.conversation_id', '=', 'r.conversation_id')
                     ->on('p.waba_id', '=', 'r.waba_id')->on('p.phone_number_id', '=', 'r.phone_number_id')->on('p.kind', '=', 'r.kind');
             })
-            ->where('r.conversation_id', $conversation)->where('r.waba_id', WhatsAppInboxAccess::WABA_ID)
-            ->where('r.phone_number_id', WhatsAppInboxAccess::PHONE_ID)->where('r.state', 'ACCEPTED')->whereIn('r.kind', self::DISPLAY_KINDS)
+            ->where('r.conversation_id', $conversation)->where('r.waba_id', \App\Support\WhatsAppNumber::waba())
+            ->where('r.phone_number_id', \App\Support\WhatsAppNumber::phone())->where('r.state', 'ACCEPTED')->whereIn('r.kind', self::DISPLAY_KINDS)
             ->whereNotExists(function ($q) use ($actor, $conversation) {
                 $q->selectRaw('1')->from(self::HIDDEN . ' as h')->where('h.actor_id', (int) $actor->id)->where('h.conversation_id', $conversation)
                     ->where(function ($same) { $same->whereColumn('h.reply_id', 'r.id')->orWhereColumn('h.native_message_key', 'p.message_key')
@@ -585,7 +585,7 @@ class WhatsAppInboxMessage
     private function replies(int $conversation)
     {
         return DB::table('whatsapp_reply_requests')->where('conversation_id', $conversation)
-            ->where('waba_id', WhatsAppInboxAccess::WABA_ID)->where('phone_number_id', WhatsAppInboxAccess::PHONE_ID);
+            ->where('waba_id', \App\Support\WhatsAppNumber::waba())->where('phone_number_id', \App\Support\WhatsAppNumber::phone());
     }
     private function marker($actor, int $conversation)
     {
@@ -594,7 +594,7 @@ class WhatsAppInboxMessage
     }
     private function thread(int $conversation, bool $lock = false)
     {
-        $query = DB::table('whatsapp_inbox_conversations')->where('id', $conversation)->where('waba_id', WhatsAppInboxAccess::WABA_ID)->where('phone_number_id', WhatsAppInboxAccess::PHONE_ID);
+        $query = DB::table('whatsapp_inbox_conversations')->where('id', $conversation)->where('waba_id', \App\Support\WhatsAppNumber::waba())->where('phone_number_id', \App\Support\WhatsAppNumber::phone());
         $row = ($lock ? $query->lockForUpdate() : $query)->first(['id']);
         if (!$row) throw new HttpException(404);
         return $row;
@@ -612,6 +612,6 @@ class WhatsAppInboxMessage
     {
         $native = $this->decrypt($row->response_details)['message_id'] ?? null;
         if (!is_string($native) || !preg_match('/\Awamid\.[A-Za-z0-9_+\/=.-]{1,500}\z/', $native)) throw new \RuntimeException();
-        return hash('sha256', 'whatsapp-message-v1:' . WhatsAppInboxAccess::WABA_ID . ':' . WhatsAppInboxAccess::PHONE_ID . ':' . $native);
+        return hash('sha256', 'whatsapp-message-v1:' . \App\Support\WhatsAppNumber::waba() . ':' . \App\Support\WhatsAppNumber::phone() . ':' . $native);
     }
 }

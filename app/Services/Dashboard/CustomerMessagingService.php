@@ -110,7 +110,7 @@ class CustomerMessagingService
         if ($setup['state'] === 'conflict') throw new HttpException(409, 'FEEDBACK_TEMPLATE_CONFLICT');
         if (!$setup['can_prepare']) return ['success' => true, 'created' => false, 'feedback_setup' => $setup];
         $payload = array_intersect_key($raw, array_flip(['name', 'language', 'category', 'components']));
-        try { $response = $this->request('POST', WhatsAppInboxAccess::WABA_ID . '/message_templates', $payload); }
+        try { $response = $this->request('POST', \App\Support\WhatsAppNumber::waba() . '/message_templates', $payload); }
         catch (\Throwable $error) { throw new HttpException(503, 'FEEDBACK_TEMPLATE_CREATE_UNCONFIRMED'); }
         $body = $response['json'];
         if ($response['status'] >= 400 && $response['status'] < 500 && is_array($body['error'] ?? null)) {
@@ -157,7 +157,7 @@ class CustomerMessagingService
         $raw = ['name' => $name, 'language' => 'ar', 'category' => 'MARKETING', 'status' => 'PENDING',
             'components' => [['type' => 'BODY', 'text' => $body]]];
         $payload = array_intersect_key($raw, array_flip(['name', 'language', 'category', 'components']));
-        try { $response = $this->request('POST', WhatsAppInboxAccess::WABA_ID . '/message_templates', $payload); }
+        try { $response = $this->request('POST', \App\Support\WhatsAppNumber::waba() . '/message_templates', $payload); }
         catch (\Throwable $error) { throw new HttpException(503, 'MARKETING_TEMPLATE_CREATE_UNCONFIRMED'); }
         $receipt = $response['json'];
         if ($response['status'] >= 400 && $response['status'] < 500 && is_array($receipt['error'] ?? null)) {
@@ -402,7 +402,7 @@ class CustomerMessagingService
             'template' => ['name' => $template['name'], 'language' => ['code' => $template['language']]]];
         if ($params) $payload['template']['components'] = [['type' => 'body', 'parameters' => array_map(
             static function ($text) { return ['type' => 'text', 'text' => (string) $text]; }, $params)]];
-        try { $response = $this->request('POST', WhatsAppInboxAccess::PHONE_ID . '/messages', $payload); }
+        try { $response = $this->request('POST', \App\Support\WhatsAppNumber::phone() . '/messages', $payload); }
         catch (\Throwable $error) { return 'unknown'; }
         $body = $response['json']; $code = $response['status'];
         $message = $body['messages'][0]['id'] ?? null;
@@ -597,7 +597,7 @@ class CustomerMessagingService
         for ($page = 0; $page < 5; $page++) {
             $query = ['fields' => 'name,status,language,category,components', 'limit' => 100];
             if ($after !== null) $query['after'] = $after;
-            $response = $this->request('GET', WhatsAppInboxAccess::WABA_ID . '/message_templates', $query);
+            $response = $this->request('GET', \App\Support\WhatsAppNumber::waba() . '/message_templates', $query);
             if ($response['status'] !== 200 || isset($response['json']['error']) || !is_array($response['json']['data'] ?? null)
                 || count($response['json']['data']) > 100) {
                 $code = $response['json']['error']['code'] ?? null;

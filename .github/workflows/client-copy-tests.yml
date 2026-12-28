@@ -9,6 +9,7 @@ on:
       - 'resources/views/**'
       - 'tests/Feature/BlankCopyTest.php'
       - 'tests/Feature/ErpClientsTest.php'
+      - 'tests/Feature/ClientChannelsTest.php'
       - '.github/workflows/client-copy-tests.yml'
   workflow_dispatch:
 permissions:
@@ -42,7 +43,7 @@ jobs:
           php artisan key:generate
           php artisan jwt:secret --force
       - name: The clients register and the signed subscription
-        run: vendor/bin/phpunit tests/Feature/ErpClientsTest.php
+        run: vendor/bin/phpunit --filter 'ErpClientsTest|ClientChannelsTest'
       - name: A new restaurant's copy from an empty database
         if: always()
         env:

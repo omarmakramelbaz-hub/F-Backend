@@ -41,7 +41,7 @@ class WhatsAppInboxReadState
             })->leftJoin(self::TABLE . ' as a', function ($join) {
                 $join->on('a.conversation_id', '=', 'm.conversation_id')->where('a.actor_id', '=', self::ANSWERED);
             })
-            ->where('c.waba_id', WhatsAppInboxAccess::WABA_ID)->where('c.phone_number_id', WhatsAppInboxAccess::PHONE_ID)
+            ->where('c.waba_id', \App\Support\WhatsAppNumber::waba())->where('c.phone_number_id', \App\Support\WhatsAppNumber::phone())
             ->where('m.direction', 'inbound')->whereRaw(self::UNSEEN);
         $total = (int) (clone $unread)->count();
         $visible = $this->visible(clone $unread, (int) $actor->id);
@@ -127,8 +127,8 @@ class WhatsAppInboxReadState
 
     private function threads()
     {
-        return DB::table('whatsapp_inbox_conversations')->where('waba_id', WhatsAppInboxAccess::WABA_ID)
-            ->where('phone_number_id', WhatsAppInboxAccess::PHONE_ID);
+        return DB::table('whatsapp_inbox_conversations')->where('waba_id', \App\Support\WhatsAppNumber::waba())
+            ->where('phone_number_id', \App\Support\WhatsAppNumber::phone());
     }
 
     private function positiveId($id): int

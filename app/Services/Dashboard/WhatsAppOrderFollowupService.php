@@ -32,7 +32,7 @@ class WhatsAppOrderFollowupService
         foreach (['episode_customer_key','latest_customer_key'] as $field)
             if (!is_string($plan[$field]??null)||!preg_match('/\A[a-f0-9]{64}\z/',$plan[$field])) throw new \RuntimeException();
         if (!is_int($plan['conversation_id']??null)||$plan['conversation_id']<1||strlen($key)<16) throw new \RuntimeException();
-        $scope=WhatsAppInboxAccess::WABA_ID.':'.WhatsAppInboxAccess::PHONE_ID.':';
+        $scope=\App\Support\WhatsAppNumber::waba().':'.\App\Support\WhatsAppNumber::phone().':';
         $hex=hash_hmac('sha256','whatsapp-order-followup-v1:'.$scope.$plan['conversation_id'].':'.$plan['latest_customer_key'],$key);
         $hex[12]='5'; $hex[16]=dechex((hexdec($hex[16])&3)|8);
         return substr($hex,0,8).'-'.substr($hex,8,4).'-'.substr($hex,12,4).'-'.substr($hex,16,4).'-'.substr($hex,20,12);
@@ -353,7 +353,7 @@ class WhatsAppOrderFollowupService
     {
         if ($floor<0||$ceiling<=$floor||!WhatsAppOrderExtraction::validateTranscript($transcript)['ok']) return null;
         $thread=DB::table('whatsapp_inbox_conversations')->where('id',$conversation)
-            ->where('waba_id',WhatsAppInboxAccess::WABA_ID)->where('phone_number_id',WhatsAppInboxAccess::PHONE_ID)->first();
+            ->where('waba_id',\App\Support\WhatsAppNumber::waba())->where('phone_number_id',\App\Support\WhatsAppNumber::phone())->first();
         if (!$thread) return null;
         $rows=DB::table('whatsapp_inbox_messages')->where('conversation_id',$conversation)
             ->where('id','>',$floor)->where('id','<=',$ceiling)->orderByDesc('id')->limit(61)
@@ -483,7 +483,7 @@ class WhatsAppOrderFollowupService
         }
         if ($image===null||$image['id']!==$latest['row']['id']) return false;
         $thread=DB::table('whatsapp_inbox_conversations')->where('id',$plan['conversation_id'])
-            ->where('waba_id',WhatsAppInboxAccess::WABA_ID)->where('phone_number_id',WhatsAppInboxAccess::PHONE_ID)->first();
+            ->where('waba_id',\App\Support\WhatsAppNumber::waba())->where('phone_number_id',\App\Support\WhatsAppNumber::phone())->first();
         $native=DB::table('whatsapp_inbox_messages')->where('conversation_id',$plan['conversation_id'])
             ->where('id',$plan['latest_customer_id'])->where('message_key',$plan['latest_customer_key'])
             ->where('id','>',$plan['evidence_floor'])->where('id','<=',$plan['evidence_ceiling'])
@@ -669,7 +669,7 @@ class WhatsAppOrderFollowupService
     private function ownedMessages(int $conversation,int $floor,int $ceiling,bool $lock=false): array
     {
         if (!Schema::hasTable(WhatsAppInboxMessage::INDEX)) return [];
-        $q=DB::table('whatsapp_inbox_conversations')->where('id',$conversation)->where('waba_id',WhatsAppInboxAccess::WABA_ID)->where('phone_number_id',WhatsAppInboxAccess::PHONE_ID);
+        $q=DB::table('whatsapp_inbox_conversations')->where('id',$conversation)->where('waba_id',\App\Support\WhatsAppNumber::waba())->where('phone_number_id',\App\Support\WhatsAppNumber::phone());
         $thread=($lock?$q->lockForUpdate():$q)->first(); if (!$thread) throw new \RuntimeException();
         $q=DB::table('whatsapp_inbox_messages')->where('conversation_id',$conversation)->where('id','>',$floor)->where('id','<=',$ceiling)
             ->where('direction','outbound')->where('type','text')->orderByDesc('id')->limit(61);
@@ -677,7 +677,7 @@ class WhatsAppOrderFollowupService
         $records=[]; $accepted=new WhatsAppAcceptedReplyEvidence();
         foreach ($rows as $message) {
             $q=DB::table(WhatsAppInboxMessage::INDEX)->where('conversation_id',$conversation)->where('message_key',$message->message_key)
-                ->where('kind','text')->where('valid',true)->where('waba_id',WhatsAppInboxAccess::WABA_ID)->where('phone_number_id',WhatsAppInboxAccess::PHONE_ID);
+                ->where('kind','text')->where('valid',true)->where('waba_id',\App\Support\WhatsAppNumber::waba())->where('phone_number_id',\App\Support\WhatsAppNumber::phone());
             $index=($lock?$q->lockForUpdate():$q)->first(['reply_id']); if (!$index) continue;
             if ($message->source===WhatsAppAcceptedReplyEvidence::SOURCE) $accepted->unwrap($thread,$message,$lock);
             else $accepted->validateNativeReceipt($thread,$message,$lock);
@@ -736,7 +736,7 @@ class WhatsAppOrderFollowupService
                 ||count(array_unique($snapshot['keys'],SORT_REGULAR))!==count($snapshot['keys'])) return null;
             foreach ($snapshot['keys'] as $key) if (!is_string($key)||preg_match('/\A[a-f0-9]{64}\z/',$key)!==1) return null;
             $thread=DB::table('whatsapp_inbox_conversations')->where('id',$conversation)
-                ->where('waba_id',WhatsAppInboxAccess::WABA_ID)->where('phone_number_id',WhatsAppInboxAccess::PHONE_ID)->first();
+                ->where('waba_id',\App\Support\WhatsAppNumber::waba())->where('phone_number_id',\App\Support\WhatsAppNumber::phone())->first();
             if (!$thread) return null;
             $ledger=DB::table('whatsapp_inbox_messages')->where('conversation_id',$conversation)
                 ->whereIn('message_key',array_values($snapshot['keys']))->limit(61)->get(['id','message_key','sent_at'])->all();
@@ -809,14 +809,14 @@ class WhatsAppOrderFollowupService
             if ($after&&$row['speaker']==='business') return false;
         }
         $q=DB::table(WhatsAppInboxMessage::INDEX)->where('conversation_id',$conversation)->where('message_key',$recapKey)
-            ->where('waba_id',WhatsAppInboxAccess::WABA_ID)->where('phone_number_id',WhatsAppInboxAccess::PHONE_ID)
+            ->where('waba_id',\App\Support\WhatsAppNumber::waba())->where('phone_number_id',\App\Support\WhatsAppNumber::phone())
             ->where('valid',true)->where('kind','text');
         $index=($lock?$q->lockForUpdate():$q)->first(['reply_id']); if (!$index) return false;
         $q=DB::table('whatsapp_reply_requests')->where('id',$index->reply_id)->where('conversation_id',$conversation)->where('state','ACCEPTED');
         $receipt=($lock?$q->lockForUpdate():$q)->first(['id','completed_at']);
         if (!$receipt||!is_string($receipt->completed_at)) return false;
         $q=DB::table('whatsapp_reply_requests')->where('conversation_id',$conversation)
-            ->where('waba_id',WhatsAppInboxAccess::WABA_ID)->where('phone_number_id',WhatsAppInboxAccess::PHONE_ID)
+            ->where('waba_id',\App\Support\WhatsAppNumber::waba())->where('phone_number_id',\App\Support\WhatsAppNumber::phone())
             ->where('id','!=',$receipt->id)->whereIn('state',['CLAIMED','UNKNOWN','ACCEPTED'])->where('kind','!=','reaction')
             ->where(function($activity)use($receipt) {
                 foreach (['claimed_at','send_started_at','completed_at'] as $field) $activity->orWhere(function($time)use($field,$receipt) {

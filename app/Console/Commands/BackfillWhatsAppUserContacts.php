@@ -23,8 +23,8 @@ class BackfillWhatsAppUserContacts extends Command
     {
         if (!WhatsAppUserContacts::ready()) { $this->error('crm_whatsapp_user_contacts is not migrated.'); return 1; }
         $contacts = new WhatsAppUserContacts(); $seen = 0; $added = 0;
-        DB::table('whatsapp_inbox_conversations')->where('waba_id', WhatsAppInboxAccess::WABA_ID)
-            ->where('phone_number_id', WhatsAppInboxAccess::PHONE_ID)->orderBy('id')
+        DB::table('whatsapp_inbox_conversations')->where('waba_id', \App\Support\WhatsAppNumber::waba())
+            ->where('phone_number_id', \App\Support\WhatsAppNumber::phone())->orderBy('id')
             ->chunkById(500, function ($threads) use ($contacts, &$seen, &$added) {
                 foreach ($threads as $thread) {
                     $seen++;

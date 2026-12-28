@@ -92,7 +92,7 @@ namespace {
         try { $call(); } catch (HttpException $error) { checkRead($error->getStatusCode() === $status, $label); return; }
         throw new \RuntimeException('Expected denied read-state operation: ' . $label);
     }
-    function seedReadThread(string $waba = WhatsAppInboxAccess::WABA_ID, string $phone = WhatsAppInboxAccess::PHONE_ID): int {
+    function seedReadThread(string $waba = \App\Support\WhatsAppNumber::HOME_WABA, string $phone = \App\Support\WhatsAppNumber::HOME_PHONE): int {
         return DB::table('whatsapp_inbox_conversations')->insertGetId(['waba_id' => $waba, 'phone_number_id' => $phone,
             'peer_hash' => hash('sha256', random_bytes(16)), 'customer' => 'Unread fixture ciphertext',
             'first_message_at' => '2026-10-10 00:00:00', 'last_message_at' => '2026-10-10 00:00:00',
@@ -106,7 +106,7 @@ namespace {
     }
     $reads = new WhatsAppInboxReadState(); $one = User::find(1); $two = User::find(2); $tests = 0;
     $thread = seedReadThread(); $other = seedReadThread();
-    $foreign = seedReadThread('1636131124838697'); $otherPhone = seedReadThread(WhatsAppInboxAccess::WABA_ID, '900000000000000');
+    $foreign = seedReadThread('1636131124838697'); $otherPhone = seedReadThread(\App\Support\WhatsAppNumber::HOME_WABA, '900000000000000');
     $outboundOnly = seedReadThread();
     $first = seedReadMessage($thread); $out = seedReadMessage($thread, 'outbound'); $latest = seedReadMessage($thread);
     $otherMessage = seedReadMessage($other); $foreignMessage = seedReadMessage($foreign); seedReadMessage($otherPhone); seedReadMessage($outboundOnly, 'outbound');
@@ -155,7 +155,7 @@ namespace {
     checkRead($duplicateBlocked && DB::table('whatsapp_inbox_reads')->count() === 1, 'actual composite uniqueness'); $tests++;
     $batch = [];
     for ($i = 0; $i < 1001; $i++) {
-        $batch[] = ['waba_id' => WhatsAppInboxAccess::WABA_ID, 'phone_number_id' => WhatsAppInboxAccess::PHONE_ID,
+        $batch[] = ['waba_id' => \App\Support\WhatsAppNumber::HOME_WABA, 'phone_number_id' => \App\Support\WhatsAppNumber::HOME_PHONE,
             'peer_hash' => hash('sha256', 'bounded-read-fixture-' . $i), 'customer' => 'Never exposed',
             'first_message_at' => '2026-10-10 01:00:00', 'last_message_at' => '2026-10-10 01:00:00',
             'created_at' => now('UTC'), 'updated_at' => now('UTC')];

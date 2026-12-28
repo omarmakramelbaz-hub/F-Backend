@@ -8,8 +8,6 @@ use Illuminate\Support\Facades\Schema;
 /** Full WhatsApp history is restricted to the central Owner / Admin roles. */
 class WhatsAppInboxAccess
 {
-    public const WABA_ID = '468336579702269';
-    public const PHONE_ID = '515388018324075';
 
     public function actor($actor): User
     {
