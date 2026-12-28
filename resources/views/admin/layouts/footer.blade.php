@@ -711,7 +711,7 @@ $(document).ready(function () {
 <script>
 (function () {
     var alerts = window.DashboardOrderAlerts;
-    var boardUrl = @json(url('admin/applies-orders'));
+    var boardUrl = @json(url(\App\Support\Client::isHome() ? 'admin/applies-orders' : 'admin/branch-orders'));
     function refreshOrders() { if (typeof window.reloadOrderSections === 'function') window.reloadOrderSections(); }
     function renderBanner() {
         if (!alerts) return;
@@ -731,7 +731,8 @@ $(document).ready(function () {
     document.addEventListener('dashboard:order-alert-state', renderBanner);
     renderBanner();
     // Audio works independently of external SDKs; polling remains available when Pusher fails.
-    if (document.body.dataset.dashboardLocal === '1' || typeof window.Pusher !== 'function' || window.DashboardOrderPusher) return;
+    // The live channel below is Fasakhansta's own, so another restaurant's pages never open it.
+    if (!@json(\App\Support\Client::isHome()) || document.body.dataset.dashboardLocal === '1' || typeof window.Pusher !== 'function' || window.DashboardOrderPusher) return;
     var pusher;
     try {
         pusher = new window.Pusher('0f818db2b7622218a22a', {

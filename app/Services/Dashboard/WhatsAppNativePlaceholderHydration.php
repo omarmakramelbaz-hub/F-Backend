@@ -14,7 +14,7 @@ final class WhatsAppNativePlaceholderHydration
     {
         try {
             if ($existing->source !== 'messages' || $existing->direction !== 'inbound' || $existing->type !== 'unsupported'
-                || ($thread->waba_id ?? null) !== WhatsAppInboxConsumer::WABA_ID || ($thread->phone_number_id ?? null) !== WhatsAppInboxConsumer::PHONE_ID
+                || ($thread->waba_id ?? null) !== \App\Support\WhatsAppNumber::waba() || ($thread->phone_number_id ?? null) !== \App\Support\WhatsAppNumber::phone()
                 || (int) $existing->conversation_id !== (int) $thread->id || ($incoming['source'] ?? null) !== 'messages'
                 || ($incoming['direction'] ?? null) !== 'inbound' || ($incoming['type'] ?? null) !== 'text'
                 || ($before['type'] ?? null) !== 'unsupported' || ($before['source'] ?? null) !== $existing->source
@@ -70,7 +70,7 @@ final class WhatsAppNativePlaceholderHydration
                 ||!self::boundedReferral($marker['before']['content']['message']['referral']??null)
                 ||!self::boundedReferral($dto['content']['message']['referral']??null)
                 ||self::canonical($before)!==self::canonical($marker['before'])) return false;
-            $report=WhatsAppInboxProtocol::report($payload,WhatsAppInboxConsumer::WABA_ID,WhatsAppInboxConsumer::PHONE_ID);
+            $report=WhatsAppInboxProtocol::report($payload,\App\Support\WhatsAppNumber::waba(),\App\Support\WhatsAppNumber::phone());
             if ($report['quarantined_count']!==0||count($report['messages'])<1||count($report['messages'])>500) return false;
             $matching=[];
             foreach ($report['messages'] as $message) if (($message['message_id']??null)===($dto['message_id']??null)) $matching[]=$message;
@@ -83,7 +83,7 @@ final class WhatsAppNativePlaceholderHydration
             $sources=array_values(array_unique(array_merge($before['content']['sources'],$incoming['content']['sources']))); sort($sources);
             $incoming['content']['sources']=$sources; $incoming['content']['hydration']=$marker;
             if (self::canonical($incoming)!==self::canonical($dto)) return false;
-            $scope=WhatsAppInboxConsumer::WABA_ID.':'.WhatsAppInboxConsumer::PHONE_ID.':';
+            $scope=\App\Support\WhatsAppNumber::waba().':'.\App\Support\WhatsAppNumber::phone().':';
             return hash_equals((string)$row->message_key,hash('sha256','whatsapp-message-v1:'.$scope.$incoming['message_id']))
                 &&hash_equals((string)$thread->peer_hash,hash_hmac('sha256','whatsapp-peer-v1:'.$scope.$incoming['peer_identity'],Crypt::getKey()));
         } catch (\Throwable $error) { return false; }

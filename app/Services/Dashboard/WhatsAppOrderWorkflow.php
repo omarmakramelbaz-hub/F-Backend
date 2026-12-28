@@ -2793,7 +2793,7 @@ class WhatsAppOrderWorkflow
         }
         if (!Schema::hasTable('whatsapp_reply_requests')) return false;
         $query=DB::table('whatsapp_reply_requests')->where('conversation_id',$conversation)
-            ->where('waba_id',WhatsAppInboxAccess::WABA_ID)->where('phone_number_id',WhatsAppInboxAccess::PHONE_ID)
+            ->where('waba_id',\App\Support\WhatsAppNumber::waba())->where('phone_number_id',\App\Support\WhatsAppNumber::phone())
             ->whereIn('state',['CLAIMED','UNKNOWN','ACCEPTED'])->where(function($query)use($latest) {
                 $query->where('completed_at','>=',$latest['sent_at'])->orWhere('created_at','>=',$latest['sent_at']);
             })->where('kind','!=','reaction')
@@ -3004,12 +3004,12 @@ class WhatsAppOrderWorkflow
     protected function provider() { return app(WhatsAppOrderAiProvider::class); }
     protected function scope($query, string $prefix = '')
     {
-        return $query->where($prefix.'waba_id', WhatsAppInboxAccess::WABA_ID)
-            ->where($prefix.'phone_number_id', WhatsAppInboxAccess::PHONE_ID);
+        return $query->where($prefix.'waba_id', \App\Support\WhatsAppNumber::waba())
+            ->where($prefix.'phone_number_id', \App\Support\WhatsAppNumber::phone());
     }
     protected function scopeKey(object $thread): string
     {
-        return WhatsAppInboxAccess::WABA_ID.':'.WhatsAppInboxAccess::PHONE_ID.':';
+        return \App\Support\WhatsAppNumber::waba().':'.\App\Support\WhatsAppNumber::phone().':';
     }
 
 }

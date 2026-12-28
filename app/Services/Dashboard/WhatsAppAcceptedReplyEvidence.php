@@ -24,7 +24,7 @@ class WhatsAppAcceptedReplyEvidence
         $native = $this->decode($observed->response_details, 65536)['message_id'] ?? null;
         if (!is_string($native) || !preg_match('/\Awamid\.[A-Za-z0-9_+\/=.-]{1,500}\z/', $native))
             throw new RuntimeException('INVALID_ACCEPTED_REPLY');
-        $key = hash('sha256', 'whatsapp-message-v1:' . WhatsAppInboxAccess::WABA_ID . ':' . WhatsAppInboxAccess::PHONE_ID . ':' . $native);
+        $key = hash('sha256', 'whatsapp-message-v1:' . \App\Support\WhatsAppNumber::waba() . ':' . \App\Support\WhatsAppNumber::phone() . ':' . $native);
         return DB::transaction(function () use ($reply, $observed, $key) {
             // Match the native Consumer lock order: canonical message, thread, then receipt.
             $existing = DB::table('whatsapp_inbox_messages')->where('message_key', $key)->lockForUpdate()->first();
@@ -82,8 +82,8 @@ class WhatsAppAcceptedReplyEvidence
         $metrics = ['processed' => 0, 'projected' => 0, 'replayed' => 0, 'invalid' => 0, 'remaining' => 0, 'complete' => true, 'failed_conversation_ids' => [], 'pending_conversation_ids' => []];
         if (!Schema::hasTable('whatsapp_reply_requests')) return $metrics;
         if (!Schema::hasTable(WhatsAppInboxMessage::INDEX)) {
-            $q = DB::table('whatsapp_reply_requests')->where('waba_id', WhatsAppInboxAccess::WABA_ID)
-                ->where('phone_number_id', WhatsAppInboxAccess::PHONE_ID)->where('state', 'ACCEPTED')->where('kind', 'text');
+            $q = DB::table('whatsapp_reply_requests')->where('waba_id', \App\Support\WhatsAppNumber::waba())
+                ->where('phone_number_id', \App\Support\WhatsAppNumber::phone())->where('state', 'ACCEPTED')->where('kind', 'text');
             if ($conversation !== null) $q->where('conversation_id', $conversation);
             if ($acceptedSince !== null) $q->where('completed_at', '>=', $acceptedSince);
             $metrics['remaining'] = (int) $q->count();
@@ -141,7 +141,7 @@ class WhatsAppAcceptedReplyEvidence
             $j->on('p.reply_id', '=', 'r.id')->on('p.conversation_id', '=', 'r.conversation_id')
                 ->on('p.waba_id', '=', 'r.waba_id')->on('p.phone_number_id', '=', 'r.phone_number_id')->on('p.kind', '=', 'r.kind');
         })->where('p.message_key', $row->message_key)->where('r.state', 'ACCEPTED')->where('r.kind', 'text')
-            ->where('r.waba_id', WhatsAppInboxAccess::WABA_ID)->where('r.phone_number_id', WhatsAppInboxAccess::PHONE_ID)
+            ->where('r.waba_id', \App\Support\WhatsAppNumber::waba())->where('r.phone_number_id', \App\Support\WhatsAppNumber::phone())
             ->select('r.*')->limit(2);
         $rows = ($lock ? $q->lockForUpdate() : $q)->get();
         if ($rows->count() > 1) throw new RuntimeException('CONFLICTING_ACCEPTED_REPLY');
@@ -172,7 +172,7 @@ class WhatsAppAcceptedReplyEvidence
         $q = DB::table('whatsapp_reply_requests as r')->leftJoin(WhatsAppInboxMessage::INDEX . ' as p', function ($j) {
             $j->on('p.reply_id', '=', 'r.id')->on('p.conversation_id', '=', 'r.conversation_id')
                 ->on('p.waba_id', '=', 'r.waba_id')->on('p.phone_number_id', '=', 'r.phone_number_id')->on('p.kind', '=', 'r.kind');
-        })->where('r.waba_id', WhatsAppInboxAccess::WABA_ID)->where('r.phone_number_id', WhatsAppInboxAccess::PHONE_ID)
+        })->where('r.waba_id', \App\Support\WhatsAppNumber::waba())->where('r.phone_number_id', \App\Support\WhatsAppNumber::phone())
             ->where('r.state', 'ACCEPTED')->where('r.kind', 'text')
             ->where(function ($q) {
                 $q->whereNull('p.reply_id')->orWhere('p.valid', false)->orWhereNotExists(function ($native) {
@@ -189,7 +189,7 @@ class WhatsAppAcceptedReplyEvidence
     {
         $this->assertThread($thread);
         if (($r->state ?? null) !== 'ACCEPTED' || ($r->kind ?? null) !== 'text'
-            || ($r->waba_id ?? null) !== WhatsAppInboxAccess::WABA_ID || ($r->phone_number_id ?? null) !== WhatsAppInboxAccess::PHONE_ID
+            || ($r->waba_id ?? null) !== \App\Support\WhatsAppNumber::waba() || ($r->phone_number_id ?? null) !== \App\Support\WhatsAppNumber::phone()
             || (int) $r->conversation_id !== (int) $thread->id || (int) $r->id < 1 || (int) $r->actor_id < 1)
             throw new RuntimeException('INVALID_ACCEPTED_REPLY');
         $audit = $this->decode($r->audit, 65536); $response = $this->decode($r->response_details, 65536);
@@ -203,7 +203,7 @@ class WhatsAppAcceptedReplyEvidence
             || ($audit['voice_sha256'] ?? null) !== null || ($audit['attachment'] ?? null) !== null
             || ($audit['media'] ?? null) !== null || ($audit['emoji'] ?? null) !== null)
             throw new RuntimeException('INVALID_ACCEPTED_REPLY');
-        $key = Crypt::getKey(); $scope = WhatsAppInboxAccess::WABA_ID . ':' . WhatsAppInboxAccess::PHONE_ID . ':';
+        $key = Crypt::getKey(); $scope = \App\Support\WhatsAppNumber::waba() . ':' . \App\Support\WhatsAppNumber::phone() . ':';
         if (!hash_equals((string) $r->remote_message_key, hash('sha256', 'whatsapp-reply-message-v1:' . $scope . $id))
             || !hash_equals((string) $r->request_hash, hash_hmac('sha256', 'whatsapp-reply-request-v1:' . $r->actor_id . ':' . $r->conversation_id . ':' . strtolower($audit['client_request_id']), $key)))
             throw new RuntimeException('INVALID_ACCEPTED_REPLY');
@@ -307,7 +307,7 @@ class WhatsAppAcceptedReplyEvidence
     }
     private function assertThread(object $r): void
     {
-        if (($r->waba_id ?? null) !== WhatsAppInboxAccess::WABA_ID || ($r->phone_number_id ?? null) !== WhatsAppInboxAccess::PHONE_ID)
+        if (($r->waba_id ?? null) !== \App\Support\WhatsAppNumber::waba() || ($r->phone_number_id ?? null) !== \App\Support\WhatsAppNumber::phone())
             throw new RuntimeException('INVALID_ACCEPTED_REPLY');
     }
     private function decode($value, int $max): array

@@ -68,7 +68,7 @@ final class WhatsAppNativeUnavailableReplay
             if (strlen($json)>4194304||strlen($plain)>4194304||!hash_equals($event->payload_hash,hash('sha256',$json)))return null;
             $payload=json_decode($json,true,512,JSON_THROW_ON_ERROR);$before=json_decode($plain,true,512,JSON_THROW_ON_ERROR);
             if(!is_array($payload)||!is_array($before))return null;
-            $report=WhatsAppInboxProtocol::report($payload,WhatsAppInboxConsumer::WABA_ID,WhatsAppInboxConsumer::PHONE_ID);
+            $report=WhatsAppInboxProtocol::report($payload,\App\Support\WhatsAppNumber::waba(),\App\Support\WhatsAppNumber::phone());
             if(($report['quarantined_count']??null)!==0||($report['ignored_count']??null)!==0||($report['status_count']??null)!==0
                 ||!is_array($report['messages']??null)||count($report['messages'])!==1)return null;
             $incoming=$report['messages'][0];

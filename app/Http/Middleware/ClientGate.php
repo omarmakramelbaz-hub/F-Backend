@@ -19,6 +19,11 @@ class ClientGate
     private const HOME_PAGES = ['shop/*', 'products', 'products/*', 'sitemap.xml', 'm/*', 'downloadApp', 'term-conditions',
         'about-us', 'contact-us', 'store-contact', 'screens', 'features', 'subscriber-store', 'test-test', 'send_order_email', 'linkstoragse'];
 
+    /** Dashboard pages of the GO apps and their marketplace. */
+    public const PLATFORM_PAGES = ['go-stores', 'applies-orders', 'orders', 'pending_vendors', 'contracts', 'app-update', 'wallet', 'wallets',
+        'get/charging/wallet', 'resturant-reports', 'coupon_wheels', 'fcm_notifications', 'bulk-notifications', 'banners', 'slidears',
+        'advertising', 'advertisings', 'features', 'question_answers', 'contacts', 'complaints', 'chat', 'env-setting', 'delegate_map', 'choose_type'];
+
     public function handle($request, Closure $next)
     {
         if (Client::isHome() || $request->is(...self::ALWAYS)) return $next($request);
@@ -31,6 +36,7 @@ class ClientGate
         }
         if ($request->is('/')) return redirect('admin/login');
         abort_if($request->is(...self::HOME_PAGES), 404);
+        foreach (self::PLATFORM_PAGES as $page) abort_if($request->is('admin/'.$page, 'admin/'.$page.'/*'), 404);
         return $next($request);
     }
 }

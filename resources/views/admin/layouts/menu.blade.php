@@ -45,7 +45,7 @@
                 @if((config('desktop_dashboard.enabled') || config('desktop_dashboard.local')) && app(\App\Services\Dashboard\TakeawayAccess::class)->canAccess(auth('admin')->user()))
                 <li class="nav-item"><a href="{{ route('desktop-dashboard.index') }}" data-spa-off class="nav-link {{ request()->is('admin/desktop-dashboard*') ? 'active' : '' }}"><i class="nav-icon fas fa-desktop" aria-hidden="true"></i><p>{{ app()->getLocale() === 'ar' ? 'برنامج الكمبيوتر' : 'Desktop app' }}</p></a></li>
                 @endif
-                @if(app(\App\Services\Dashboard\OrderBoardService::class)->canAccess(auth('admin')->user()))
+                @if(\App\Support\Client::isHome() && app(\App\Services\Dashboard\OrderBoardService::class)->canAccess(auth('admin')->user()))
                     <li class="nav-item">
                         <a href="{{ route('orders.applies') }}" class="nav-link {{ request()->is('admin/applies-orders') ? 'active' : '' }}">
                             <i class="nav-icon fas fa-mobile-alt"></i>
@@ -88,6 +88,10 @@
                     @if(in_array(auth('admin')->user()->account_type,['admin','vendor','resturant_owner']))
                     <li class="nav-item"><a href="{{ route('employees.index') }}" class="nav-link {{ request()->is('admin/employees*')?'active':'' }}"><i class="nav-icon fas fa-user-clock"></i><p>{{ app()->getLocale() === 'ar' ? 'الموظفون والرواتب' : 'Employees & payroll' }}</p></a></li>
                     @endif
+                    @if(!\App\Support\Client::isHome() && !config('desktop_dashboard.local') && \App\Services\Dashboard\DashboardAccountRole::isOwner(auth('admin')->user()))
+                    <li class="nav-item"><a href="{{ route('setup.index') }}" class="nav-link {{ request()->is('admin/setup*')?'active':'' }}"><i class="nav-icon fas fa-list-check"></i><p>{{ app()->getLocale() === 'ar' ? 'جهّز مطعمك' : 'Set up your restaurant' }}</p></a></li>
+                    <li class="nav-item"><a href="{{ route('channels.index') }}" class="nav-link {{ request()->is('admin/channels*')?'active':'' }}"><i class="nav-icon fas fa-link"></i><p>{{ app()->getLocale() === 'ar' ? 'ربط الواتساب والسوشيال' : 'Connect WhatsApp and social' }}</p></a></li>
+                    @endif
                     @if(\App\Services\Clients\ClientRegistry::enabled() && \App\Services\Dashboard\DashboardAccountRole::isOwner(auth('admin')->user()))
                     <li class="nav-item"><a href="{{ route('erp-clients.index') }}" class="nav-link {{ request()->is('admin/erp-clients*')?'active':'' }}"><i class="nav-icon fas fa-building"></i><p>{{ app()->getLocale() === 'ar' ? 'عملاء GO ERP' : 'GO ERP clients' }}</p></a></li>
                     @endif
@@ -105,7 +109,7 @@
                     @endforeach
                     <li class="nav-item"><a href="{{ route('print-settings.index') }}" class="nav-link {{ request()->is('admin/print-settings*') ? 'active' : '' }}"><i class="nav-icon fas fa-print"></i><p>{{ __('printing.title') }}</p></a></li>
                 @endif
-                @if(auth('admin')->user()->account_type === 'admin' && (auth('admin')->id() === 1 || auth('admin')->user()->can('resturant-list')))
+                @if(\App\Support\Client::isHome() && auth('admin')->user()->account_type === 'admin' && (auth('admin')->id() === 1 || auth('admin')->user()->can('resturant-list')))
                 <li class="nav-item"><a href="{{ route('go-stores.index') }}" class="nav-link {{ request()->is('admin/go-stores*') ? 'active' : '' }}"><i class="nav-icon fas fa-store"></i><p>{{ app()->getLocale() === 'ar' ? 'متاجر GO' : 'GO stores' }}</p></a></li>
                 @endif
                 @include('admin.meta.sidebar')
@@ -119,7 +123,7 @@
                         </a>
                     </li>
                 @endif
-                @if(Auth::guard('admin')->user()->can('setting-list'))
+                @if(\App\Support\Client::isHome() && Auth::guard('admin')->user()->can('setting-list'))
                     <li class="nav-item">
                         <a href="{{ url('/admin/app-update') }}"
                             class="nav-link {{ request()->is('admin/app-update') ? 'active' : '' }}">
@@ -153,7 +157,7 @@
                     <!--    </a>-->
                     <!--</li>-->
                 @endif
-                @if(auth('admin')->id() === 1 || Auth::guard('admin')->user()->can('support_contact-list'))
+                @if(\App\Support\Client::isHome() && (auth('admin')->id() === 1 || Auth::guard('admin')->user()->can('support_contact-list')))
                     <li class="nav-item">
                         <a href="{{ auth('admin')->user()->account_type === 'admin' ? url('/admin/chat') : url('/admin/chat?user_id=1') }}"
                             class="nav-link {{ request()->is('admin/chat') ? 'active' : '' }}">
@@ -455,8 +459,8 @@
 
                 <!-- أنواع المرافق -->
                 @if (
-                        Auth::guard('admin')->user()->can('order-create') ||
-                        Auth::guard('admin')->user()->can('order-list')
+                        \App\Support\Client::isHome() && (Auth::guard('admin')->user()->can('order-create') ||
+                        Auth::guard('admin')->user()->can('order-list'))
                     )
                     <li class="nav-item has-treeview">
                         <a href="#" class="nav-link">
@@ -662,10 +666,10 @@
 
                 <!-- التحكم في صفحات الموقع -->
                 @if (
-                        Auth::guard('admin')->user()->can('question_answer-create') ||
+                        \App\Support\Client::isHome() && (Auth::guard('admin')->user()->can('question_answer-create') ||
                         Auth::guard('admin')->user()->can('question_answer-list') || Auth::guard('admin')->user()->can('banner-create') ||
                         Auth::guard('admin')->user()->can('banner-list') ||
-                        Auth::guard('admin')->user()->can('contact-list') || Auth::guard('admin')->user()->can('setting-list') || Auth::guard('admin')->user()->can('slidear-list')
+                        Auth::guard('admin')->user()->can('contact-list') || Auth::guard('admin')->user()->can('setting-list') || Auth::guard('admin')->user()->can('slidear-list'))
                     )
                     <li class="nav-item has-treeview">
                         <a href="#" class="nav-link">

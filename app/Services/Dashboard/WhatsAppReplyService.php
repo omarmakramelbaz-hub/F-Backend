@@ -12,9 +12,6 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 /** Private, at-most-once manual replies. UNKNOWN requires an explicit delivery review. */
 class WhatsAppReplyService
 {
-    private const BASE = 'https://graph.facebook.com/v25.0/515388018324075/';
-    private const WABA = '468336579702269';
-    private const PHONE = '515388018324075';
     private $transport;
     private $authorizer;
     private $clock;
@@ -315,7 +312,7 @@ class WhatsAppReplyService
             if (isset($request['_followup'])) $audit['order_followup']=$request['_followup'];
             $id = DB::table('whatsapp_reply_requests')->insertGetId([
                 'conversation_id' => $conversation, 'actor_id' => (int) $fresh->id,
-                'waba_id' => self::WABA, 'phone_number_id' => self::PHONE,
+                'waba_id' => \App\Support\WhatsAppNumber::waba(), 'phone_number_id' => \App\Support\WhatsAppNumber::phone(),
                 'request_hash' => $hash, 'payload_hash' => $payloadHash,
                 'inbound_message_id' => $snapshot['inbound_id'], 'kind' => $request['kind'],
                 'state' => 'CLAIMED', 'audit' => $this->encrypt($audit), 'reason' => null,
@@ -480,7 +477,7 @@ class WhatsAppReplyService
             $user = $dto['peer_user_id'] ?? null;
             $phone = $this->phone($dto['peer_phone'] ?? null);
             $identity = is_string($user) && $user !== '' ? 'user:' . $user : ($phone !== null ? 'phone:' . $phone : null);
-            $scope = self::WABA . ':' . self::PHONE . ':';
+            $scope = \App\Support\WhatsAppNumber::waba() . ':' . \App\Support\WhatsAppNumber::phone() . ':';
             if (!is_array($raw) || !is_string($dto['message_id'] ?? null) || strlen($dto['message_id']) > 512
                 || ($raw['id'] ?? null) !== $dto['message_id'] || $identity === null
                 || ($dto['peer_identity'] ?? null) !== $identity
@@ -576,7 +573,7 @@ class WhatsAppReplyService
 
     private function call(string $resource, array $payload, bool $multipart): array
     {
-        $endpoint = self::BASE . $resource;
+        $endpoint = 'https://graph.facebook.com/v25.0/' . \App\Support\WhatsAppNumber::phone() . '/' . $resource;
         $token = $this->configuration()['access_token'];
         if ($this->transport !== null) {
             $response = ($this->transport)($endpoint, $payload, $token, $multipart);
@@ -615,7 +612,7 @@ class WhatsAppReplyService
         $stamp = $this->now()->format('Y-m-d H:i:s');
         $values = ['state' => $state, 'reason' => $reason, 'completed_at' => $stamp, 'updated_at' => $stamp];
         if ($wamid !== null) {
-            $values['remote_message_key'] = hash('sha256', 'whatsapp-reply-message-v1:' . self::WABA . ':' . self::PHONE . ':' . $wamid);
+            $values['remote_message_key'] = hash('sha256', 'whatsapp-reply-message-v1:' . \App\Support\WhatsAppNumber::waba() . ':' . \App\Support\WhatsAppNumber::phone() . ':' . $wamid);
             $values['response_details'] = $this->encrypt(['message_id' => $wamid]);
         }
         $changed = DB::transaction(function () use ($id, $from, $values, $state) {
@@ -717,7 +714,7 @@ class WhatsAppReplyService
                         $native = $response['message_id'] ?? null;
                         if (is_string($native) && preg_match('/\\Awamid\\.[A-Za-z0-9_+\\/=.-]{1,500}\\z/', $native))
                             $acceptedKeys[$index] = ['key' => hash('sha256', 'whatsapp-message-v1:'
-                                . self::WABA . ':' . self::PHONE . ':' . $native), 'type' => $row->kind];
+                                . \App\Support\WhatsAppNumber::waba() . ':' . \App\Support\WhatsAppNumber::phone() . ':' . $native), 'type' => $row->kind];
                     } catch (\Throwable $error) { /* An unavailable receipt never hides the accepted audit. */ }
                 }
             } catch (\Throwable $error) { /* Cipher failures never reveal stored bytes. */ }
@@ -726,7 +723,7 @@ class WhatsAppReplyService
             $projected = [];
             foreach (DB::table('whatsapp_inbox_messages as m')
                 ->join('whatsapp_inbox_conversations as c', 'c.id', '=', 'm.conversation_id')
-                ->where('c.waba_id', self::WABA)->where('c.phone_number_id', self::PHONE)
+                ->where('c.waba_id', \App\Support\WhatsAppNumber::waba())->where('c.phone_number_id', \App\Support\WhatsAppNumber::phone())
                 ->where('m.conversation_id', $conversation)->where('m.direction', 'outbound')
                 ->whereIn('m.type', ['text', 'audio', 'image', 'video', 'document'])
                 ->whereIn('m.message_key', array_values(array_unique(array_column($acceptedKeys, 'key'))))
@@ -762,15 +759,15 @@ class WhatsAppReplyService
 
     private function thread(int $id, bool $lock = false)
     {
-        $query = DB::table('whatsapp_inbox_conversations')->where('id', $id)->where('waba_id', self::WABA)
-            ->where('phone_number_id', self::PHONE);
+        $query = DB::table('whatsapp_inbox_conversations')->where('id', $id)->where('waba_id', \App\Support\WhatsAppNumber::waba())
+            ->where('phone_number_id', \App\Support\WhatsAppNumber::phone());
         return ($lock ? $query->lockForUpdate() : $query)->first();
     }
 
     private function requests(int $conversation)
     {
         return DB::table('whatsapp_reply_requests')->where('conversation_id', $conversation)
-            ->where('waba_id', self::WABA)->where('phone_number_id', self::PHONE);
+            ->where('waba_id', \App\Support\WhatsAppNumber::waba())->where('phone_number_id', \App\Support\WhatsAppNumber::phone());
     }
 
     private function unresolved(int $conversation, bool $lock = false): bool

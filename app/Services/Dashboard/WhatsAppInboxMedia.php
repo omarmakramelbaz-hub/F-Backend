@@ -155,8 +155,8 @@ class WhatsAppInboxMedia
         $token = $config['access_token'] ?? null;
         if (($config['enabled'] ?? false) !== true || !is_string($token) || strlen($token) < 16 || strlen($token) > 4096
             || preg_match('/[\s\x00-\x1f\x7f]/', $token) || ($this->transport === null && !function_exists('curl_init'))) throw new HttpException(503);
-        $cacheKey = hash('sha256', 'whatsapp-private-media-v2:' . $media['kind'] . ':' . WhatsAppInboxAccess::WABA_ID . ':'
-            . WhatsAppInboxAccess::PHONE_ID . ':' . $media['id'] . ':' . ($media['sha256'] ?? '') . ':' . $media['mime']);
+        $cacheKey = hash('sha256', 'whatsapp-private-media-v2:' . $media['kind'] . ':' . \App\Support\WhatsAppNumber::waba() . ':'
+            . \App\Support\WhatsAppNumber::phone() . ':' . $media['id'] . ':' . ($media['sha256'] ?? '') . ':' . $media['mime']);
         $cache = $this->cachePath($cacheKey);
         if ($cache !== null && $this->privateFile($cache) && filemtime($cache) >= time() - 900) {
             $bytes = file_get_contents($cache);
@@ -166,7 +166,7 @@ class WhatsAppInboxMedia
             }
         }
         $metadata = $this->get('https://graph.facebook.com/v25.0/' . $media['id'] . '?phone_number_id='
-            . WhatsAppInboxAccess::PHONE_ID, $token, 65536);
+            . \App\Support\WhatsAppNumber::phone(), $token, 65536);
         try { $meta = json_decode($metadata['body'], true, 16, JSON_THROW_ON_ERROR); } catch (\Throwable $error) { $meta = []; }
         $digest = $this->messages->digest($meta['sha256'] ?? null);
         if ($metadata['status'] !== 200 || !is_array($meta) || isset($meta['error']) || ($meta['id'] ?? null) !== $media['id']

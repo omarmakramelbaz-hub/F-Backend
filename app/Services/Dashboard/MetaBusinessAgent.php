@@ -10,7 +10,7 @@ use RuntimeException;
 class MetaBusinessAgent
 {
     private const CHANNELS = ['whatsapp', 'messenger', 'instagram'];
-    private const ENDPOINT = 'https://api.facebook.com/'.WhatsAppInboxAccess::PHONE_ID.'/agent_config/settings';
+    private static function endpoint(): string { return 'https://api.facebook.com/'.\App\Support\WhatsAppNumber::phone().'/agent_config/settings'; }
     private $transport;
     private ?array $configuration;
 
@@ -22,7 +22,7 @@ class MetaBusinessAgent
         $channels = self::channels($channels);
         $scope = [];
         if (in_array('whatsapp', $channels, true))
-            $scope[] = 'whatsapp:'.WhatsAppInboxAccess::WABA_ID.':'.WhatsAppInboxAccess::PHONE_ID;
+            $scope[] = 'whatsapp:'.\App\Support\WhatsAppNumber::waba().':'.\App\Support\WhatsAppNumber::phone();
         foreach (MetaInboxAccess::accounts() as $account)
             if (in_array($account['channel'], $channels, true))
                 $scope[] = $account['channel'].':'.$account['account_id'];
@@ -117,12 +117,12 @@ class MetaBusinessAgent
             $token = $configuration['access_token'] ?? null;
             if (!is_string($token) || strlen($token) < 16 || strlen($token) > 4096 || preg_match('/[\s\x00-\x1f\x7f]/', $token)) return $failed;
             if ($this->transport !== null) {
-                $result = ($this->transport)($method, self::ENDPOINT, $payload, $token, '2.0.0');
+                $result = ($this->transport)($method, self::endpoint(), $payload, $token, '2.0.0');
                 return is_array($result) && is_int($result['status'] ?? null) && is_string($result['body'] ?? null)
                     && strlen($result['body']) <= 131072 ? ['status' => $result['status'], 'body' => $result['body']] : $failed;
             }
             if (!function_exists('curl_init')) return $failed;
-            $curl = curl_init(self::ENDPOINT); $body = ''; $limited = false;
+            $curl = curl_init(self::endpoint()); $body = ''; $limited = false;
             $headers = ['Authorization: Bearer '.$token, 'X-API-Version: 2.0.0', 'Accept: application/json'];
             if ($payload !== null) $headers[] = 'Content-Type: application/json';
             curl_setopt_array($curl, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => $headers,

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\Clients\BlankCopy;
+use App\Services\Clients\ClientChannels;
 use App\Services\Clients\ClientSubscription;
 use App\Support\Client;
 use Illuminate\Support\Facades\Auth;
@@ -68,11 +69,16 @@ class BlankCopyTest extends TestCase
     public function test_a_first_branch_sells_its_first_order(): void
     {
         $owner = fn () => $this->actingAs($this->owner(), 'admin');
-        $owner()->post('/admin/users', ['account_type' => 'vendor', 'name' => 'فرع الدقي', 'mobile' => '1000000001', 'email' => '',
-            'password' => 'branch-test-1', 'roles_name' => ['فرع'], 'added_by' => 1])->assertSessionHasNoErrors()->assertSessionHas('success');
+        // The owner starts at the setup page, and one form makes the branch with its account.
+        $owner()->get('/admin/dashboard')->assertRedirect(route('setup.index'));
+        $this->keep('setup-new', $owner()->get('/admin/setup'))->assertOk();
+        $branchForm = ['name' => 'فرع الدقي', 'mobile' => '٠١٠٠٠٠٠٠٠٠١', 'password' => 'branch-test-1', 'address' => 'الدقي'];
+        $owner()->post('/admin/setup/branch', ['mobile' => '123'] + $branchForm)->assertSessionHasErrors('mobile');
+        $owner()->post('/admin/setup/branch', $branchForm)->assertSessionHasNoErrors()->assertSessionHas('success');
+        $owner()->post('/admin/setup/branch', ['name' => 'فرع تاني'] + $branchForm)->assertSessionHas('error');
+        $this->assertSame(1, DB::table('resturants')->count());
         $account = User::withoutGlobalScopes()->where('account_type', 'vendor')->firstOrFail();
-        $owner()->post('/admin/resturants', ['added_by' => 1, 'user_id' => $account->id, 'name' => 'فرع الدقي', 'status' => 'opened'])
-            ->assertSessionHasNoErrors()->assertSessionHas('success');
+        $this->assertSame('1000000001', $account->mobile);
         $branch = (int) DB::table('resturants')->value('id');
         $this->assertSame(1, $branch);
         $owner()->post('/admin/categorys', ['added_by' => 1, 'name_ar' => 'مشويات', 'name_en' => 'Grill', 'status' => 'show'])->assertSessionHasNoErrors();
@@ -91,9 +97,80 @@ class BlankCopyTest extends TestCase
         $this->assertStringContainsString(Client::name('ar'), $receipt);
         $this->assertStringContainsString(basename(Client::logo()), $receipt);
         $this->assertDoesNotMatchRegularExpression(self::BRAND, $this->visible($receipt));
+        $owner()->postJson(route('employees.save'), ['branch' => 'f:'.$branch, 'idempotency_key' => '00000000-0000-4000-8000-000000000002', 'name' => 'أحمد',
+            'job_title' => 'كاشير', 'hired_on' => now()->format('Y-m-d'), 'active' => true, 'salary' => '6000.00', 'effective_month' => now()->format('Y-m')])->assertOk();
+        $this->assertSame(1, DB::table('branch_employees')->count());
+        $this->keep('setup-started', $owner()->get('/admin/setup'))->assertOk()->assertSee('1 موظف');
+        // The branch signs in with the mobile and the password the owner chose.
+        Auth::guard('admin')->logout();
+        $this->post('/admin/signin', ['email' => '01000000001', 'password' => 'branch-test-1'])->assertRedirect(url('admin/dashboard'));
+        $this->assertSame((int) $account->id, Auth::guard('admin')->id());
+        $this->assertFalse(\App\Services\Clients\RestaurantSetup::for($account));
+        // A new device waits for the owner, who sees it on the setup page and approves it.
+        $this->get('/admin/dashboard')->assertForbidden();
+        $this->keep('setup-device', $owner()->get('/admin/setup'))->assertOk()->assertSee('1 مستني موافقتك');
+        $owner()->post(route('dashboard-devices.decide', DB::table('dashboard_devices')->where('status', 'pending')->value('id')), ['decision' => 'approve'])->assertSessionHas('success');
+        $this->actingAs(User::withoutGlobalScopes()->findOrFail($account->id), 'admin');
+        $this->get('/admin/login')->assertRedirect(url('admin/dashboard'));
+        $this->keep('branch-home', $this->get('/admin/dashboard'))->assertOk();
+        foreach (['/admin/setup', '/admin/channels'] as $closed) $this->get($closed)->assertNotFound();
         // The branch's own account sees its branch, and only that.
         $this->actingAs(User::withoutGlobalScopes()->findOrFail($account->id), 'admin');
         $this->assertSame(['f:'.$branch], array_column(app(\App\Services\Dashboard\TakeawayAccess::class)->branches($account), 'value'));
+    }
+
+    /** A customer's message reaches the restaurant's own inbox through the number its owner connected. */
+    public function test_a_message_to_the_restaurants_own_number_arrives(): void
+    {
+        $directory = sys_get_temp_dir().'/blank-channels-'.bin2hex(random_bytes(6));
+        $this->app->bind(ClientChannels::class, fn () => new ClientChannels($directory));
+        config(['app.url' => 'https://sharkawy.example.com']);
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(function ($request) {
+            if ($request->method() === 'POST') return Http::response(['success' => true]);
+            if (str_contains($request->url(), 'debug_token')) return Http::response(['data' => ['is_valid' => true, 'app_id' => '700700700', 'expires_at' => 0,
+                'scopes' => ['whatsapp_business_management', 'whatsapp_business_messaging', 'pages_messaging', 'pages_manage_metadata']]]);
+            if (str_contains($request->url(), 'me/accounts')) return Http::response(['data' => [['id' => '333000333', 'name' => 'مطعم الشرقاوي', 'access_token' => 'page-token-for-the-test']]]);
+            return Http::response(['data' => [['id' => '222000222', 'display_phone_number' => '+20 100 000 0001', 'verified_name' => 'Sharkawy', 'status' => 'CONNECTED']]]);
+        });
+        $secret = str_repeat('ab', 16);
+        $owner = fn () => $this->actingAs($this->owner(), 'admin');
+        $this->keep('channels-new', $owner()->get('/admin/channels'))->assertOk();
+        $owner()->post('/admin/channels/connect', ['app_id' => '700700700', 'app_secret' => $secret, 'access_token' => 'short', 'waba_id' => '111000111'])
+            ->assertSessionHas('error')->assertSessionMissing('_old_input');
+        $owner()->post('/admin/channels/connect', ['app_id' => '700700700', 'app_secret' => $secret, 'access_token' => 'test-permanent-token-of-the-restaurant',
+            'waba_id' => '111000111'])->assertSessionHas('success');
+        $page = $this->keep('channels-choose', $owner()->get('/admin/channels'))->assertOk()->assertSee('+20 100 000 0001');
+        $this->assertStringNotContainsString($secret, $page->getContent());
+        $this->assertStringNotContainsString('test-permanent-token', $page->getContent());
+        $owner()->post('/admin/channels/activate', ['phone' => '111000111:222000222', 'pages' => ['333000333']])->assertSessionHas('success');
+        app(ClientChannels::class)->apply();
+
+        $body = json_encode(['object' => 'whatsapp_business_account', 'entry' => [['id' => '111000111', 'changes' => [['field' => 'messages', 'value' => [
+            'messaging_product' => 'whatsapp', 'metadata' => ['display_phone_number' => '201000000001', 'phone_number_id' => '222000222'],
+            'contacts' => [['profile' => ['name' => 'عميل'], 'wa_id' => '201111111111']],
+            'messages' => [['from' => '201111111111', 'id' => 'wamid.dGVzdA==', 'timestamp' => (string) time(), 'type' => 'text', 'text' => ['body' => 'عايز أطلب كفتة']]]]]]]]]);
+        $send = fn (string $key) => $this->call('POST', '/api/whatsapp/webhook', [], [], [], ['CONTENT_TYPE' => 'application/json',
+            'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $body, $key)], $body);
+        $send(str_repeat('cd', 16))->assertForbidden();
+        $send($secret)->assertOk();
+        $this->artisan('whatsapp:consume-inbox')->assertExitCode(0);
+        $chat = DB::table('whatsapp_inbox_conversations')->first();
+        $this->assertSame(['111000111', '222000222'], [$chat->waba_id, $chat->phone_number_id]);
+        $owner()->getJson('/admin/whatsapp/conversations/'.$chat->id.'/messages')->assertOk()->assertJsonPath('messages.0.text', 'عايز أطلب كفتة');
+        // The answer leaves from the restaurant's own number, with its own token.
+        $sent = [];
+        $replies = new \App\Services\Dashboard\WhatsAppReplyService(function ($endpoint, $payload, $token) use (&$sent) {
+            $sent[] = [$endpoint, $token];
+            return ['status' => 200, 'body' => json_encode(['messaging_product' => 'whatsapp', 'contacts' => [['input' => '201111111111', 'wa_id' => '201111111111']],
+                'messages' => [['id' => 'wamid.cmVwbHk=']]])];
+        });
+        $replies->send($this->owner(), (int) $chat->id, ['client_request_id' => '00000000-0000-4000-8000-000000000003', 'text' => 'تمام يا فندم',
+            'expected_inbound_id' => (int) DB::table('whatsapp_inbox_messages')->max('id')]);
+        $this->assertSame([['https://graph.facebook.com/v25.0/222000222/messages', 'test-permanent-token-of-the-restaurant']], $sent);
+        $owner()->get('/admin/meta/connection')->assertRedirect(route('channels.index'));
+        $owner()->post('/admin/channels/disconnect')->assertSessionHas('success');
+        $this->assertFalse(app(ClientChannels::class)->connected());
     }
 
     public function test_every_migration_is_known_to_the_copy(): void
@@ -134,7 +211,8 @@ class BlankCopyTest extends TestCase
 
     public function test_every_dashboard_page_opens_without_a_trace_of_fasakhansta(): void
     {
-        $failed = []; $branded = []; $opened = 0;
+        $failed = []; $branded = []; $dead = []; $opened = 0;
+        $platform = '~href="[^"]*/admin/((?:'.implode('|', array_map(fn ($page) => preg_quote($page, '~'), \App\Http\Middleware\ClientGate::PLATFORM_PAGES)).')(?:[/?"][^"]*)?)"?~';
         foreach (['ar', 'en'] as $language) foreach (array_diff($this->pages(), self::CLOSED_EVERYWHERE) as $page) {
             Auth::forgetGuards();
             $response = $this->actingAs($this->owner(), 'admin')->withSession(['lang_code' => $language])->get($page);
@@ -143,12 +221,14 @@ class BlankCopyTest extends TestCase
             $opened++;
             $content = $response->baseResponse instanceof \Symfony\Component\HttpFoundation\BinaryFileResponse
                 || $response->baseResponse instanceof \Symfony\Component\HttpFoundation\StreamedResponse ? '' : (string) $response->getContent();
+            if (preg_match_all($platform, $content, $links)) foreach (array_unique($links[1]) as $link) $dead[$link][] = $page;
             if (preg_match_all('/.{0,40}(?:فسخ|توسكانيني|fas(?:a)?kh(?!anstaDesktop)|toscanini|1285545554).{0,40}/iu', preg_replace('/"fasakhansta_(?:users|stores)"/', '', $this->visible($content)), $found))
                 $branded[] = $language.' '.$page.' => '.implode(' | ', array_slice(array_unique($found[0]), 0, 3));
         }
-        fwrite(STDERR, "\nOpened $opened pages\nFAILED\n".implode("\n", array_unique($failed))."\nBRANDED\n".implode("\n", $branded)."\n");
+        fwrite(STDERR, "\nOpened $opened pages\nFAILED\n".implode("\n", array_unique($failed))."\nBRANDED\n".implode("\n", $branded)."\nCLOSED LINKS\n".implode("\n", array_map(fn ($link) => $link.' <= '.count($dead[$link]).' '.$dead[$link][0], array_keys($dead)))."\n");
         $this->assertSame([], array_values(array_unique($failed)));
         $this->assertSame([], $branded);
+        $this->assertSame([], array_keys($dead));
         $this->assertGreaterThan(80, $opened);
     }
 
@@ -172,13 +252,8 @@ class BlankCopyTest extends TestCase
     /** The same code as the main site: its owner sees the register, and the pages are kept for a look by eye. */
     public function test_the_register_opens_for_the_main_owner(): void
     {
-        $keep = function (string $name, $response) {
-            if (!is_dir(storage_path('pages'))) mkdir(storage_path('pages'));
-            file_put_contents(storage_path('pages/'.$name.'.html'), $response->getContent());
-            return $response;
-        };
         $this->actingAs($this->owner(), 'admin')->get('/admin/erp-clients')->assertNotFound();
-        $keep('client-dashboard', $this->actingAs($this->owner(), 'admin')->get('/admin/dashboard'))->assertOk();
+        $this->keep('client-dashboard', $this->actingAs($this->owner(), 'admin')->get('/admin/dashboard'))->assertOk();
         config(['client.code' => Client::HOME, 'client.registry' => true]);
         $registry = app(\App\Services\Clients\ClientRegistry::class);
         foreach ([['sharkawy', 'مطعم الشرقاوي', today('Africa/Cairo')->addMonths(8)], ['bahr', 'مطعم البحر', today('Africa/Cairo')->addDays(12)],
@@ -186,9 +261,17 @@ class BlankCopyTest extends TestCase
             $registry->create(['code' => $code, 'name' => $name, 'domain' => $code.'.example.com', 'yearly_fee' => 12000,
                 'paid_until' => $until->format('Y-m-d'), 'grace_days' => 7], 1);
         $registry->suspend(2, 1);
-        $page = $keep('clients', $this->actingAs($this->owner(), 'admin')->get('/admin/erp-clients'))->assertOk();
+        $page = $this->keep('clients', $this->actingAs($this->owner(), 'admin')->get('/admin/erp-clients'))->assertOk();
         foreach (['مطعم الشرقاوي', 'مطعم البحر', 'كافيه النيل', 'sharkawy.example.com'] as $text) $page->assertSee($text);
-        $keep('new-code', $this->actingAs($this->owner(), 'admin')->withSession(['erp_link_code' => str_repeat('ab', 32)])->get('/admin/erp-clients'))->assertOk();
+        $this->keep('new-code', $this->actingAs($this->owner(), 'admin')->withSession(['erp_link_code' => str_repeat('ab', 32)])->get('/admin/erp-clients'))->assertOk();
+    }
+
+    /** The page, kept for a look by eye. */
+    private function keep(string $name, $response)
+    {
+        if (!is_dir(storage_path('pages'))) mkdir(storage_path('pages'));
+        file_put_contents(storage_path('pages/'.$name.'.html'), $response->getContent());
+        return $response;
     }
 
     /** Every dashboard page that opens without a number in its address. */

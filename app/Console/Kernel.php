@@ -43,6 +43,10 @@ class Kernel extends ConsoleKernel
             return;
         }
         $schedule->command('orders:sync-live-activities')->everyMinute()->withoutOverlapping();
+        // The GO apps and their marketplace belong to Fasakhansta's site only.
+        $apps = \App\Support\Client::isHome();
+        // Fasakhansta's server reads the received WhatsApp messages with its own timer.
+        if (!$apps) $schedule->command('whatsapp:consume-inbox')->everyMinute()->withoutOverlapping(5);
         // The central server owns provider dispatch, attendance automation and releases.
         if (config('desktop_dashboard.local')) return;
         // Server load (Hostinger CPU limit): jobs that need no minute precision run every five minutes.
@@ -63,8 +67,8 @@ class Kernel extends ConsoleKernel
         $schedule->command('orders:retry-live-activities')->everyFiveMinutes()->withoutOverlapping(5);
         // Continue quotation waves and retry notices even while clients are closed.
         // The command checks schema/readiness before touching marketplace tables.
-        $schedule->command('go-services:dispatch')->everyMinute()->withoutOverlapping();
-        $schedule->command('go-stores:prune-signup-uploads')->hourly()->withoutOverlapping();
+        if ($apps) $schedule->command('go-services:dispatch')->everyMinute()->withoutOverlapping();
+        if ($apps) $schedule->command('go-stores:prune-signup-uploads')->hourly()->withoutOverlapping();
         $schedule->command('branch-stock:notify-minimum')->everyFiveMinutes()->withoutOverlapping(20);
 
         // The September 2026 menu, store-price and delivery-rate releases are applied on the live server, so their
@@ -72,25 +76,25 @@ class Kernel extends ConsoleKernel
         // menu:apply-approved-20260923) are no longer scheduled. They stay available to run by hand.
         // Check every minute so the home screen can switch to the winner state
         // as soon as an ended competition becomes eligible for the draw.
-        $schedule->command('notify:coupon')->everyFiveMinutes(); // expired coupons by date
+        if ($apps) $schedule->command('notify:coupon')->everyFiveMinutes(); // expired coupons by date
         $schedule->command('notify:schedule')->daily();
         $schedule->command('notify:delete')->daily();
         // Completed orders' commission transfers: every 5 minutes (it walks the same unsettled orders each run).
-        $schedule->command('notify:percentage')->everyFiveMinutes()->withoutOverlapping(10);
-        $schedule->command('notify:vendor_balance')->daily();
-        $schedule->command('notify:delegate_balance')->daily();
+        if ($apps) $schedule->command('notify:percentage')->everyFiveMinutes()->withoutOverlapping(10);
+        if ($apps) $schedule->command('notify:vendor_balance')->daily();
+        if ($apps) $schedule->command('notify:delegate_balance')->daily();
         $schedule->command('notify:resturantreportclosed')->everyMinute();
-        $schedule->command('notify:min_wallet_balance')->daily();
+        if ($apps) $schedule->command('notify:min_wallet_balance')->daily();
         $schedule->command('notify:open_close_resturant')->everyMinute();
         $schedule->command('meta:process-comment-replies --once --budget=30 --limit=4')->everyMinute()->withoutOverlapping(2);
         $schedule->command('notify:resturantreportmonthly')->monthlyOn(1); // Runs on the 1st of every month at midnight
         $schedule->command('reports:resturantreportyearly')->yearlyOn(1); // Runs on January 1st at midnight
         // Cancelled orders' refunds wait two hours anyway: every 5 minutes.
-        $schedule->command('notify:moneyback')->everyFiveMinutes()->withoutOverlapping(10);
-        $schedule->command('notify:cancelledOrder')->everyMinute();
-        $schedule->command('notify:delegatedailyreport')->daily();
-        $schedule->command('notify:delegatemonthlyreport')->daily();
-        $schedule->command('notify:delegateyearlyreport')->daily();
+        if ($apps) $schedule->command('notify:moneyback')->everyFiveMinutes()->withoutOverlapping(10);
+        if ($apps) $schedule->command('notify:cancelledOrder')->everyMinute();
+        if ($apps) $schedule->command('notify:delegatedailyreport')->daily();
+        if ($apps) $schedule->command('notify:delegatemonthlyreport')->daily();
+        if ($apps) $schedule->command('notify:delegateyearlyreport')->daily();
 
         // $schedule->command('inspire')->hourly();
     }

@@ -18,7 +18,7 @@ class HomeHudLinks
             if (!Route::has($route)) return;
             foreach ($keys as $key) $links[$key] = route($route, $parameters);
         };
-        if (app(OrderBoardService::class)->canAccess($user)) $add(['ch-app'], 'orders.applies');
+        if (\App\Support\Client::isHome() && app(OrderBoardService::class)->canAccess($user)) $add(['ch-app'], 'orders.applies');
         if (app(TakeawayService::class)->canAccess($user)) {
             $add(['ch-takeaway'], 'takeaway.index');
             $add(['ch-phone'], 'phone-orders.index');
@@ -30,7 +30,7 @@ class HomeHudLinks
             $add(['customers'], 'customers.index');
             if (in_array($user->account_type ?? null, ['admin', 'vendor', 'resturant_owner'], true)) $add(['employees'], 'employees.index');
         }
-        if (($user->account_type ?? null) === 'admin' && ((int) $user->id === 1 || $user->can('resturant-list'))) $add(['go-stores'], 'go-stores.index');
+        if (\App\Support\Client::isHome() && ($user->account_type ?? null) === 'admin' && ((int) $user->id === 1 || $user->can('resturant-list'))) $add(['go-stores'], 'go-stores.index');
         if ($user->can('delegate-list')) $add(['go-partners'], 'users.index', ['account_type' => 'delegate']);
         if ($user->can('pending_vendor-list')) $add(['pending'], 'pending_vendors.index');
         return $links;

@@ -189,7 +189,7 @@ class CustomerMessageEvents
 
     private function inboxKey(string $messageId): string
     {
-        $scope = WhatsAppInboxConsumer::WABA_ID.':'.WhatsAppInboxConsumer::PHONE_ID.':';
+        $scope = \App\Support\WhatsAppNumber::waba().':'.\App\Support\WhatsAppNumber::phone().':';
         return hash('sha256', 'whatsapp-message-v1:'.$scope.$messageId);
     }
 
@@ -205,7 +205,7 @@ class CustomerMessageEvents
             ->where('direction', 'inbound')->first();
         if (!$saved) return null;
         $thread = DB::table('whatsapp_inbox_conversations')->where('id', $saved->conversation_id)
-            ->where('waba_id', WhatsAppInboxConsumer::WABA_ID)->where('phone_number_id', WhatsAppInboxConsumer::PHONE_ID)->first();
+            ->where('waba_id', \App\Support\WhatsAppNumber::waba())->where('phone_number_id', \App\Support\WhatsAppNumber::phone())->first();
         if (!$thread) return null;
         $customer = json_decode(Crypt::decryptString($thread->customer), true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($customer) || !is_string($customer['phone'] ?? null)

@@ -71,6 +71,8 @@ class HomeController extends Controller
     }
     public function index(Request $request, \App\Services\Dashboard\HomeOverview $overview)
     {
+        // A new restaurant's owner starts with adding the first branch.
+        if(\App\Services\Clients\RestaurantSetup::waiting(auth('admin')->user())) return redirect()->route('setup.index');
         $boot=['initial'=>$overview->data($request->query(),auth('admin')->user()),
             'url'=>route('dashboard.overview'),'locale'=>app()->getLocale(),'labels'=>__('home_overview')];
         if(isset($boot['initial']['owner_drawer']))$boot['drawer_url']=route('dashboard.overview',['section'=>'drawers']);

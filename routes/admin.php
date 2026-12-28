@@ -105,6 +105,12 @@ Route::post('send_chat_notification', [FcmNotificationsController::class, 'send_
             foreach (['update', 'suspend', 'resume', 'renew', 'relink', 'deliver'] as $action)
                 Route::post('/{client}/'.$action, [$page, $action])->whereNumber('client')->name($action);
         });
+        // Another restaurant's owner: the first steps, and the restaurant's own WhatsApp and pages.
+        Route::get('/setup', [\App\Http\Controllers\Dashboard\RestaurantSetupController::class, 'index'])->name('setup.index');
+        Route::post('/setup/branch', [\App\Http\Controllers\Dashboard\RestaurantSetupController::class, 'branch'])->name('setup.branch');
+        Route::get('/channels', [\App\Http\Controllers\Dashboard\ClientChannelsController::class, 'index'])->name('channels.index');
+        foreach (['connect', 'activate', 'disconnect'] as $action)
+            Route::post('/channels/'.$action, [\App\Http\Controllers\Dashboard\ClientChannelsController::class, $action])->middleware('throttle:10,1')->name('channels.'.$action);
         Route::get('/dashboard-devices', [\App\Http\Controllers\Dashboard\DashboardDevicesController::class, 'index'])->name('dashboard-devices.index');
         Route::post('/dashboard-devices/{device}', [\App\Http\Controllers\Dashboard\DashboardDevicesController::class, 'decide'])->whereNumber('device')->name('dashboard-devices.decide');
         Route::put('/read/{id}', [HomeController::class, 'read'])->name('read_notify');

@@ -20,7 +20,7 @@
             </ul>
             @if(!$branch['has_receiver'])<p class="bo-note">{{ __('branch_orders.no_receiver') }}</p>@endif
             <nav class="bo-actions" aria-label="{{ $branch['name'] }}">
-                <a href="{{ route('orders.applies', ['branch'=>$branch['value']]) }}"><i class="fas fa-mobile-alt" aria-hidden="true"></i>{{ __('order_board.app_orders') }}</a>
+                @if(\App\Support\Client::isHome())<a href="{{ route('orders.applies', ['branch'=>$branch['value']]) }}"><i class="fas fa-mobile-alt" aria-hidden="true"></i>{{ __('order_board.app_orders') }}</a>@endif
                 <a href="{{ route('takeaway.index', ['branch'=>$branch['value']]) }}"><i class="fas fa-shopping-bag" aria-hidden="true"></i>{{ __('takeaway.title') }}</a>
                 <a href="{{ route('dining.index', ['branch'=>$branch['value']]) }}"><i class="fas fa-chair" aria-hidden="true"></i>{{ __('dining.title') }}</a>
                 <a href="{{ route('phone-orders.index', ['branch'=>$branch['value']]) }}"><i class="fas fa-phone-alt" aria-hidden="true"></i>{{ __('phone_orders.new_order') }}</a>
