@@ -47,7 +47,7 @@
           <div><label for="access-token">رمز الدخول الدائم (Access Token)</label><input class="form-control" id="access-token" name="access_token" type="password" autocomplete="new-password" dir="ltr" required></div>
           <div><label for="waba-id">رقم حساب واتساب للأعمال (اختياري)</label><input class="form-control" id="waba-id" name="waba_id" inputmode="numeric" dir="ltr"></div>
         </div>
-        <button class="btn btn-primary">راجع البيانات</button>
+        <button class="btn btn-success">راجع البيانات</button>
       </form>
       <details class="mt-3" @if(!$channels['saved']) open @endif><summary>أجيبهم منين؟</summary>
         <ol>
