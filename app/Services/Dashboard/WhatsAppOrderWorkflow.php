@@ -208,9 +208,9 @@ class WhatsAppOrderWorkflow
             ->join($this->table('whatsapp_inbox_messages').' as m', 'm.conversation_id', '=', 'c.id')
             ->leftJoin(static::SCANS.' as s', 's.conversation_id', '=', 'c.id')
             ->where(function ($q) use ($activation,$controlled) {
+                $q->whereNull('s.next_attempt_at')->orWhere('s.next_attempt_at', '<=', now('UTC'));
                 // A newer cutoff starts a new bounded attempt sequence, under the scan lock below.
-                $q->whereNull('s.auto_floor')->orWhere('s.auto_floor','<',$activation)
-                    ->orWhereNull('s.next_attempt_at')->orWhere('s.next_attempt_at', '<=', now('UTC'));
+                if (!$controlled) $q->orWhereNull('s.auto_floor')->orWhere('s.auto_floor','<',$activation);
                 // A message that came after the last try is read at once; the same messages wait for their back-off.
                 if ($controlled) $q->orWhere(function ($newer) {
                     $newer->whereColumn('m.id','>','s.analyzed_ceiling')->whereColumn('m.created_at','>=','s.updated_at');
