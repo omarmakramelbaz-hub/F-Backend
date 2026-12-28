@@ -19,6 +19,8 @@
         <div class="choice"><strong>{{ $branch->name }}</strong><span class="text-muted">الدخول: <bdi dir="ltr">0{{ ltrim((string) $branch->mobile, '0') }}</bdi></span><span class="text-muted">{{ $branch->items }} صنف</span>
           <a class="mr-auto" href="{{ route('resturants.show', $branch->id) }}">افتح الفرع</a></div>
       @endforeach
+      @if($first)<div class="choice"><span>أول ما الفرع يدخل من كمبيوتر أو موبايل جديد، الجهاز بيستنى موافقتك.</span>
+        <a class="mr-auto" href="{{ route('dashboard-devices.index') }}">أجهزة الدخول @if($devices)<span class="state">{{ $devices }} مستني موافقتك</span>@endif</a></div>@endif
       <form method="POST" action="{{ route('setup.branch') }}" data-spa-off>@csrf
         <div class="fields">
           <div><label for="branch-name">اسم الفرع</label><input class="form-control" id="branch-name" name="name" value="{{ old('name') }}" maxlength="100" required></div>

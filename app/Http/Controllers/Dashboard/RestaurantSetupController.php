@@ -26,7 +26,7 @@ class RestaurantSetupController extends Controller
     public function index(ClientChannels $channels)
     {
         return response()->view('admin.clients.setup', ['branches' => $this->setup->branches(), 'counts' => $this->setup->counts(),
-            'connected' => $channels->connected()])->header('Cache-Control', 'private, no-store, max-age=0');
+            'connected' => $channels->connected(), 'devices' => app(\App\Services\Dashboard\DashboardDeviceGate::class)->pendingCount()])->header('Cache-Control', 'private, no-store, max-age=0');
     }
 
     public function branch(Request $request)
@@ -42,6 +42,6 @@ class RestaurantSetupController extends Controller
         } catch (HttpException $error) {
             return redirect()->route('setup.index')->withInput($request->except('password'))->with('error', $error->getMessage());
         }
-        return redirect()->route('setup.index')->with('success', 'فرع '.$values['name'].' اتضاف. الكاشير يدخل برقم الموبايل وكلمة السر اللي كتبتهم.');
+        return redirect()->route('setup.index')->with('success', 'فرع '.$values['name'].' اتضاف. الكاشير يدخل برقم الموبايل وكلمة السر اللي كتبتهم، وإنت توافق على جهازه أول مرة.');
     }
 }
