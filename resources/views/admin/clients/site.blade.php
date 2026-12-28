@@ -5,7 +5,7 @@
   .client-setup .branch-map{height:280px;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;margin:10px 0}
   .client-setup .branch{border-top:1px solid #e5e7eb;padding:12px 0}
   .client-setup .branch summary .state{margin-inline-start:8px;font-weight:400}
-  .client-setup input[type=color]{height:38px;padding:4px;width:90px}
+  .client-setup input[type=color]{-webkit-appearance:auto;appearance:auto;height:42px;padding:4px;width:90px}
 </style>
 @endpush
 @section('content')

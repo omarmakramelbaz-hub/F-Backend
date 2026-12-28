@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="csrf-token" content="{{ csrf_token() }}">
-<meta name="theme-color" content="#fd7201">
+@php($brand = \App\Support\Client::isHome() ? null : app(\App\Services\Clients\ClientSite::class)->settings()['color'])
+<meta name="theme-color" content="{{ $brand ?? '#fd7201' }}">
 <title>منيو {{ \App\Support\Client::name('ar') }}</title>
 <style>
 :root{--brand:#fd7201;--brand-dark:#d95f00;--ink:#1d1d1f;--muted:#6b6b70;--line:#ececef;--card:#fff;--bg:#f6f6f8;--ok:#1f9d55;--err:#c62828}
@@ -45,6 +46,10 @@ textarea{min-height:64px;resize:vertical}
 .total{display:flex;justify-content:space-between;font-weight:700;padding-top:8px}.hint{font-size:12px;color:var(--muted);margin-top:6px}
 .err{color:var(--err);font-size:13px;min-height:18px;margin-top:8px}.empty{color:var(--muted);text-align:center;padding:30px 0}
 @media (prefers-color-scheme:dark){:root{--ink:#f2f2f4;--muted:#a3a3aa;--line:#2c2c30;--card:#1c1c1f;--bg:#111113}input,textarea,.product select{background:#151517;color:var(--ink)}.qty .minus{background:#2a2a2e}.product img{background:#26262a}}
+@if($brand)
+:root{--brand:{{ $brand }};--brand-dark:{{ $brand }}}
+@media (prefers-color-scheme:dark){.price{color:var(--ink)}}
+@endif
 </style>
 </head>
 <body>

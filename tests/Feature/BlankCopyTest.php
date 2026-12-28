@@ -172,7 +172,7 @@ class BlankCopyTest extends TestCase
         $token = str_repeat('a', 40);
         DB::table('chat_menu_links')->insert(['token_hash' => hash('sha256', $token), 'channel' => 'whatsapp', 'conversation_id' => 1, 'actor_id' => 1,
             'expires_at' => now()->addHour(), 'created_at' => now(), 'updated_at' => now()]);
-        $page = $this->keep('chat-menu', $this->get('/m/'.$token))->assertOk()->assertSee('منيو '.Client::name('ar'));
+        $page = $this->keep('chat-menu', $this->get('/m/'.$token))->assertOk()->assertSee('منيو '.Client::name('ar'))->assertSee('--brand:#7c2d12', false);
         $this->assertDoesNotMatchRegularExpression(self::BRAND, $page->getContent());
         $this->getJson('/m/'.$token.'/menu?branch='.$branch)->assertOk()->assertJsonPath('products.0.name', $menu['products'][0]['name']);
         $this->postJson('/m/'.$token.'/quote', ['branch' => $branch, 'latitude' => 30.05, 'longitude' => 31.2])->assertOk()->assertJsonPath('known', true);
