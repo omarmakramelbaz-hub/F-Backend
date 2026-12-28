@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <meta name="theme-color" content="#fd7201">
-<title>منيو فسخانستا</title>
+<title>منيو {{ \App\Support\Client::name('ar') }}</title>
 <style>
 :root{--brand:#fd7201;--brand-dark:#d95f00;--ink:#1d1d1f;--muted:#6b6b70;--line:#ececef;--card:#fff;--bg:#f6f6f8;--ok:#1f9d55;--err:#c62828}
 *{box-sizing:border-box}html,body{margin:0}body{font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;-webkit-tap-highlight-color:transparent}
@@ -48,7 +48,7 @@ textarea{min-height:64px;resize:vertical}
 </style>
 </head>
 <body>
-<header><img src="/dashboard/branding/fasakhansta-logo-transparent.png" alt=""><h1>منيو فسخانستا<small id="sub">اختار أصنافك والكميات</small></h1><button type="button" id="back" hidden>رجوع</button></header>
+<header><img src="/{{ \App\Support\Client::logo() }}" alt=""><h1>منيو {{ \App\Support\Client::name('ar') }}<small id="sub">اختار أصنافك والكميات</small></h1><button type="button" id="back" hidden>رجوع</button></header>
 <main id="app">
 @if ($state === 'sent')
     <div class="notice"><div class="big">✅</div><strong>طلبك اتبعت للشات</strong><p>ارجع للمحادثة، ولو البيانات تمام ابعت «موافق على الطلب».</p></div>
@@ -63,7 +63,7 @@ textarea{min-height:64px;resize:vertical}
 (function(){
 'use strict';
 var boot=JSON.parse(document.getElementById('boot').textContent), app=document.getElementById('app'), bar=document.getElementById('bar'), back=document.getElementById('back'), sub=document.getElementById('sub');
-var csrf=document.querySelector('meta[name=csrf-token]').content, placeholder='/dashboard/branding/fasakhansta-logo-transparent.png';
+var csrf=document.querySelector('meta[name=csrf-token]').content, placeholder=@json('/'.\App\Support\Client::logo(), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG);
 var state={branch:null,products:[],categories:[],cat:'',q:'',cart:{},view:'branches'};
 function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;}
 function money(v){return (Math.round(v*100)/100).toLocaleString('ar-EG',{maximumFractionDigits:2})+' ج';}

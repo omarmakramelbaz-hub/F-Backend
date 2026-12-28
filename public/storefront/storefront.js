@@ -2,7 +2,9 @@
 'use strict';
 const $ = (s, root = document) => root.querySelector(s);
 const data = JSON.parse($('#storefront-data').textContent);
-const placeholder = '/dashboard/branding/fasakhansta-logo-transparent.png';
+// Another restaurant's copy sends its own name and logo; without them this is Fasakhansta's site.
+const brand = data.brand || null;
+const placeholder = brand?.logo || '/dashboard/branding/fasakhansta-logo-transparent.png';
 const storageKey = 'fasakhansta.web.cart.v1';
 const pendingKey = 'fasakhansta.web.pending.v1';
 const customerKey = 'fasakhansta.web.customer.v1';
@@ -145,7 +147,7 @@ function renderStoreCards() {
  $('#store-count').textContent=!state.context?'حدد عنوانك علشان تشوف المتاجر القريبة اللي بتخدمك.':`${money(list.length)} متجر وفرع${state.storeSearch?' يطابق بحثك':' بيغطي مكانك — من الأقرب للأبعد'}`;
  $('#show-more-stores').hidden=list.length<=state.storeLimit;
  let empty=!state.context?'حدد موقعك وعنوانك ورقمك الأول، وهنعرض لك المتاجر اللي بتخدمك.':!data.branches.length?'مفيش متجر بيغطي مكان التوصيل ده حاليًا. تقدر تغيّر العنوان أو الموقع وتشوف الخدمة.':'ملقيناش متجر بالاسم أو التصنيف ده. جرّب بحث تاني.';
- $('#branch-cards').innerHTML = list.length ? list.slice(0,state.storeLimit).map(b => `<article class="branch-card"><div class="store-card-top"><span class="store-avatar">${b.logo ? `<img src="${esc(imageUrl(b.logo))}" alt="" width="46" height="46" loading="lazy">` : esc(b.name.replace(/^(?:فرع|فسخانستا)\s*/,'').slice(0,2))}</span><div><h3>${esc(b.name)}</h3><span class="store-kind">${physicalBranches.has(Number(b.id))?'فرع فسخانستا':'متجر فسخانستا'} · ${money(b.distance_km)} كم</span></div></div><span class="open-status ${b.open ? '' : 'closed'}">${b.open ? 'متاح للطلب الآن' : b.status === 'busy' ? 'مشغول حاليًا' : 'مغلق حاليًا'}</span><p>${esc(b.address || 'شوف منيو المتجر وابدأ طلبك.')}</p><div class="branch-links"><button class="text-link" data-action="branch" data-id="${b.id}">شوف المنيو ←</button>${/^[+0-9 ()-]{6,30}$/.test(b.phone) ? `<a dir="ltr" href="tel:${esc(b.phone.replace(/[ ()-]/g,''))}">${esc(b.phone)}</a>` : ''}</div></article>`).join('') : `<div class="muted store-empty"><p>${esc(empty)}</p>${!state.context||!data.branches.length?'<button class="button secondary" data-action="edit-location">حدد مكان التوصيل ←</button>':''}</div>`;
+ $('#branch-cards').innerHTML = list.length ? list.slice(0,state.storeLimit).map(b => `<article class="branch-card"><div class="store-card-top"><span class="store-avatar">${b.logo ? `<img src="${esc(imageUrl(b.logo))}" alt="" width="46" height="46" loading="lazy">` : esc(b.name.replace(/^(?:فرع|فسخانستا)\s*/,'').slice(0,2))}</span><div><h3>${esc(b.name)}</h3><span class="store-kind">${brand?'':physicalBranches.has(Number(b.id))?'فرع فسخانستا · ':'متجر فسخانستا · '}${money(b.distance_km)} كم</span></div></div><span class="open-status ${b.open ? '' : 'closed'}">${b.open ? 'متاح للطلب الآن' : b.status === 'busy' ? 'مشغول حاليًا' : 'مغلق حاليًا'}</span><p>${esc(b.address || 'شوف منيو المتجر وابدأ طلبك.')}</p><div class="branch-links"><button class="text-link" data-action="branch" data-id="${b.id}">شوف المنيو ←</button>${/^[+0-9 ()-]{6,30}$/.test(b.phone) ? `<a dir="ltr" href="tel:${esc(b.phone.replace(/[ ()-]/g,''))}">${esc(b.phone)}</a>` : ''}</div></article>`).join('') : `<div class="muted store-empty"><p>${esc(empty)}</p>${!state.context||!data.branches.length?'<button class="button secondary" data-action="edit-location">حدد مكان التوصيل ←</button>':''}</div>`;
  document.querySelectorAll('[data-action="store-filter"]').forEach(button=>{const active=button.dataset.filter===state.storeFilter;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));});
 }
 function focusDelivery() {

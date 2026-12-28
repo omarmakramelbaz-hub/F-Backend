@@ -2,21 +2,22 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Clients\ClientSite;
 use App\Services\Clients\ClientSubscription;
 use App\Support\Client;
 use Closure;
 
 /**
  * Only for another restaurant's copy of GO ERP; Fasakhansta's own site passes straight through. A stopped subscription
- * closes the dashboard, the desktop program, the website and the apps while every record stays as it is, and
- * Fasakhansta's public website pages are not part of another restaurant's copy.
+ * closes the dashboard, the desktop program, the website and the apps while every record stays as it is. The restaurant's
+ * own website opens when its owner switches it on; Fasakhansta's other public pages are not part of another copy.
  */
 class ClientGate
 {
     /** Notices from the payment company and from Meta are still recorded while stopped: no payment may be lost. */
     private const ALWAYS = [ClientSubscription::PATH, 'api/*/webhook', 'api/*/paymob/notify', 'api/*/paymob/return', 'api/*pament/callback'];
 
-    private const HOME_PAGES = ['shop/*', 'products', 'products/*', 'sitemap.xml', 'm/*', 'downloadApp', 'term-conditions',
+    private const HOME_PAGES = ['products', 'products/*', 'sitemap.xml', 'downloadApp', 'term-conditions',
         'about-us', 'contact-us', 'store-contact', 'screens', 'features', 'subscriber-store', 'test-test', 'send_order_email', 'linkstoragse'];
 
     /** Dashboard pages of the GO apps and their marketplace. */
@@ -34,7 +35,8 @@ class ClientGate
                 : response()->view('clients.suspended', ['message' => $message], 402);
             return $response->header('X-GO-Subscription', 'stopped')->header('Cache-Control', 'private, no-store, max-age=0');
         }
-        if ($request->is('/')) return redirect('admin/login');
+        if ($request->is('/', 'shop/*') && !app(ClientSite::class)->open())
+            return $request->is('/') ? redirect('admin/login') : abort(404);
         abort_if($request->is(...self::HOME_PAGES), 404);
         foreach (self::PLATFORM_PAGES as $page) abort_if($request->is('admin/'.$page, 'admin/'.$page.'/*'), 404);
         return $next($request);

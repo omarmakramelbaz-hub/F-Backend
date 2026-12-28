@@ -84,6 +84,9 @@
             if (text.dataset.chatMenuMarked) return;
             var body = (text.textContent || '').trim(), label = null;
             Object.keys(CHIPS).forEach(function (title) { if (body.indexOf(title) === 0) label = CHIPS[title]; });
+            // Another restaurant's own name in the same two messages (App\Services\Site\ChatMenu).
+            if (!label && /^منيو [^\n]{1,80} 🍽/.test(body)) label = 'اطلب من المنيو';
+            if (!label && /^أهلًا بحضرتك في [^\n]{1,80} 🍽/.test(body)) label = 'افتح الموقع';
             if (!label) return;
             text.dataset.chatMenuMarked = '1';
             var chip = document.createElement('span');

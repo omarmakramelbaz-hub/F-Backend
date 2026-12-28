@@ -2453,6 +2453,8 @@ class WhatsAppOrderWorkflow
     }
     private function allowed(string $branch): bool
     {
+        // Another restaurant's branches are all its own; the list is Fasakhansta's.
+        if (!\App\Support\Client::isHome()) return true;
         $ids=$this->orderConfig('whatsapp_orders.allowed_branch_ids',[]);
         return is_array($ids)&&in_array(substr($branch,2),array_map('strval',$ids),true);
     }

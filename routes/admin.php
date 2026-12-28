@@ -111,6 +111,13 @@ Route::post('send_chat_notification', [FcmNotificationsController::class, 'send_
         Route::get('/channels', [\App\Http\Controllers\Dashboard\ClientChannelsController::class, 'index'])->name('channels.index');
         foreach (['connect', 'activate', 'disconnect'] as $action)
             Route::post('/channels/'.$action, [\App\Http\Controllers\Dashboard\ClientChannelsController::class, $action])->middleware('throttle:10,1')->name('channels.'.$action);
+        // Its website and chat menu, and its own AI account.
+        Route::get('/site', [\App\Http\Controllers\Dashboard\ClientSiteController::class, 'index'])->name('client-site.index');
+        Route::post('/site', [\App\Http\Controllers\Dashboard\ClientSiteController::class, 'update'])->name('client-site.update');
+        Route::post('/site/branches/{branch}', [\App\Http\Controllers\Dashboard\ClientSiteController::class, 'branch'])->whereNumber('branch')->name('client-site.branch');
+        Route::get('/assistant', [\App\Http\Controllers\Dashboard\ClientAssistantController::class, 'index'])->name('client-assistant.index');
+        Route::post('/assistant', [\App\Http\Controllers\Dashboard\ClientAssistantController::class, 'connect'])->middleware('throttle:10,1')->name('client-assistant.connect');
+        Route::post('/assistant/disconnect', [\App\Http\Controllers\Dashboard\ClientAssistantController::class, 'disconnect'])->name('client-assistant.disconnect');
         Route::get('/dashboard-devices', [\App\Http\Controllers\Dashboard\DashboardDevicesController::class, 'index'])->name('dashboard-devices.index');
         Route::post('/dashboard-devices/{device}', [\App\Http\Controllers\Dashboard\DashboardDevicesController::class, 'decide'])->whereNumber('device')->name('dashboard-devices.decide');
         Route::put('/read/{id}', [HomeController::class, 'read'])->name('read_notify');

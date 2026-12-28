@@ -2,6 +2,7 @@
 
 namespace App\Services\Site;
 
+use App\Support\Client;
 use App\Models\User;
 use App\Support\SoldPortion;
 use App\Services\Dashboard\{BranchCustomers, MetaInboxAccess, MetaReplyService, PhoneDelivery, TakeawayCatalog, WhatsAppInboxAccess, WhatsAppReplyService};
@@ -40,6 +41,11 @@ class ChatMenu extends WebStorefront
         $title = 'منيو فسخانستا 🐟'; $subtitle = 'اختار الأصناف والكميات وأكّد بياناتك، والأوردر هيوصلك خلال 60 : 90 دقيقة.';
         $text = $title."\n\n🛒 اختار الأصناف والكميات وأكّد بياناتك\n⏱️ الأوردر هيوصلك خلال 60 : 90 دقيقة"
             ."\n\n🕙 مواعيد العمل: من 10 ص حتى 1 ليلًا\n🛵 مواعيد التوصيل: من 12 ظهرًا حتى 12:30 ليلًا";
+        // Another restaurant promises no hours or delivery time that it did not set itself.
+        if (!Client::isHome()) {
+            $title = 'منيو '.Client::name('ar').' 🍽️'; $subtitle = 'اختار الأصناف والكميات وأكّد بياناتك.';
+            $text = $title."\n\n🛒 اختار الأصناف والكميات وأكّد بياناتك، وإحنا نجهّز طلبك.";
+        }
         $button = 'اطلب من المنيو';
         abort_unless(($state['can_reply'] ?? false) === true && $state['latest_inbound_id'], 409, 'مهلة الرد على العميل ده انتهت (٢٤ ساعة من آخر رسالة ليه).');
         if ($channel === 'whatsapp') {
@@ -49,7 +55,7 @@ class ChatMenu extends WebStorefront
         } else {
             app(MetaReplyService::class)->sendMenuCard($actor, $conversation, ['title' => $title, 'subtitle' => $subtitle,
                 'text' => $text,
-                'button' => $button, 'url' => $url, 'image' => url('/dashboard/branding/fasakhansta-logo-transparent.png')]);
+                'button' => $button, 'url' => $url, 'image' => url('/'.Client::logo())]);
         }
         return ['success' => true, 'message' => 'اتبعت المنيو للعميل ✓'];
     }
@@ -65,14 +71,22 @@ class ChatMenu extends WebStorefront
         $url = url('/links.html'); $title = 'أهلًا بحضرتك في فسخانستا 🐟'; $button = 'جميع المعلومات';
         $text = $title."\n\nكل المعلومات اللي محتاجها في مكان واحد:\n💳 الدفع بإنستا باي أو فودافون كاش\n📍 لوكيشن الفروع"
             ."\n🌐 الموقع وتطبيق فسخانستا\n📱 تابعنا على السوشيال ميديا";
+        $subtitle = 'الدفع، لوكيشن الفروع، الموقع والتطبيق والسوشيال ميديا.';
+        if (!Client::isHome()) {
+            // The links page is Fasakhansta's own; another restaurant sends its website.
+            abort_unless(app(\App\Services\Clients\ClientSite::class)->open(), 409, 'افتح موقع العملاء من «موقع العملاء» الأول، وبعدها ابعت الرابط.');
+            $url = url('/'); $title = 'أهلًا بحضرتك في '.Client::name('ar').' 🍽️'; $button = 'افتح الموقع';
+            $subtitle = 'المنيو، لوكيشن الفروع وأرقامها.';
+            $text = $title."\n\nكل المعلومات اللي محتاجها على موقعنا:\n🛒 المنيو والطلب أونلاين\n📍 لوكيشن الفروع وأرقامها";
+        }
         if ($channel === 'whatsapp') {
             $sent = app(WhatsAppReplyService::class)->sendButton($actor, $conversation, ['client_request_id' => (string) Str::uuid(),
                 'expected_inbound_id' => (int) $state['latest_inbound_id'], 'text' => $text], $button, $url);
             abort_unless(($sent['success'] ?? false) === true, 502, 'واتساب مقبلش الرسالة، جرّب تاني.');
         } else {
             app(MetaReplyService::class)->sendMenuCard($actor, $conversation, ['title' => $title, 'text' => $text,
-                'subtitle' => 'الدفع، لوكيشن الفروع، الموقع والتطبيق والسوشيال ميديا.', 'button' => $button, 'url' => $url,
-                'image' => url('/dashboard/branding/fasakhansta-logo-transparent.png')]);
+                'subtitle' => $subtitle, 'button' => $button, 'url' => $url,
+                'image' => url('/'.Client::logo())]);
         }
         return ['success' => true, 'message' => 'اتبعت الروابط للعميل ✓'];
     }

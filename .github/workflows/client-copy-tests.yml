@@ -7,6 +7,8 @@ on:
       - 'routes/**'
       - 'app/**'
       - 'resources/views/**'
+      - 'public/.htaccess'
+      - 'public/storefront/**'
       - 'tests/Feature/BlankCopyTest.php'
       - 'tests/Feature/ErpClientsTest.php'
       - 'tests/Feature/ClientChannelsTest.php'
@@ -59,6 +61,29 @@ jobs:
           DB_USERNAME: root
           DB_PASSWORD: test-only
         run: vendor/bin/phpunit tests/Feature/BlankCopyTest.php
+      - name: The web server closes Fasakhansta's own files on another restaurant's copy only
+        if: always()
+        run: |
+          sudo apt-get install -y apache2 >/dev/null
+          sudo a2enmod rewrite headers deflate >/dev/null
+          sudo mkdir -p /srv/site && sudo chown "$USER" /srv/site
+          mkdir -p /srv/site/public/{storefront,dashboard/branding,dashboard/js}
+          cp .htaccess /srv/site/ && cp public/.htaccess /srv/site/public/
+          printf '<Directory "/srv/site">\nAllowOverride All\nRequire all granted\nDirectoryIndex index.php\n</Directory>\n' | sudo tee /etc/apache2/conf-enabled/copy.conf >/dev/null
+          cd /srv/site/public
+          echo FRONT > index.php
+          own='links.html toscanini.html robots.txt privacy-policy.html privacy-policy-stores.html firebase-messaging-sw.js notify-sw.js storefront/hero.webp storefront/motion-logo.webp dashboard/branding/fasakhansta-logo.png dashboard/start-branch-pos-printing.cmd'
+          shared='storefront/storefront.js storefront/client.css dashboard/branding/go-erp-icon.png dashboard/js/home-overview.js favicon.ico'
+          for file in $own $shared; do echo "FILE" > "$file"; done
+          chmod -R a+rX /srv/site
+          sudo sed -i 's/^Listen 80$/Listen 8099/' /etc/apache2/ports.conf
+          sudo sed -i 's/\*:80>/*:8099>/; s#DocumentRoot .*#DocumentRoot /srv/site#' /etc/apache2/sites-enabled/*.conf
+          sudo service apache2 restart
+          check() { got=$(curl -s "http://127.0.0.1:8099/$1"); [ "$got" = "$2" ] || { echo "$1: expected $2, got $got"; exit 1; }; }
+          for file in $own $shared; do check "$file" FILE; done
+          echo "GO ERP" > another-restaurant.txt
+          for file in $own another-restaurant.txt; do check "$file" FRONT; done
+          for file in $shared; do check "$file" FILE; done
       - name: Keep the pages for a look
         if: always()
         uses: actions/upload-artifact@v4

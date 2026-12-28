@@ -1,0 +1,39 @@
+/* Another restaurant's website, over the shared ordering styles of storefront.css. --brand is the owner's colour. */
+.client-site{background:#fff}
+.client-site .site-header{background:#fff;color:var(--ink);border-bottom:1px solid var(--line)}
+.client-site .brand>span{font-size:24px;color:var(--ink)}
+.client-site .brand img{width:48px;height:48px}
+.client-site .branch-shortcut,.client-site .branch-shortcut svg{color:var(--ink)}
+.client-site .saved-customer>span,.client-site .site-header .header-store-picker>span{color:var(--muted)}
+.client-site .site-header .saved-customer select,.client-site .site-header .header-store-picker select,.client-site .site-header .header-store-picker select:disabled{color:var(--ink);background-color:#fff}
+.client-site .cart-trigger{background:var(--brand)}
+.client-site .primary:hover{background:var(--brand);filter:brightness(.88)}
+.client-site .text-link,.client-site .delivery-summary .text-link,.client-site #forget-customer{color:var(--brand)!important}
+.client-hero{background:var(--brand);color:#fff}
+.client-hero .section-wrap{padding-block:72px 78px}
+.client-hero h1{font-size:clamp(40px,6vw,72px);letter-spacing:0;margin:0 0 10px;text-wrap:balance}
+.client-hero p{font-size:20px;max-width:34ch;margin:0 0 30px}
+.client-start{background:#fff;color:var(--brand)}
+.client-dishes{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px;padding-block:36px 8px}
+.client-dishes figure{margin:0}
+.client-dishes img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;background:#f3f4f6}
+.client-dishes figcaption{padding-top:8px;font-weight:700;font-size:15px}
+.client-places{padding-block:20px 64px}
+.client-places ul{list-style:none;margin:20px 0 0;padding:0}
+.client-places li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:6px 24px;align-items:baseline;padding:16px 0;border-top:1px solid var(--line);font-size:15px}
+.client-places strong{font-size:18px}
+.client-place-links{display:flex;gap:18px;grid-column:3}
+.client-place-links a{color:var(--brand);font-weight:700}
+.client-footer{background:#111827;color:#f3f4f6}
+.client-footer .section-wrap{display:flex;flex-wrap:wrap;gap:14px 30px;justify-content:space-between;align-items:center;padding-block:26px}
+.client-footer nav{display:flex;flex-wrap:wrap;gap:10px 24px;font-size:14px}
+.client-footer button{background:none;padding:0;font-size:14px}
+@media(max-width:760px){
+.client-site .section-wrap{padding-inline:18px}
+.client-hero .section-wrap{padding-block:44px 48px}
+.client-hero p{font-size:17px}
+.client-dishes{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-block:24px 4px}
+.client-dishes figure{flex:0 0 58%;scroll-snap-align:start}
+.client-places li{grid-template-columns:1fr}
+.client-place-links{grid-column:1}
+}

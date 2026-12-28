@@ -6,6 +6,8 @@ namespace App\Support;
 final class Client
 {
     public const HOME = 'fasakhansta';
+    /** In public/ of another restaurant's copy only. */
+    public const MARKER = 'another-restaurant.txt';
 
     /** Fasakhansta's own accounts and numbers written in the configuration, and what another restaurant starts with. */
     private const HOME_VALUES = [

@@ -432,7 +432,7 @@ PROMPT;
             $plan=$selection['data']; unset($selection);
             $request = [
                 'model' => $model, 'store' => false, 'stream' => false, 'max_output_tokens' => self::MAX_OUTPUT_TOKENS,
-                'instructions' => self::INSTRUCTIONS,
+                'instructions' => function_exists('config') ? \App\Support\Client::text(self::INSTRUCTIONS) : self::INSTRUCTIONS,
                 'input' => [['role' => 'user', 'content' => json_encode($plan['input'],
                     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]],
                 'text' => ['format' => ['type' => 'json_schema', 'name' => 'whatsapp_order_v1',

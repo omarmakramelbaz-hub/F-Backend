@@ -2,7 +2,9 @@
 namespace App\Http\Controllers\Site;
 
 use App\Http\Controllers\Controller;
+use App\Services\Clients\ClientSite;
 use App\Services\Site\WebStorefront;
+use App\Support\Client;
 use Illuminate\Http\Request;
 
 class StorefrontController extends Controller
@@ -10,7 +12,19 @@ class StorefrontController extends Controller
     public function index(WebStorefront $store)
     {
         app()->setLocale('ar');
+        if (!Client::isHome()) return response()->view('site.client-home',['info'=>$store->publicInfo(),'site'=>app(ClientSite::class)])->header('Cache-Control','private, no-store');
         return response()->view('site.home',['storefrontBranches'=>[],'storefrontInfo'=>$store->publicInfo()])->header('Cache-Control','private, no-store');
+    }
+    /** Another restaurant's copy only: on Fasakhansta's site the files of these names answer first. */
+    public function robots()
+    {
+        abort_if(Client::isHome(),404);
+        return response("User-agent: *\nDisallow: /admin\nDisallow: /m/\n")->header('Content-Type','text/plain; charset=UTF-8');
+    }
+    public function privacy(WebStorefront $store)
+    {
+        abort_if(Client::isHome(),404);
+        return response()->view('site.client-privacy',['info'=>$store->publicInfo()]);
     }
     public function branches(Request $request, WebStorefront $store)
     {

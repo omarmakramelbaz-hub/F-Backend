@@ -26,7 +26,7 @@ class RestaurantSetupController extends Controller
     public function index(ClientChannels $channels)
     {
         return response()->view('admin.clients.setup', ['branches' => $this->setup->branches(), 'counts' => $this->setup->counts(),
-            'connected' => $channels->connected(), 'devices' => app(\App\Services\Dashboard\DashboardDeviceGate::class)->pendingCount()])->header('Cache-Control', 'private, no-store, max-age=0');
+            'site' => app(\App\Services\Clients\ClientSite::class)->open(), 'connected' => $channels->connected(), 'devices' => app(\App\Services\Dashboard\DashboardDeviceGate::class)->pendingCount()])->header('Cache-Control', 'private, no-store, max-age=0');
     }
 
     public function branch(Request $request)
