@@ -211,7 +211,10 @@ class WhatsAppOrderWorkflow
                 // A newer cutoff starts a new bounded attempt sequence, under the scan lock below.
                 $q->whereNull('s.auto_floor')->orWhere('s.auto_floor','<',$activation)
                     ->orWhereNull('s.next_attempt_at')->orWhere('s.next_attempt_at', '<=', now('UTC'));
-                if ($controlled) $q->orWhereColumn('m.id','>','s.analyzed_ceiling');
+                // A message that came after the last try is read at once; the same messages wait for their back-off.
+                if ($controlled) $q->orWhere(function ($newer) {
+                    $newer->whereColumn('m.id','>','s.analyzed_ceiling')->whereColumn('m.created_at','>=','s.updated_at');
+                });
             })
             ->when($controlled,fn($query)=>$this->filterAutomaticCandidates($query))
             ->select('c.id', 's.analyzed_ceiling', 's.auto_floor', 's.claimed_ceiling', 's.attempts')->selectRaw('MAX(m.id) AS ceiling, MAX(m.created_at) AS observed_at')
@@ -273,7 +276,15 @@ class WhatsAppOrderWorkflow
                 }
                 elseif (in_array($error->getMessage(),['TRANSCRIPT_SETTLING','ANALYSIS_BUSY','ANALYSIS_OUTSIDE_HOURS'],true)) $metrics['deferred']++;
                 elseif (in_array($error->getMessage(),['CAPTURE_PENDING','ACCEPTED_REPLIES_PENDING'],true)) $metrics['capture_pending']=1;
-                else { $metrics['errors']++; $this->deferDispatch((int)$thread->id); }
+                else {
+                    $metrics['errors']++;
+                    // The same messages fail the same way: an hour, not every few seconds. A new message or the
+                    // employee's own analysis does not wait for this.
+                    $settled=$controlled&&in_array($error->getMessage(),['INVALID_ACCEPTED_REPLY','CONFLICTING_ACCEPTED_REPLY',
+                        'UNPROVEN_QUOTED_REPLY','ANALYSIS_RETRY_LIMIT'],true);
+                    if ($settled) $this->scanInsert((int)$thread->id);
+                    $this->deferDispatch((int)$thread->id,$settled?3600:60);
+                }
             }
         }
         return $metrics;
@@ -2471,11 +2482,11 @@ class WhatsAppOrderWorkflow
         return max(0,min(120,(int)$seconds));
     }
     private function settledBefore(): string { return now('UTC')->subSeconds($this->debounceSeconds())->format('Y-m-d H:i:s'); }
-    private function deferDispatch(int $conversation): void
+    private function deferDispatch(int $conversation,int $seconds=60): void
     {
         // Only an idle scan is ours to defer. Another analysis holder keeps its complete lease.
         DB::table(static::SCANS)->where('conversation_id',$conversation)->whereNull('claim_nonce')
-            ->update(['next_attempt_at'=>now('UTC')->addSeconds(60),'updated_at'=>now('UTC')]);
+            ->update(['next_attempt_at'=>now('UTC')->addSeconds($seconds),'updated_at'=>now('UTC')]);
     }
 
     private function activationBoundary(string $name,?int $conversation=null): ?int
