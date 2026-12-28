@@ -149,7 +149,7 @@
           <a href="#" class="dropdown-item dropdown-footer">See All Messages</a>
         </div>
       </li> -->
-        @if($inboxCanSupport)
+        @if($inboxCanSupport && \App\Support\Client::isHome())
         <li class="nav-item">
             <a class="nav-link position-relative" href="{{ url('/admin/chat').($inboxService->isStaff($inboxActor) ? '' : '?user_id=1') }}" title="{{ trans('dashboard_inbox.support') }}" aria-label="{{ trans('dashboard_inbox.support') }}">
                 <i class="far fa-comments fa-lg"></i>

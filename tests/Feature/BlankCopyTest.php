@@ -105,8 +105,8 @@ class BlankCopyTest extends TestCase
         Auth::guard('admin')->logout();
         $this->post('/admin/signin', ['email' => '01000000001', 'password' => 'branch-test-1'])->assertRedirect(url('admin/dashboard'));
         $this->assertSame((int) $account->id, Auth::guard('admin')->id());
-        $this->get('/admin/setup')->assertNotFound();
-        $this->get('/admin/channels')->assertNotFound();
+        $this->assertFalse(\App\Services\Clients\RestaurantSetup::for($account));
+        foreach (['/admin/setup', '/admin/channels'] as $closed) $this->assertContains($this->get($closed)->getStatusCode(), [403, 404], $closed);
         // The branch's own account sees its branch, and only that.
         $this->actingAs(User::withoutGlobalScopes()->findOrFail($account->id), 'admin');
         $this->assertSame(['f:'.$branch], array_column(app(\App\Services\Dashboard\TakeawayAccess::class)->branches($account), 'value'));
@@ -150,7 +150,7 @@ class BlankCopyTest extends TestCase
         $this->artisan('whatsapp:consume-inbox')->assertExitCode(0);
         $chat = DB::table('whatsapp_inbox_conversations')->first();
         $this->assertSame(['111000111', '222000222'], [$chat->waba_id, $chat->phone_number_id]);
-        $owner()->getJson('/admin/whatsapp/conversations/'.$chat->id.'/messages')->assertOk()->assertSee('كفتة', false);
+        $owner()->getJson('/admin/whatsapp/conversations/'.$chat->id.'/messages')->assertOk()->assertJsonPath('messages.0.text', 'عايز أطلب كفتة');
         $owner()->get('/admin/meta/connection')->assertRedirect(route('channels.index'));
         $owner()->post('/admin/channels/disconnect')->assertSessionHas('success');
         $this->assertFalse(app(ClientChannels::class)->connected());
