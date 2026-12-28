@@ -153,6 +153,8 @@ class BlankCopyTest extends TestCase
         $this->assertDoesNotMatchRegularExpression(self::BRAND, $privacy->getContent());
         $this->assertStringContainsString('Disallow: /admin', $this->get('/robots.txt')->assertOk()->getContent());
 
+        // One browser all along, as a customer's is.
+        $this->withCredentials()->withCookie(config('session.cookie'), str_repeat('s', 40));
         $place = ['customer_name' => 'سارة علي', 'customer_phone' => '01112345678', 'area' => 'المهندسين', 'address' => 'شارع جامعة الدول، عمارة 5',
             'latitude' => 30.0500, 'longitude' => 31.2000, 'location_confirmed' => true];
         $this->postJson('/shop/branches', ['latitude' => 31.2, 'longitude' => 29.9] + $place)->assertOk()->assertJsonPath('branches', []);
