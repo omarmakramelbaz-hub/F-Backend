@@ -15,12 +15,14 @@ final class ReceiptBranding
     public static function for(?array $branch): array
     {
         $value = is_array($branch) && is_string($branch['value'] ?? null) ? $branch['value'] : '';
+        if (!Client::isHome()) return ['logo' => Client::logo(), 'name' => Client::name('ar')];
         return self::BRANCHES[$value] ?? self::DEFAULT;
     }
 
     /** Every logo a receipt may embed, relative to public/. */
     public static function logos(): array
     {
+        if (!Client::isHome()) return [Client::logo()];
         return array_values(array_unique(array_merge([self::DEFAULT['logo']], array_column(self::BRANCHES, 'logo'))));
     }
 

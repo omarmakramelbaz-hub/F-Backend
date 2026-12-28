@@ -414,7 +414,7 @@ class WhatsAppInboxController extends Controller
     private function labels(): array
     {
         if (app()->getLocale() !== 'ar') return [
-            'title' => 'Meta messages · WhatsApp', 'subtitle' => 'Fasakhansta · +20 12 85545554',
+            'title' => 'Meta messages · WhatsApp', 'subtitle' => \App\Support\Client::isHome() ? 'Fasakhansta · +20 12 85545554' : \App\Support\Client::name('en'),
             'read_only' => 'Review received customer messages and outgoing business messages.',
             'no_send' => 'Reply through WhatsApp Business. This page displays received copies.',
             'central_scope' => 'Central inbox', 'refresh' => 'Refresh', 'loading' => 'Loading…',
@@ -436,7 +436,7 @@ class WhatsAppInboxController extends Controller
                 'order' => 'WhatsApp order message', 'system' => 'System message', 'other' => 'Message'],
         ];
         return [
-            'title' => 'رسائل ميتا · واتساب', 'subtitle' => 'فسخانستا · 01285545554',
+            'title' => 'رسائل ميتا · واتساب', 'subtitle' => \App\Support\Client::isHome() ? 'فسخانستا · 01285545554' : \App\Support\Client::name('ar'),
             'read_only' => 'متابعة رسائل العملاء والرسائل الصادرة من حساب النشاط.',
             'no_send' => 'الرد من واتساب بيزنس. هذه الصفحة تعرض نسخ الرسائل المستلمة.',
             'central_scope' => 'صندوق الإدارة', 'refresh' => 'تحديث', 'loading' => 'جارٍ التحميل…',

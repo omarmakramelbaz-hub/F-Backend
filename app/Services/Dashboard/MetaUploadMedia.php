@@ -22,7 +22,7 @@ class MetaUploadMedia
     public function __construct(?callable $runner = null, ?string $directory = null)
     {
         $this->runner = $runner;
-        $this->directory = $directory ?? '/home/fasakha/meta-media-tmp';
+        $this->directory = $directory ?? (\App\Support\Client::isHome() ? '/home/fasakha/meta-media-tmp' : storage_path('app/private/meta-media-tmp'));
     }
 
     public function audioAvailable(): bool

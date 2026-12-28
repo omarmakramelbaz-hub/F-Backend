@@ -66,7 +66,7 @@ class DashboardPushSender
         if (!preg_match('/^[a-z][a-z0-9-]{3,62}$/D', $project)) return $this->unavailable($result, 'configuration');
         $body = ['notification' => ['title' => $title, 'body' => $text],
             'data' => ['notification_type' => '4', 'account_type' => $accountType, 'notification_sound' => 'default',
-                'click_action' => url('/admin/dashboard'), 'icon' => asset('dashboard/branding/fasakhansta-logo-transparent.png')],
+                'click_action' => url('/admin/dashboard'), 'icon' => asset(\App\Support\Client::logo())],
             'android' => ['notification' => ['sound' => 'default']], 'apns' => ['payload' => ['aps' => ['sound' => 'default']]]];
         if (strlen(json_encode($body, JSON_UNESCAPED_UNICODE)) > 3900) return $this->unavailable($result, 'payload_too_large');
         $remaining = $deadline - $this->clock();

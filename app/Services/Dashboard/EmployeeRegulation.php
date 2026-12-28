@@ -12,16 +12,22 @@ class EmployeeRegulation
     public const TITLE='لائحة العمل الداخلية — فسخانستا';
     public const ACCEPTANCE='الموظف قرأ لائحة العمل ووافق على كل ما فيها، بما فيها الخصومات والجزاءات وطريقة تصفية الحساب.';
 
+    public static function title(): string
+    {
+        return \App\Support\Client::text(self::TITLE);
+    }
+
     /** Only fixed application text enters this digest; never employee/account data. */
     public static function sha256(): string
     {
-        return hash('sha256',json_encode([self::VERSION,self::TITLE,self::ACCEPTANCE,self::sections()],
+        return hash('sha256',json_encode([self::VERSION,self::title(),self::ACCEPTANCE,self::sections()],
             JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
     }
 
     /** @return array<int,array{title:string,items:array<int,string>}> */
     public static function sections(): array
     {
+        if(!\App\Support\Client::isHome())return self::general();
         return [
             ['title'=>'مقدمة','items'=>[
                 'اللائحة دي بتسري على كل العاملين في كل فروع فسخانستا من أول يوم شغل. موافقة الموظف عليها، مع صورة البطاقة الشخصية وش وظهر، شرط لاستلام الشغل.',
@@ -100,6 +106,23 @@ class EmployeeRegulation
                 'ممنوع الاتصال بالإدارة قدام عميل. اللي عايز حاجة يبعت رسالة واتساب، والرد هيوصله بالمطلوب.',
                 'ممنوع إعطاء أي معلومات عن المكان لأي حد، حتى لزمايلك في الشغل.',
                 'لو حد سأل عن صاحب المكان: اسمه عمر فقط، والمكان ليه محاسب قانوني وشركة بتديره.',
+            ]],
+        ];
+    }
+
+    /** Another restaurant starts with general rules: Fasakhansta's fines, weights and recipes are its own. */
+    private static function general(): array
+    {
+        return [
+            ['title'=>'مقدمة','items'=>[
+                'اللائحة دي بتسري على كل العاملين من أول يوم شغل.',
+                'أي خصم بيتسجل في حساب الموظف، وبيتخصم عند تصفية الراتب.',
+            ]],
+            ['title'=>'قواعد عامة','items'=>[
+                'الالتزام بمواعيد الشغل، والغياب بإذن مسبق من الإدارة.',
+                'النظافة الشخصية ونظافة المكان مسؤولية كل فرد في الفريق.',
+                'التعامل مع العميل باحترام، وتسليم كل أوردر بالريسيت.',
+                'ممنوع إعطاء أي معلومات عن الشغل لأي حد بره المكان.',
             ]],
         ];
     }

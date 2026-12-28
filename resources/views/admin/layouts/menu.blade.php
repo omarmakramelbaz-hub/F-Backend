@@ -4,8 +4,10 @@
     <!--<hr>-->
     <div class="brand-link dashboard-brand">
         @include('admin.partials.go_hologram_sidebar')
-        <span class="dashboard-brand-copy"><strong>{{ app()->getLocale() === 'ar' ? 'فسخانستا' : 'Fasakhansta' }}</strong><small>GO · {{ __('order_board.dashboard') }}</small></span>
+        <span class="dashboard-brand-copy"><strong>{{ \App\Support\Client::name() }}</strong><small>GO · {{ __('order_board.dashboard') }}</small></span>
     </div>
+    @php($subscriptionNotice = \App\Services\Dashboard\DashboardAccountRole::isOwner(auth('admin')->user()) ? app(\App\Services\Clients\ClientSubscription::class)->notice() : null)
+    @if($subscriptionNotice)<div class="alert alert-warning m-2 p-2" role="status" dir="rtl">{{ $subscriptionNotice }}</div>@endif
     <hr>
     <!-- Sidebar -->
     <div class="sidebar">
@@ -85,6 +87,9 @@
                     @endif
                     @if(in_array(auth('admin')->user()->account_type,['admin','vendor','resturant_owner']))
                     <li class="nav-item"><a href="{{ route('employees.index') }}" class="nav-link {{ request()->is('admin/employees*')?'active':'' }}"><i class="nav-icon fas fa-user-clock"></i><p>{{ app()->getLocale() === 'ar' ? 'الموظفون والرواتب' : 'Employees & payroll' }}</p></a></li>
+                    @endif
+                    @if(\App\Services\Clients\ClientRegistry::enabled() && \App\Services\Dashboard\DashboardAccountRole::isOwner(auth('admin')->user()))
+                    <li class="nav-item"><a href="{{ route('erp-clients.index') }}" class="nav-link {{ request()->is('admin/erp-clients*')?'active':'' }}"><i class="nav-icon fas fa-building"></i><p>{{ app()->getLocale() === 'ar' ? 'عملاء GO ERP' : 'GO ERP clients' }}</p></a></li>
                     @endif
                     @if(\App\Services\Dashboard\DashboardAccountRole::isOwner(auth('admin')->user()) && app(\App\Services\Dashboard\DashboardDeviceGate::class)->ready())
                     @php($pendingDevices = app(\App\Services\Dashboard\DashboardDeviceGate::class)->pendingCount())

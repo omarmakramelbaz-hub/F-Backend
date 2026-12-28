@@ -10,6 +10,9 @@ use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Facade;
 
 $root = dirname(__DIR__, 2);
+require $root.'/app/Support/Client.php';
+require $root.'/app/Services/Clients/ClientSubscription.php';
+require $root.'/app/Services/Clients/ClientRegistry.php';
 require $root.'/app/Console/Kernel.php';
 require $root.'/app/Providers/RouteServiceProvider.php';
 

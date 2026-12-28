@@ -62,7 +62,7 @@ class AppUpdatePolicy
         return [
             'android' => ['min_version' => $values['android_min_version'] ?: null, 'store_url' => $values['android_store_url'] ?: null],
             'ios' => ['min_version' => $values['ios_min_version'] ?: null, 'store_url' => $values['ios_store_url'] ?: null],
-            'message' => $values['message'] ?: self::DEFAULT_MESSAGE,
+            'message' => $values['message'] ?: \App\Support\Client::text(self::DEFAULT_MESSAGE),
         ];
     }
 }

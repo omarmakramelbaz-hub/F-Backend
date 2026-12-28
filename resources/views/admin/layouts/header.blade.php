@@ -15,7 +15,7 @@
     <script src="{{ asset('dashboard/js/desktop-sync-status.js') }}?v={{ filemtime(public_path('dashboard/js/desktop-sync-status.js')) }}" defer></script>
     <script src="{{ asset('dashboard/js/desktop-social.js') }}?v={{ filemtime(public_path('dashboard/js/desktop-social.js')) }}" defer></script>
     <script src="{{ asset('dashboard/js/desktop-dashboard.js') }}" defer></script>
-  <meta name="description" content="لوحة التحكم في تطبيق "فسخانجي" مصممة لتلبية احتياجات أصحاب المطاعم والمناديب بفعالية. توفر النظام واجهة متقدمة لإدارة الطلبات حيث يمكن للمطاعم تلقي وتنظيم الطلبات من المستخدمين وتحديث حالتها بسهولة. يمكن لأصحاب المطاعم تتبع الطلبات المرسلة للطيارين، مع إمكانية إرسال إشعارات فورية للعملاء حول حالة الطلبات. كما تتيح لوحة التحكم تحليل أداء الطلبات وتنظيم وجبات الطيارين، مما يسهم في تحسين جودة الخدمة وتسهيل التواصل بين جميع الأطراف المشاركة في عملية الطلب والتوصيل.">
+  <meta name="description" content="لوحة التحكم في تطبيق {{ \App\Support\Client::isHome() ? '"فسخانجي"' : \App\Support\Client::name('ar') }} مصممة لتلبية احتياجات أصحاب المطاعم والمناديب بفعالية. توفر النظام واجهة متقدمة لإدارة الطلبات حيث يمكن للمطاعم تلقي وتنظيم الطلبات من المستخدمين وتحديث حالتها بسهولة. يمكن لأصحاب المطاعم تتبع الطلبات المرسلة للطيارين، مع إمكانية إرسال إشعارات فورية للعملاء حول حالة الطلبات. كما تتيح لوحة التحكم تحليل أداء الطلبات وتنظيم وجبات الطيارين، مما يسهم في تحسين جودة الخدمة وتسهيل التواصل بين جميع الأطراف المشاركة في عملية الطلب والتوصيل.">
 
     <link rel="stylesheet" href="{{ url('/dashboard') }}/plugins/fontawesome-free/css/all.min.css">
     <!-- Ionicons -->
@@ -166,7 +166,7 @@
 }
 
     </style>
-    @unless(config('desktop_dashboard.local'))
+    @unless(config('desktop_dashboard.local') || !\App\Support\Client::isHome())
      <script src="{{ App\Services\Dashboard\DesktopDashboardAssets::url('https://www.gstatic.com/firebasejs/7.9.1/firebase-app.js') }}"></script>
      <script src="{{ App\Services\Dashboard\DesktopDashboardAssets::url('https://www.gstatic.com/firebasejs/7.9.1/firebase-firestore.js') }}"></script>
     <script src="{{ App\Services\Dashboard\DesktopDashboardAssets::url('https://www.gstatic.com/firebasejs/7.9.1/firebase-messaging.js') }}"></script>

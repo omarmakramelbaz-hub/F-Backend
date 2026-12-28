@@ -143,7 +143,7 @@ class ExpenseStockPurchases
         abort_unless($this->ready(), 503, 'ربط مشتريات البضاعة يحتاج تحديث قاعدة البيانات.');
         $expense = DB::table('branch_expenses')->where('id', $expenseId)->lockForUpdate()->first();
         abort_unless($expense && $expense->branch === ($values['branch'] ?? null), 409, 'فرع المصروف غير مطابق لتوريد البضاعة.');
-        abort_unless(preg_match('/^f:[1-9][0-9]*$/D', $expense->branch), 422, 'هذه المشتريات مرتبطة ببضاعة فروع فسخانستا فقط.');
+        abort_unless(preg_match('/^f:[1-9][0-9]*$/D', $expense->branch), 422, \App\Support\Client::text('هذه المشتريات مرتبطة ببضاعة فروع فسخانستا فقط.'));
         $unit = $this->unit($key);
         $units = $this->units($values['quantity_kg'], $unit);
         $old = DB::table('expense_inventory_receipts')->where('expense_id', $expenseId)->lockForUpdate()->first();

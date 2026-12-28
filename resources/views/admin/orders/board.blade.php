@@ -46,7 +46,7 @@
                 <span>{{ __('order_board.application') }}</span>
                 <select name="app">
                     <option value="">{{ __('order_board.all_applications') }}</option>
-                    <option value="fasakhansta" @if(($filters['app'] ?? '') === 'fasakhansta') selected @endif>فسخانستا · Fasakhansta</option>
+                    <option value="fasakhansta" @if(($filters['app'] ?? '') === 'fasakhansta') selected @endif>{{ \App\Support\Client::name('ar') }} · {{ \App\Support\Client::name('en') }}</option>
                     <option value="go" @if(($filters['app'] ?? '') === 'go') selected @endif>جو · Go</option>
                 </select>
             </label>

@@ -209,7 +209,7 @@ $(document).ready(function() {
 <script src="{{ App\Services\Dashboard\DesktopDashboardAssets::url('https://cdnjs.cloudflare.com/ajax/libs/rateYo/2.3.2/jquery.rateyo.min.js') }}"></script>
 <script src="{{ App\Services\Dashboard\DesktopDashboardAssets::url('https://cdnjs.cloudflare.com/ajax/libs/jstree/3.2.1/jstree.min.js') }}"></script>
 
-@unless(config('desktop_dashboard.local'))
+@unless(config('desktop_dashboard.local') || !\App\Support\Client::isHome())
 <script>
 // // Ensure Service Worker is supported
 if ('serviceWorker' in navigator) {

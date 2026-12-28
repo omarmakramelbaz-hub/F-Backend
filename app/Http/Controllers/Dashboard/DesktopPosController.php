@@ -42,7 +42,7 @@ class DesktopPosController extends Controller
     {
         abort_unless($access->canAccess(auth('admin')->user()),403); $path=config('desktop_pos.installer');
         abort_unless(is_file($path),404,'ملف تثبيت البرنامج لم يُرفع بعد.');
-        return response()->download($path,'Fasakhansta-POS-Setup.exe',['Cache-Control'=>'private, no-store']);
+        return response()->download($path,\App\Support\Client::installer(),['Cache-Control'=>'private, no-store']);
     }
 
     public function uploadStart(Request $request, TakeawayAccess $access, DesktopPosInstaller $uploads)
