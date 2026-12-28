@@ -153,7 +153,9 @@ class WhatsAppAnsweredChatsTest extends TestCase
         $this->clock(130); $this->assertSame([0, 0], $this->scan($workflow));
         $this->clock(1800); $this->assertSame([0, 0], $this->scan($workflow));
 
-        $this->receive('two', 1800, $this->text('كيلو فسيخ'));
+        DB::table('whatsapp_inbox_conversations')->update(['customer' => $right]);
+        $this->assertSame(1, $this->receive('two', 1800, $this->text('كيلو فسيخ'))['messages_inserted']);
+        $this->someoneElse();
         $this->clock(1830); $this->assertSame([1, 1], $this->scan($workflow));
         $this->clock(1840); $this->assertSame([0, 0], $this->scan($workflow));
 
