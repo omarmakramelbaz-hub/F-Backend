@@ -705,6 +705,30 @@ class DashboardPosServiceTest extends TestCase
         $this->assertSame('2026-10-03',substr(DB::table('branch_employees')->where('id',$new['id'])->value('left_on'),0,10));
         $this->assertSame(1,DB::table('branch_employee_salaries')->where('employee_id',$new['id'])->count());
     }
+    public function test_marking_an_employee_stopped_needs_a_day_and_halts_his_salary_from_it(): void
+    {
+        $s=app(\App\Services\Dashboard\BranchPayroll::class);$owner=$this->actor(1);
+        $payload=array_replace($this->employeePayload(890),['left_on'=>'']);$e=$s->employeeSave($payload,$owner)['employee'];$q=['branch'=>'f:100','employee_id'=>$e['id'],'month'=>'2026-09'];
+        $edit=fn(int $key,array $more)=>array_replace($payload,['employee_id'=>$e['id'],'expected_revision'=>(int)DB::table('branch_employees')->where('id',$e['id'])->value('revision'),'idempotency_key'=>$this->key($key)],$more);
+        // «متوقف» in the edit form: refused without a day, and a stop from that day with one.
+        $this->invalid(fn()=>$s->employeeSave($edit(891,['active'=>false]),$owner));
+        $this->assertTrue((bool)DB::table('branch_employees')->where('id',$e['id'])->value('active'));
+        $s->employeeSave($edit(892,['active'=>false,'stopped_from'=>'2026-09-11']),$owner);
+        $this->assertSame('1000.00',$s->statement($q,$this->actor())['statement']['earned_salary']);
+        $row=DB::table('branch_employees')->where('id',$e['id'])->first();$this->assertTrue((bool)$row->active);$this->assertNull($row->left_on);
+        // Editing his details while stopped keeps the stop.
+        $s->employeeSave($edit(893,['job_title'=>'شيف']),$owner);$this->assertSame('1000.00',$s->statement($q,$this->actor())['statement']['earned_salary']);
+        $s->reinstate(['branch'=>'f:100','employee_id'=>$e['id'],'returns_on'=>'2026-09-21','idempotency_key'=>$this->key(894)],$owner);
+        $this->assertSame('2000.00',$s->statement($q,$this->actor())['statement']['earned_salary']);
+        // One stopped the old way has no day, so his salary still counts; «إيقاف» gives him one.
+        $old=$s->employeeSave(array_replace($payload,['name'=>'سعيد','idempotency_key'=>$this->key(895)]),$owner)['employee'];DB::table('branch_employees')->where('id',$old['id'])->update(['active'=>false]);
+        $s->suspend(['branch'=>'f:100','employee_id'=>$old['id'],'starts_on'=>'2026-09-16','idempotency_key'=>$this->key(896)],$owner);
+        $this->assertSame('1500.00',$s->statement(array_replace($q,['employee_id'=>$old['id']]),$this->actor())['statement']['earned_salary']);
+        $this->assertTrue((bool)DB::table('branch_employees')->where('id',$old['id'])->value('active'));
+        // A leaving date still ends the service, with no stop.
+        $s->employeeSave($edit(897,['active'=>false,'left_on'=>'2026-10-01']),$owner);
+        $row=DB::table('branch_employees')->where('id',$e['id'])->first();$this->assertFalse((bool)$row->active);$this->assertSame('2026-10-01',substr($row->left_on,0,10));
+    }
     public function test_open_map_provider_requires_explicit_activation_and_preserves_branch_scope(): void
     {
         \Illuminate\Support\Facades\Http::fake();config(['services.maps.phone_open_enabled'=>false]);$maps=app(\App\Services\Dashboard\PhoneMapProvider::class);

@@ -117,6 +117,22 @@ function html(owner=true){const boot={module:'employees',branches:data.branches,
    const add=await page.locator('[data-op-add]').boundingBox(),settings=await page.locator('[data-op-attendance-rules]').boundingBox();assert.ok(Math.abs(add.y-settings.y)<2,'Header actions must share a row');
    if(process.env.ATTENDANCE_BROWSER_SCREENSHOT)await page.screenshot({path:process.env.ATTENDANCE_BROWSER_SCREENSHOT+'.six-'+size.width+'.png',fullPage:true});
   }
+  // «متوقف» in the edit form asks for the day the stop starts; a leaving date does not need it.
+  const row=()=>page.locator('[data-op-table] tbody tr').first(),stopDay=page.locator('[name=stopped_from]'),status=page.locator('[data-op-body] [name=active]');
+  await row().getByText('تعديل',{exact:true}).click();assert.equal(await stopDay.isVisible(),false);
+  await status.selectOption('0');assert.ok(await stopDay.isVisible());assert.ok(await stopDay.evaluate(el=>el.required&&!el.disabled));
+  if(process.env.ATTENDANCE_BROWSER_SCREENSHOT)await page.screenshot({path:process.env.ATTENDANCE_BROWSER_SCREENSHOT+'.stop.png'});
+  await page.fill('[name=left_on]','2026-10-07');assert.equal(await stopDay.isVisible(),false);await page.fill('[name=left_on]','');
+  let sent=posts.length;await page.fill('[name=hired_on]','2026-01-01');await page.locator('[data-op-body] [type=submit]').click();assert.equal(posts.length,sent,'No day, no save');
+  await stopDay.fill('2026-10-05');await refreshed(()=>page.locator('[data-op-body] [type=submit]').click(),1);await page.waitForFunction(()=>!document.querySelector('[data-op-dialog]').open);
+  assert.equal(posts.at(-1).endpoint,'save');assert.equal(posts.at(-1).v.active,false);assert.equal(posts.at(-1).v.stopped_from,'2026-10-05');
+  // Already stopped: the status is shown, not changed from here. Stopped the old way: the row says there is no day.
+  data.items[0].suspension={id:1,starts_on:'2026-10-05',ends_on:null,reason:null,revision:1};await refresh();
+  await row().getByText('تعديل',{exact:true}).click();assert.ok(await status.isDisabled());assert.equal(await status.inputValue(),'0');assert.equal(await stopDay.count(),0);
+  await page.fill('[name=hired_on]','2026-01-01');await refreshed(()=>page.locator('[data-op-body] [type=submit]').click(),1);await page.waitForFunction(()=>!document.querySelector('[data-op-dialog]').open);assert.equal(posts.at(-1).v.active,true);
+  data.items[0].suspension=null;data.items[0].attendance=null;data.items[0].active=0;await refresh();
+  assert.equal(await selected(arrival().first()),'متوقف بدون تاريخ');assert.ok(await arrival().first().isDisabled());assert.equal(await row().getByText('إيقاف',{exact:true}).count(),1);
+  data.items[0].active=true;await refresh();
   await page.locator('[data-op-net]').first().click();await page.waitForFunction(()=>document.querySelector('.op-statement'));
   assert.ok((await page.locator('.op-statement').textContent()).includes('800.00'));assert.ok((await page.locator('.op-statement').textContent()).includes('8 / 31 يوم'));assert.ok((await page.locator('.op-statement').textContent()).includes('من 2026-10-01 حتى 2026-10-08'));
   assert.deepEqual(errors,[]);console.log('Browser checks passed: native attendance dropdowns beside AdminLTE/Select2 filters, Cairo clock requests, automatic totals, fixed attendance choices, rejected saves, safe retry, closed months, owner configuration, mobile recording, accrued salary days/dates, uncut row actions and six visible employee rows at three desktop sizes.');
