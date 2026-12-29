@@ -58,7 +58,7 @@ class BranchPayroll
     public function employeeSave(array $values,$actor): array
     {
         abort_unless($this->canManageEmployees($actor),403,'إضافة الموظفين وتعديل بياناتهم متاحان للأونر والأدمن فقط.');
-        $v=Validator::make($values,$this->ops->rules()+['employee_id'=>'nullable|integer|min:1','name'=>'required|string|max:100','phone'=>'nullable|string|max:30','wallet_phone'=>'nullable|string|max:30','job_title'=>'required|string|max:100','shift'=>'nullable|string|max:100','hired_on'=>'required|date_format:Y-m-d','left_on'=>'nullable|date_format:Y-m-d|after_or_equal:hired_on','notes'=>'nullable|string|max:1000','active'=>'required|boolean','salary'=>'required|string|max:14','effective_month'=>'required|date_format:Y-m',
+        $v=Validator::make($values,$this->ops->rules()+['employee_id'=>'nullable|integer|min:1','name'=>'required|string|max:100','phone'=>'nullable|string|max:30','wallet_phone'=>'nullable|string|max:30','job_title'=>'required|string|max:100','shift'=>'nullable|string|max:100','hired_on'=>'required|date_format:Y-m-d','left_on'=>'nullable|date_format:Y-m-d|after_or_equal:hired_on','stopped_from'=>'nullable|date_format:Y-m-d','notes'=>'nullable|string|max:1000','active'=>'required|boolean','salary'=>'required|string|max:14','effective_month'=>'required|date_format:Y-m',
             'schedule_type'=>'sometimes|required|in:branch,part_time',
             'attendance_start'=>'required_if:schedule_type,part_time|nullable|date_format:H:i',
             'attendance_end'=>'required_if:schedule_type,part_time|nullable|date_format:H:i',
@@ -94,8 +94,15 @@ class BranchPayroll
         }
         if(array_key_exists('wallet_phone',$v))$v['wallet_phone']=$this->walletNumber($v['wallet_phone']);
         $v['left_on']=!empty($v['left_on'])?$v['left_on']:null;
+        // «متوقف» without a leaving date is a stop (إيقاف) from a day on; without that day his salary would keep counting.
+        $stopFrom=null;
+        if(!filter_var($v['active'],FILTER_VALIDATE_BOOLEAN)&&!$v['left_on']&&EmployeeSuspension::ready()){
+            $stopFrom=$v['stopped_from']??null;
+            if(!$stopFrom)throw ValidationException::withMessages(['stopped_from'=>'اكتب يوم بداية الإيقاف، علشان المرتب يقف من يومه.']);
+            $v['active']=true;
+        }
         $amount=$this->ops->money($v['salary']);foreach(['name','phone','job_title','shift','notes'] as $key)$v[$key]=trim($v[$key]??'');abort_if($v['name']===''||$v['job_title']==='',422,'أدخل اسم الموظف ووظيفته.');
-        return $this->ops->write('employee.save',$v,$actor,function($branch,$actor)use($v,$amount,$commissionTerms){
+        return $this->ops->write('employee.save',$v,$actor,function($branch,$actor)use($v,$amount,$commissionTerms,$stopFrom){
             abort_unless($this->canManageEmployees($actor),403,'إضافة الموظفين وتعديل بياناتهم متاحان للأونر والأدمن فقط.');
             $row=!empty($v['employee_id'])?$this->employee($v['employee_id'],$v['branch'],true):null;if($row)$this->ops->revision($row,$v);
             $data=array_intersect_key($v,array_flip(['branch','name','phone','wallet_phone','job_title','shift','hired_on','left_on','notes','active','schedule_type','attendance_start','attendance_end','attendance_shift']));$data+=['left_on'=>null,'revision'=>$row?(int)$row->revision+1:1,'actor_id'=>$actor->id,'updated_at'=>now('UTC')];
@@ -122,6 +129,7 @@ class BranchPayroll
                 DB::table('branch_employee_salaries')->updateOrInsert(['employee_id'=>$id,'effective_month'=>$v['effective_month']],['branch'=>$v['branch'],'amount_cents'=>$amount,'actor_id'=>$actor->id,'created_at'=>now('UTC'),'updated_at'=>now('UTC')]);
             }
             if($commissionTerms)EmployeeCommission::save((int)$id,$v['branch'],$v['effective_month'],$commissionTerms['serves'],$commissionTerms['rate_bps'],(int)$actor->id);
+            if($stopFrom)$this->startStop($this->employee($id,$v['branch'],true),$stopFrom,null,$actor);
             return ['employee'=>(array)$this->employee($id,$v['branch'])];
         });
     }
@@ -163,17 +171,22 @@ class BranchPayroll
         $v['starts_on']=$v['starts_on']??OperatingDay::date();$v['reason']=trim($v['reason']??'')?:null;
         return $this->ops->write('employee.suspend',$v,$actor,function($branch,$actor)use($v){
             $employee=$this->employee($v['employee_id'],$branch['value'],true);$start=$v['starts_on'];
-            abort_unless((bool)$employee->active&&(!$employee->left_on||substr($employee->left_on,0,10)>=$start),422,'خدمة الموظف منتهية؛ لا يمكن إيقافه.');
-            abort_if($start<substr($employee->hired_on,0,10),422,'يوم الإيقاف قبل تاريخ تعيين الموظف.');
-            abort_if(DB::table('branch_employee_suspensions')->where('employee_id',$employee->id)->where(fn($q)=>$q->whereNull('ends_on')->orWhere('ends_on','>=',$start))->exists(),422,'الموظف موقوف بالفعل.');
-            $this->openMonth($employee->id,substr($start,0,7));
-            $after=DB::table('branch_employee_days')->where('employee_id',$employee->id)->where('day','>=',$start)->max('day');
-            abort_if($after,422,'للموظف حضور أو غياب مسجل يوم '.substr((string)$after,0,10).'؛ اختار يوم الإيقاف من بعده.');
-            DB::table('branch_employee_suspensions')->insert(['branch'=>$branch['value'],'employee_id'=>$employee->id,'starts_on'=>$start,'ends_on'=>null,'reason'=>$v['reason'],
-                'revision'=>1,'actor_id'=>$actor->id,'created_at'=>now('UTC'),'updated_at'=>now('UTC')]);
-            DB::table('branch_employees')->where('id',$employee->id)->update(['revision'=>(int)$employee->revision+1,'updated_at'=>now('UTC')]);
+            $this->startStop($employee,$start,$v['reason'],$actor);
             return ['suspended'=>true,'message'=>'تم إيقاف '.$employee->name.' من يوم '.$start.'. مرتبه متوقف لحد ما يرجع للعمل.'];
         });
+    }
+    /** Records the stop. One marked «متوقف» the old way, with no day, gets his day here and counts as stopped from it. */
+    private function startStop(object $employee,string $start,?string $reason,$actor): void
+    {
+        abort_if($employee->left_on&&(!$employee->active||substr($employee->left_on,0,10)<$start),422,'خدمة الموظف منتهية؛ لا يمكن إيقافه.');
+        abort_if($start<substr($employee->hired_on,0,10),422,'يوم الإيقاف قبل تاريخ تعيين الموظف.');
+        abort_if(DB::table('branch_employee_suspensions')->where('employee_id',$employee->id)->where(fn($q)=>$q->whereNull('ends_on')->orWhere('ends_on','>=',$start))->exists(),422,'الموظف موقوف بالفعل.');
+        $this->openMonth($employee->id,substr($start,0,7));
+        $after=DB::table('branch_employee_days')->where('employee_id',$employee->id)->where('day','>=',$start)->max('day');
+        abort_if($after,422,'للموظف حضور أو غياب مسجل يوم '.substr((string)$after,0,10).'؛ اختار يوم الإيقاف من بعده.');
+        DB::table('branch_employee_suspensions')->insert(['branch'=>$employee->branch,'employee_id'=>$employee->id,'starts_on'=>$start,'ends_on'=>null,'reason'=>$reason,
+            'revision'=>1,'actor_id'=>$actor->id,'created_at'=>now('UTC'),'updated_at'=>now('UTC')]);
+        DB::table('branch_employees')->where('id',$employee->id)->update(['active'=>true,'revision'=>(int)$employee->revision+1,'updated_at'=>now('UTC')]);
     }
     /** Brings a stopped employee back (إرجاع للعمل) from a day on; his salary counts again from that day. */
     public function reinstate(array $values,$actor): array
