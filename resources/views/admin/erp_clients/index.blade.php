@@ -24,7 +24,7 @@
 <div class="content-wrapper erp-clients" dir="rtl">
   <section class="content">
     <div class="container-fluid pt-3">
-      <h3 class="mb-1">عملاء GO ERP</h3>
+      <h3 class="mb-1">ملاك ERP</h3>
       <p class="text-muted mb-3">كل أونر بيدخل من نفس صفحة الدخول، ويفتحله داشبورد مطعمه هو بس. الإيقاف بيقفل البرنامج عنده وبياناته بتفضل محفوظة.</p>
       @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
       @if(session('error'))<div class="alert alert-warning">{{ session('error') }}</div>@endif

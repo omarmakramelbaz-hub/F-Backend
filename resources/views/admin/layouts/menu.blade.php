@@ -95,7 +95,7 @@
                     <li class="nav-item"><a href="{{ route('client-assistant.index') }}" class="nav-link {{ request()->is('admin/assistant*')?'active':'' }}"><i class="nav-icon fas fa-wand-magic-sparkles"></i><p>{{ app()->getLocale() === 'ar' ? 'الذكاء الاصطناعي' : 'AI order reading' }}</p></a></li>
                     @endif
                     @if(\App\Services\Clients\ClientRegistry::enabled() && \App\Services\Dashboard\DashboardAccountRole::isOwner(auth('admin')->user()))
-                    <li class="nav-item"><a href="{{ route('erp-clients.index') }}" class="nav-link {{ request()->is('admin/erp-clients*')?'active':'' }}"><i class="nav-icon fas fa-building"></i><p>{{ app()->getLocale() === 'ar' ? 'عملاء GO ERP' : 'GO ERP clients' }}</p></a></li>
+                    <li class="nav-item"><a href="{{ route('erp-clients.index') }}" class="nav-link {{ request()->is('admin/erp-clients*')?'active':'' }}"><i class="nav-icon fas fa-building"></i><p>{{ app()->getLocale() === 'ar' ? 'ملاك ERP' : 'ERP owners' }}</p></a></li>
                     @endif
                     @if(\App\Services\Dashboard\DashboardAccountRole::isOwner(auth('admin')->user()) && app(\App\Services\Dashboard\DashboardDeviceGate::class)->ready())
                     @php($pendingDevices = app(\App\Services\Dashboard\DashboardDeviceGate::class)->pendingCount())
