@@ -18,7 +18,11 @@ const { deferral, keptAnswer } = require('./deferred.cjs');
 const BUNDLED = {
   '/dashboard/branding/fasakhansta-logo-transparent.png': ['image/png', path.join(__dirname, 'files', 'fasakhansta-logo-transparent.png')],
   '/dashboard/branding/toscanini-logo-print.png': ['image/png', path.join(__dirname, 'files', 'toscanini-logo-print.png')],
+  '/dashboard/branding/go-erp-icon.png': ['image/png', path.join(__dirname, 'files', 'go-erp-icon.png')],
 };
+// Another restaurant's own logo. Until its copy is on the device the GO one prints in its place, never Fasakhansta's.
+const RESTAURANT_LOGO = /^\/storage\/restaurants\/[a-z0-9-]+\/branding\/[a-z0-9-]+\.png$/;
+const shipped = (pathname) => BUNDLED[pathname] || (RESTAURANT_LOGO.test(pathname) ? BUNDLED['/dashboard/branding/go-erp-icon.png'] : null);
 
 const STATIC_TYPES = new Set(['Stylesheet', 'Script', 'Font', 'Image', 'Media', 'Manifest']);
 const STATIC_CONTENT = /^(text\/css|(application|text)\/(x-)?javascript|application\/ecmascript|font\/|application\/(font|x-font)|image\/|audio\/)/;
@@ -262,6 +266,20 @@ class DashboardOffline {
     }).catch(() => {}).finally(() => this.fonts.delete(url));
   }
 
+  /** Another restaurant's logo, kept as soon as a sync names it: its receipts print it without the internet. */
+  async keepLogo(restaurant, fetchImpl) {
+    if (!restaurant || !RESTAURANT_LOGO.test(restaurant.logo)) return;
+    const url = this.origin + restaurant.logo;
+    if (this.fonts.has(url) || this.cache.hasUrl('shared', 'file', url)) return;
+    this.fonts.add(url);
+    try {
+      const response = await fetchImpl(url);
+      const type = response.headers.get('content-type') || '';
+      const body = response.ok && type.startsWith('image/') ? Buffer.from(await response.arrayBuffer()) : null;
+      if (body && body.length && body.length <= 256 * 1024) this.cache.put('shared', 'file', url, type, body);
+    } catch { /* the next sync tries again */ } finally { this.fonts.delete(url); }
+  }
+
   /** The network gave no answer: answer from the device when it can (the dashboard dedupes a resent sale). */
   async failed(contents, params) {
     const reason = params.responseErrorReason;
@@ -381,7 +399,9 @@ class DashboardOffline {
   printCopyOf(address) {
     let url;
     try { url = new URL(address); } catch { return null; }
-    const bundled = url.origin === this.origin && BUNDLED[url.pathname];
+    const saved = RESTAURANT_LOGO.test(url.pathname) ? this.cache.get('shared', 'file', address) : null;
+    if (saved && saved.body.length <= 256 * 1024) return saved;
+    const bundled = url.origin === this.origin && shipped(url.pathname);
     if (bundled) return { contentType: bundled[0], body: fs.readFileSync(bundled[1]) };
     const file = this.cache.get('shared', 'file', address);
     return file && file.body.length <= 256 * 1024 ? file : null;
@@ -393,7 +413,7 @@ class DashboardOffline {
     if (file) return file;
     let url;
     try { url = new URL(address); } catch { return null; }
-    const bundled = url.origin === this.origin && BUNDLED[url.pathname];
+    const bundled = url.origin === this.origin && shipped(url.pathname);
     return bundled ? { contentType: bundled[0], body: fs.readFileSync(bundled[1]) } : null;
   }
 

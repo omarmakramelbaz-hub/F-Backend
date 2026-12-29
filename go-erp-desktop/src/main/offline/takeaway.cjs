@@ -329,7 +329,7 @@ class TakeawayOffline {
       }
     }
     const receipt = this.presentReceipt(user, ticket);
-    return { status: 200, html: renderReceipt(receipt, { origin: this.origin, preview: kind === 'details',
+    return { status: 200, html: renderReceipt(receipt, { origin: this.origin, preview: kind === 'details', restaurant: this.store.get('restaurant'),
       dashboardPrint: ['1', 'true'].includes(url.searchParams.get('dashboard_print')) }) };
   }
 }

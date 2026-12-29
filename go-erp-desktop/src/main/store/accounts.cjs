@@ -35,10 +35,17 @@ device() { return this.get('device'); },
    */
   forgetDevice() {
     transaction(this.db, () => {
-      this.db.prepare("DELETE FROM meta WHERE key IN ('device', 'users_hash', 'customers_cursor', 'remembered_sign_in')").run();
+      this.db.prepare("DELETE FROM meta WHERE key IN ('device', 'restaurant', 'users_hash', 'customers_cursor', 'remembered_sign_in')").run();
       this.db.prepare('DELETE FROM users').run();
       this.db.prepare('DELETE FROM directory').run();
     });
+  },
+
+/** The restaurant whose name and logo this device's receipts carry; none on Fasakhansta's own devices. */
+  setRestaurant(value) {
+    const known = value && typeof value === 'object' && typeof value.name === 'string';
+    const logo = known && /^\/(?:[a-z0-9-]+\/)+[a-z0-9.-]+$/i.test(value.logo) ? value.logo : '/dashboard/branding/go-erp-icon.png';
+    this.set('restaurant', known ? { name: value.name.slice(0, 120), logo } : null);
   },
 
 /** What dropping this device's setup now would leave behind: operations not sent yet, and orders still open here. */

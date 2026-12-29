@@ -16,6 +16,16 @@ const RECEIPT_BRANDS = {
   default: { logo: 'fasakhansta-logo-transparent.png', name: 'فسخانستا' },
   'f:364': { logo: 'toscanini-logo-print.png', name: 'Toscanini' },
 };
+/**
+ * Another restaurant's receipts (the dashboard's «restaurant» in every sync): its own logo, and its name above the
+ * branch's. Without one the device is Fasakhansta's.
+ */
+function brandOf(branch, restaurant) {
+  if (!restaurant) return RECEIPT_BRANDS[(branch || {}).value] ?? RECEIPT_BRANDS.default;
+  const name = String(restaurant.name || '').trim();
+  return { path: restaurant.logo, name, title: name === String((branch || {}).name ?? '').trim() ? '' : name };
+}
+const logoOf = (brand, origin) => origin + (brand.path || '/dashboard/branding/' + brand.logo);
 const CAIRO = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
@@ -73,7 +83,7 @@ function contextRows(channel, context) {
 }
 
 /** admin.printing.receipt_items */
-function itemRows(receipt, kitchenCopy, showUnitPrices) {
+function itemRows(receipt, kitchenCopy, showUnitPrices, restaurant) {
   let html = `<table class="ft-items ${!kitchenCopy && !showUnitPrices ? 'ft-no-price ' : ''}">`;
   html += '<colgroup><col class="ft-name-col"><col class="ft-qty-col">';
   if (!kitchenCopy) html += `${showUnitPrices ? '<col class="ft-price-col">' : ''}<col class="ft-amount-col">`;
@@ -87,7 +97,7 @@ function itemRows(receipt, kitchenCopy, showUnitPrices) {
     let quantity = item.display_quantity ?? (item.quantity_mode === 'piece' ? String(item.quantity).split('.')[0] : item.quantity);
     if (String(quantity).includes('.')) quantity = String(quantity).replace(/0+$/, '').replace(/\.+$/, '');
     // A service branch (Toscanini) counts, never weighs: no unit, as the dashboard's App\Support\ServiceBranches.
-    const unit = SERVICE_BRANCHES.has((receipt.branch || {}).value) ? ''
+    const unit = !restaurant && SERVICE_BRANCHES.has((receipt.branch || {}).value) ? ''
       : item.quantity_unit ?? (isset(item.quantity_mode) ? t('takeaway.' + (item.quantity_mode === 'weight' ? 'kg' : 'piece')) : '');
     html += `<tr><td><span class="ft-item-label"><strong class="ft-item-name">${e(item.name)}</strong>`;
     if (filled(item.option_label)) html += `<span class="ft-option"> · ${e(item.option_label)}</span>`;
@@ -108,7 +118,7 @@ const sumRow = (label, amount) => `<div class="ft-sum"><span>${label}</span><spa
  * (TakeawayService::presentReceipt). origin: the dashboard's address, for the logo. preview: the details view;
  * dashboardPrint: printed from the dashboard's hidden frame (no automatic print); kitchenCopy: the kitchen's copy.
  */
-function renderReceipt(receipt, { origin, preview = false, dashboardPrint = false, kitchenCopy = false }) {
+function renderReceipt(receipt, { origin, preview = false, dashboardPrint = false, kitchenCopy = false, restaurant = null }) {
   const channel = receipt.channel ?? 'takeaway';
   const context = receipt.context && typeof receipt.context === 'object' && !Array.isArray(receipt.context) ? receipt.context : {};
   const unpaid = filled(receipt.unpaid);
@@ -127,8 +137,9 @@ function renderReceipt(receipt, { origin, preview = false, dashboardPrint = fals
   html += `<title>${e(kitchenCopy ? t('pos_service.kitchen_ticket') : t('takeaway.current_invoice'))} ${e(number)}</title>\n<style>\n${STYLE}</style>\n</head>\n<body>\n`;
   if (preview) html += `<h2 class="preview-title">${e(t('pos_service.details'))}</h2>`;
   html += `<main class="receipt ${kitchenCopy ? 'ft-kitchen ' : ''}" dir="rtl">\n<header class="ft-brand">\n`;
-  const brand = RECEIPT_BRANDS[branch.value] ?? RECEIPT_BRANDS.default;
-  html += `<img class="ft-logo" src="${e(receipt.logo_url ?? origin + '/dashboard/branding/' + brand.logo)}" alt="${e(brand.name)}" width="1254" height="1254">\n`;
+  const brand = brandOf(branch, restaurant);
+  html += `<img class="ft-logo" src="${e(receipt.logo_url ?? logoOf(brand, origin))}" alt="${e(brand.name)}" width="1254" height="1254">\n`;
+  if (brand.title) html += `<p class="ft-branch">${e(brand.title)}</p>\n`;
   html += `<p class="ft-branch">${e(branch.name)}</p>\n`;
   if (filled(branch.address)) html += `<p class="ft-contact-line">${e(branch.address)}</p>`;
   if (filled(branch.phone)) html += `<p class="ft-contact-line"><bdi>${e(branch.phone)}</bdi></p>`;
@@ -144,7 +155,7 @@ function renderReceipt(receipt, { origin, preview = false, dashboardPrint = fals
   if (filled(receipt.order_state)) html += `<p class="ft-state">${e(receipt.order_state)}</p>`;
   if (!kitchenCopy && filled(receipt.payment_failed)) html += `<p class="ft-state">${e(t('order_board.payment_failed'))}</p>`;
   html += `<dl class="ft-meta">${contextRows(channel, context)}</dl>\n`;
-  if (filled(receipt.items)) html += itemRows(receipt, kitchenCopy, showUnitPrices);
+  if (filled(receipt.items)) html += itemRows(receipt, kitchenCopy, showUnitPrices, restaurant);
   if (!kitchenCopy) {
     html += '<div class="ft-summary">';
     if (Object.prototype.hasOwnProperty.call(receipt, 'summary_lines')) {
@@ -200,11 +211,11 @@ function ticketBill(ticket) {
  * admin.pos_service.kitchen: what the kitchen prepares, as the receipt's kitchen copy. kitchen: { id, ticket_id, revision,
  * created_at, ticket } where ticket is the order as it was sent.
  */
-function renderKitchen(kitchen, { origin, dashboardPrint = false }) {
+function renderKitchen(kitchen, { origin, dashboardPrint = false, restaurant = null }) {
   const ticket = kitchen.ticket;
   const receipt = { ...ticket, number: ticket.number ?? ticket.id, created_at: kitchen.created_at, revision: kitchen.revision, context: ticket,
     print_marker: 'pos-kitchen' };
-  return renderReceipt(receipt, { origin, preview: false, dashboardPrint, kitchenCopy: true });
+  return renderReceipt(receipt, { origin, preview: false, dashboardPrint, kitchenCopy: true, restaurant });
 }
 
 const BATCH_STYLE = `
@@ -238,11 +249,13 @@ function cairoDay(value) {
  * admin.phone_orders.batch_receipt: the courier's receipt for delivery orders collected together, with each order's
  * delivery fee apart when the original receipts give it (otherwise «—» and the note, as on the dashboard).
  */
-function renderBatch(batch, { origin }) {
+function renderBatch(batch, { origin, restaurant = null }) {
+  const brand = restaurant ? brandOf(batch.branch, restaurant) : RECEIPT_BRANDS.default;
   const dash = (value) => (value === undefined || value === null ? '—' : value);
   let html = '<!doctype html>\n<html lang="ar" dir="rtl" data-dashboard-receipt="phone-batch">\n<head>\n    <meta charset="utf-8">\n';
   html += `    <title>${e(t('phone_orders.batch_receipt'))} #${e(batch.id)}</title>\n    <style>${BATCH_STYLE}</style>\n</head>\n<body>\n<header>\n`;
-  html += `    <img src="${e(origin + '/dashboard/branding/fasakhansta-logo-transparent.png')}" alt="فسخانستا">\n    <h1>${e(t('phone_orders.batch_receipt'))}</h1>\n`;
+  html += `    <img src="${e(logoOf(brand, origin))}" alt="${e(brand.name)}">\n    <h1>${e(t('phone_orders.batch_receipt'))}</h1>\n`;
+  if (brand.title) html += `    <p>${e(brand.title)}</p>\n`;
   html += `    <p>${e(batch.branch && batch.branch.name)}</p><bdi>#${e(batch.id)}</bdi>\n    <p><bdi>${e(cairoDay(batch.created_at))}</bdi></p>\n</header>\n`;
   html += `<p>${e(t('phone_orders.courier_company'))}: ${e(batch.company && batch.company.name)}</p>\n`;
   if (filled(batch.courier_name)) html += `<p>${e(t('phone_orders.courier_name'))}: ${e(batch.courier_name)}</p>`;
