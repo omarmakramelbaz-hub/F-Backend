@@ -51,7 +51,7 @@
           @if($client->preparing)
             <form method="POST" action="{{ route('erp-clients.prepare', $client->id) }}" class="fields" autocomplete="off" data-spa-off>@csrf
               <div><label for="prepare-{{ $client->id }}">كلمة سر الأونر</label><input id="prepare-{{ $client->id }}" class="form-control" type="password" name="password" minlength="8" maxlength="72" autocomplete="new-password" required></div>
-              <div class="align-self-end"><button class="btn btn-primary btn-sm">كمّل التجهيز</button></div>
+              <div class="align-self-end"><button class="btn btn-success btn-sm">كمّل التجهيز</button></div>
             </form>
           @endif
           <div class="client-actions">
@@ -67,14 +67,14 @@
           <details class="mt-3"><summary>تعديل البيانات</summary>
             <form method="POST" action="{{ route('erp-clients.update', $client->id) }}">@csrf
               @include('admin.erp_clients.fields', ['client'=>$client])
-              <button class="btn btn-primary btn-sm mt-3">احفظ</button>
+              <button class="btn btn-success btn-sm mt-3">احفظ</button>
             </form>
           </details>
           @if($client->hosted && !$client->preparing)
             <details class="mt-3"><summary>كلمة سر جديدة للأونر</summary>
               <form method="POST" action="{{ route('erp-clients.password', $client->id) }}" class="fields" autocomplete="off" data-spa-off>@csrf
                 <div><label for="password-{{ $client->id }}">كلمة السر الجديدة</label><input id="password-{{ $client->id }}" class="form-control" type="password" name="password" minlength="8" maxlength="72" autocomplete="new-password" required></div>
-                <div class="align-self-end"><button class="btn btn-primary btn-sm">غيّرها</button></div>
+                <div class="align-self-end"><button class="btn btn-success btn-sm">غيّرها</button></div>
               </form>
             </details>
           @endif
@@ -92,7 +92,7 @@
               <div><label for="erp-open-email">إيميل الأونر (بيدخل بيه)</label><input id="erp-open-email" class="form-control" dir="ltr" type="email" name="owner_email" value="{{ old('owner_email') }}" maxlength="190" autocomplete="off" required></div>
               <div><label for="erp-open-password">كلمة سر مؤقتة</label><input id="erp-open-password" class="form-control" dir="ltr" type="text" name="password" minlength="8" maxlength="72" autocomplete="off" spellcheck="false" required></div>
             </div>
-            <button class="btn btn-primary btn-sm mt-3">ضيف الأونر</button>
+            <button class="btn btn-success btn-sm mt-3">ضيف الأونر</button>
           </form>
         </details></div>
       @endif
@@ -101,7 +101,7 @@
         <form method="POST" action="{{ route('erp-clients.store') }}">@csrf
           <div class="fields"><div><label for="erp-code">الكود (إنجليزي، ما بيتغيرش)</label><input id="erp-code" class="form-control" dir="ltr" name="code" value="{{ old('code') }}" maxlength="40" required></div></div>
           @include('admin.erp_clients.fields', ['client'=>null])
-          <button class="btn btn-primary btn-sm mt-3">ضيف العميل</button>
+          <button class="btn btn-success btn-sm mt-3">ضيف العميل</button>
         </form>
       </details></div>
     </div>
