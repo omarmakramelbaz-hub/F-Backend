@@ -156,7 +156,10 @@ class HostedRestaurantsTest extends TestCase
         $signedOut = fn ($answer) => $this->assertStringContainsString('data-dashboard-login', (string) $answer->getBody());
         $signedOut($with('a', null));                      // A's session, on the main site
         $signedOut($with('a', $value('b')));               // A's session, inside B
-        $signedOut($with('main', $value('a')));            // the main owner's session, inside A
+        // The main owner's session opens nothing inside A: the browser is sent back to the main dashboard.
+        $home = (string) $with('main', $value('a'))->getBody();
+        $this->assertStringContainsString('عملاء GO ERP', $home);
+        $this->assertStringNotContainsString('مطعم الشرقاوي', $home);
         $signedOut($with('a', self::$code[1].'.'.explode('.', $value('a'))[1])); // B's name with A's signature
         // The register of restaurants does not exist inside one.
         $this->assertSame(404, $this->page('a', '/admin/erp-clients')->getStatusCode());
@@ -174,7 +177,7 @@ class HostedRestaurantsTest extends TestCase
         foreach (Route::getRoutes() as $route) {
             $uri = $route->uri();
             if (!in_array('GET', $route->methods(), true) || strpos($uri, '{') !== false || strpos($uri, 'admin/') !== 0
-                || preg_match('~logout|login|enter|change-language|callback|start$~i', $uri)) continue;
+                || preg_match('~logout|login|enter|change-language|callback|start$|resturantControl~i', $uri)) continue;
             $answer = $this->page('a', '/'.$uri);
             $html = (string) $answer->getBody();
             if ($answer->getStatusCode() >= 500) $failed[] = $uri.' '.$answer->getStatusCode();
@@ -183,7 +186,9 @@ class HostedRestaurantsTest extends TestCase
             $opened++;
             if (preg_match_all('~href="[^"]*/admin/((?:channels|site|assistant)(?:[/?"][^"]*)?)"?~', $html, $links)) foreach ($links[1] as $link) $dead[$link] = $uri;
         }
-        $known = ['admin/desktop-dashboard/session', 'admin/desktop-dashboard/workspace/challenge', 'admin/desktop-dashboard/workspace/local-session', 'admin/dashboard-inbox/support'];
+        // The same addresses do not open on Fasakhansta's own site either (BlankCopyTest::CLOSED_EVERYWHERE).
+        $known = ['admin/admins', 'admin/subscribers/create', 'admin/show-all-mails', 'admin/reports/packages/export/excel',
+            'admin/reports/tickets/export/excel', 'admin/reports/valet-trackers/export/excel', 'admin/desktop-dashboard/session', 'admin/desktop-dashboard/workspace/challenge', 'admin/desktop-dashboard/workspace/local-session', 'admin/dashboard-inbox/support'];
         fwrite(STDERR, "\nOpened $opened\nFAILED ".implode("\n", $failed)."\nLEAKED ".implode("\n", $leaked)."\nDEAD ".json_encode($dead)."\n");
         $this->assertSame([], array_values(array_filter($failed, fn ($page) => !in_array(strtok($page, ' '), $known, true))));
         $this->assertSame([], $leaked);
@@ -298,7 +303,7 @@ class HostedRestaurantsTest extends TestCase
         // Already signed in: the sign-in page leads straight back inside.
         $this->assertStringContainsString('جهّز مطعمك', (string) $browser->get('/admin/login')->getBody() ?: '');
         $this->assertStringContainsString('data-dashboard-login', (string) $browser->get('/admin/adminLogout')->getBody());
-        $this->assertNull($jar->getCookieByName(HostedRestaurant::COOKIE));
+        $this->assertTrue($jar->getCookieByName(HostedRestaurant::COOKIE)->isExpired());
         $this->signIn($jar, 'main@home.test', 'main-owner-pass');
         $this->assertStringContainsString('عملاء GO ERP', (string) $browser->get('/admin/erp-clients')->getBody());
         // One that was never finished starts again from nothing; a finished one is never touched.

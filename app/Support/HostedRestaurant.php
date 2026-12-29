@@ -146,6 +146,9 @@ final class HostedRestaurant
             if (isset($disk['url'])) $config->set('filesystems.disks.'.$name.'.url', preg_replace('~/storage(?=/|\z)~', '/storage/restaurants/'.$code, $disk['url'], 1));
         }
         $config->set([
+            // Services with keys of their own that nothing here uses.
+            'cache.stores.dynamodb' => null,
+            'queue.connections.sqs' => null,
             'client.code' => $code,
             'client.hosted' => $code,
             'client.registry' => false,
