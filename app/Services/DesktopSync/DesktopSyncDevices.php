@@ -65,6 +65,7 @@ class DesktopSyncDevices
         abort_unless($this->ready(), 503, 'خدمة برنامج الكمبيوتر لم تُجهز بعد على السرفر.');
         $user = $this->authenticateUser($login, $password);
         $available = $this->branchesFor($user);
+        abort_if(! $available && \App\Services\Clients\RestaurantSetup::for($user), 403, 'ضيف أول فرع من الداشبورد على الموقع، وبعدها جهّز البرنامج بنفس الحساب.');
         abort_unless($available, 403, 'هذا الحساب ليس له فروع يمكن العمل عليها من البرنامج.');
         if ($chosen === null) {
             if (count($available) > 1) return ['choose_branches' => true, 'branches' => $available];

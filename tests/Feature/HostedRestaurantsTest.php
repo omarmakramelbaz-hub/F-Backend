@@ -253,6 +253,10 @@ class HostedRestaurantsTest extends TestCase
         $this->assertNotEmpty($body['users']);
         $this->assertStringContainsString('فرع الدقي', json_encode($body, JSON_UNESCAPED_UNICODE));
         $this->assertStringNotContainsString(self::MARK, json_encode($body));
+        // A new owner has no branch yet: the program says what to do first.
+        $early = $send('enroll', ['login' => 'bahr@owner.test', 'password' => self::PASSWORD]);
+        $this->assertSame(403, $early->getStatusCode());
+        $this->assertStringContainsString('ضيف أول فرع', json_decode((string) $early->getBody(), true)['message']);
         $bare = explode('.', $device['token'])[1];
         foreach ([$bare, self::$code[1].'.'.$bare, 'nowhere.'.$bare] as $wrong) $this->assertSame(401, $send('sync', [], $headers($wrong))->getStatusCode());
         // The main site's own accounts are set up as before.
