@@ -242,6 +242,14 @@ class DashboardPosServiceTest extends TestCase
         $v['payment_confirmed']=true;$paid=$this->tickets()->settle('phone',$ticket['id'],$v,$this->actor());$this->assertSame('120.00',\App\Services\GoServices\Money::decimal((int)DB::table('takeaway_tills')->where('branch','f:100')->value('balance_cents')));
         $this->assertSame('20.00',$paid['receipt']['delivery']);$this->assertSame('Street 1',$paid['receipt']['context']['address']);$this->assertSame('Door 2',$paid['receipt']['context']['delivery_notes']);
     }
+    public function test_a_delivery_orders_address_opens_the_map_from_its_branch(): void
+    {
+        $ticket=$this->saved('phone');$this->actingAs($this->actor(),'admin');
+        $map=$this->get(route('phone-orders.route',['id'=>$ticket['id']]))->assertOk()->json();
+        $this->assertSame('Main',$map['branch']['name']);$this->assertEquals($ticket['delivery_location']['latitude'],$map['customer']['latitude']);
+        $this->assertEquals(round($ticket['delivery_location']['distance_meters']/1000,1),$map['direct_km']);$this->assertNull($map['priced']);$this->assertFalse($map['road_available']);
+        $this->actingAs($this->actor(11),'admin');$this->assertContains($this->get(route('phone-orders.route',['id'=>$ticket['id']]))->status(),[403,404]);
+    }
     public function test_phone_vat_includes_distance_delivery_fee_without_app_rate_or_wallet_changes(): void
     {
         app(TakeawayService::class)->changeRegister(['branch'=>'f:100','tax_rate'=>'14.00','note'=>'Tax','expected_revision'=>1,'idempotency_key'=>$this->key(21)],$this->actor(12),true);

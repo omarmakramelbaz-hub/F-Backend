@@ -12,6 +12,8 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 class PhoneMapProvider
 {
     public function enabled(): bool {return (bool)config('services.maps.phone_open_enabled',false);}
+    /** The road from the branch to a customer on an order's map: coordinates only, never who the customer is. */
+    public function routesEnabled(): bool {return !config('desktop_dashboard.local')&&($this->enabled()||(bool)config('services.maps.order_routes_enabled',false));}
     public function suggestions(array $values,$actor): array
     {
         $v=Validator::make($values,['branch'=>'required|string|max:30','query'=>'required|string|min:2|max:240'])->validate();
@@ -90,7 +92,7 @@ class PhoneMapProvider
     }
     public function road(array $policy,float $lat,float $lng): array
     {
-        abort_unless($this->enabled(),503,'حساب الطريق من الخدمة البديلة لم يُفعّل بعد.');
+        abort_unless($this->enabled()||$this->routesEnabled(),503,'حساب الطريق من الخدمة البديلة لم يُفعّل بعد.');
         $points=[$policy['longitude'],$policy['latitude'],$lng,$lat];
         $pair=implode(',',array_map(fn($n)=>sprintf('%.7F',$n),array_slice($points,0,2))).';'.implode(',',array_map(fn($n)=>sprintf('%.7F',$n),array_slice($points,2)));
         $url=rtrim((string)config('services.maps.osrm_url'),'/').'/route/v1/driving/'.$pair;

@@ -50,6 +50,12 @@ class OrderBoardController extends Controller
         return view('admin.orders.board_detail', ['card'=>$service->detail($source, $id, auth('admin')->user()), 'printing'=>false]);
     }
 
+    /** The map from the branch to the customer. */
+    public function route(Request $request, string $source, int $id, \App\Services\Dashboard\OrderRouteMap $map)
+    {
+        return response()->json($map->board($source, $id, auth('admin')->user(), $request->boolean('road')))->header('Cache-Control', 'private, no-store');
+    }
+
     public function printRemote(string $source, int $id, OrderBoardService $service)
     {
         return response()->json(app(OrderBoardPrinting::class)->remote($source, $id, auth('admin')->user(), $service));

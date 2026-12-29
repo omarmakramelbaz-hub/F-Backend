@@ -1,0 +1,15 @@
+/* The customer's address as a button that looks like the text it replaces. */
+.ob-customer dd .order-route-open, #phone-orders .order-route-open { appearance: none; display: inline; width: auto; min-width: 0; min-height: 0; max-width: 100%; height: auto; margin: 0; padding: 0; border: 0; border-radius: 2px; background: none; box-shadow: none; color: inherit; font: inherit; line-height: inherit; text-align: start; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 2px; }
+.ob-customer dd .order-route-open { white-space: nowrap; }
+#phone-orders .ph-ticket-address.order-route-open { display: block; flex: 1; min-width: 40px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ob-customer dd .order-route-open:hover, #phone-orders .order-route-open:hover { color: #a04400; text-decoration-style: solid; }
+.ob-customer dd .order-route-open:focus-visible, #phone-orders .order-route-open:focus-visible { outline: 2px solid #d9480f; outline-offset: 1px; }
+.order-route-dialog { width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 16px; border: 0; border-radius: 12px; background: #fff; color: #172338; box-shadow: 0 18px 60px #0007; overflow: auto; }
+.order-route-dialog::backdrop { background: #071321b3; }
+.order-route-dialog header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.order-route-dialog h3 { margin: 0; font-size: 17px; font-weight: 700; color: #172338; }
+.order-route-dialog .order-route-close { width: 36px; height: 36px; border: 1px solid #d9e0e8; border-radius: 8px; background: #fff; color: #172338; font-size: 22px; line-height: 1; cursor: pointer; }
+.order-route-dialog p { margin: 0 0 6px; color: #4a5a6d; font-size: 13px; overflow-wrap: anywhere; }
+.order-route-dialog .order-route-distance { color: #172338; font-size: 16px; font-weight: 700; }
+.order-route-map { height: min(56dvh, 440px); margin: 8px 0; border-radius: 8px; direction: ltr; isolation: isolate; }
+.order-route-dialog .order-route-google { display: inline-block; margin-top: 4px; padding: 8px 14px; border: 1px solid #d9480f; border-radius: 8px; color: #a04400; font-weight: 700; text-decoration: none; }

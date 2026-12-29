@@ -11,6 +11,8 @@ class PhoneOrdersController extends PosServiceController
     public function deliverySettings(Request $request,\App\Services\Dashboard\PhoneDelivery $delivery){$v=$request->validate(['branch'=>'required|string|max:30','delivery_origin_branch'=>'nullable|string|max:30']);return response()->json(['success'=>true,'settings'=>$delivery->settings($v['branch'],auth('admin')->user(),$v['delivery_origin_branch']??null)]);}
     public function deliveryQuote(Request $request,\App\Services\Dashboard\PhoneDelivery $delivery){return response()->json($delivery->quote($request->all(),auth('admin')->user()));}
     public function addressSuggestions(Request $request,\App\Services\Dashboard\PhoneMapProvider $maps){return response()->json($maps->suggestions($request->all(),auth('admin')->user()))->header('Cache-Control','private, no-store');}
+    /** The map from the branch to the customer. */
+    public function route(Request $request,int $id,\App\Services\Dashboard\OrderRouteMap $map){return response()->json($map->phone($id,auth('admin')->user(),$request->boolean('road')))->header('Cache-Control','private, no-store');}
     public function customers(Request $request,PosServicePhone $phone){return response()->json($phone->customers($request->all(),auth('admin')->user()));}
     public function board(Request $request,\App\Services\Dashboard\PhoneDeliveryBoard $board){return response()->json($board->listing($request->all(),auth('admin')->user()))->header('Cache-Control','private, no-store');}
     // Late delivery and app orders (a warning every 5 minutes, everywhere in the dashboard) and the branches' lateness rating.
