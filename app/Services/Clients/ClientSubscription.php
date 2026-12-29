@@ -61,6 +61,12 @@ class ClientSubscription
         return ['success' => true, 'proof' => self::sign($secret, 'applied:'.$message['issued_at'])];
     }
 
+    /** A restaurant hosted on the main site: the register writes its subscription itself, beside the restaurant's files. */
+    public function keep(string $status, string $paidUntil, int $graceDays, int $issuedAt): void
+    {
+        $this->write('state', json_encode(['status' => $status, 'paid_until' => $paidUntil, 'grace_days' => $graceDays, 'issued_at' => $issuedAt], JSON_THROW_ON_ERROR));
+    }
+
     public function blocked(): bool
     {
         $state = $this->current();

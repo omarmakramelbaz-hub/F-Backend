@@ -1,0 +1,330 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Services\Clients\BlankCopy;
+use App\Services\Clients\HostedRestaurants;
+use App\Support\Client;
+use App\Support\HostedRestaurant;
+use GuzzleHttp\Client as Browser;
+use GuzzleHttp\Cookie\CookieJar;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+use Tests\TestCase;
+
+/**
+ * Two restaurants added from the main owner's dashboard, on real MySQL databases and through a real web server that
+ * reads its cached configuration, as the live site does (.github/workflows/client-copy-tests.yml starts it). The main
+ * site holds marked records and accounts, and nothing of them may ever show in a restaurant, nor the other way round.
+ */
+class HostedRestaurantsTest extends TestCase
+{
+    /** Written into the main site's records, and into its environment by the workflow. */
+    private const MARK = 'HOMEONLY';
+    private const PASSWORD = 'owner-pass-12';
+    private static array $code = [];
+    private static bool $seeded = false;
+    private static array $jars = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        if (getenv('HOSTED_TEST') !== '1') $this->markTestSkipped('Needs the databases and the web server of its own workflow.');
+        if (self::$seeded) { foreach (DB::table('erp_clients')->orderBy('id')->get() as $n => $row) self::$code[$n] = $row->code; return; }
+        config(['client.code' => 'seed']);
+        app(BlankCopy::class)->install('Main '.self::MARK, 'main@home.test', 'main-owner-pass');
+        unlink(public_path(Client::MARKER));
+        config(['client.code' => Client::HOME]);
+        $times = ['created_at' => now(), 'updated_at' => now()];
+        DB::table('categories')->insert(['id' => 1, 'added_by' => 1, 'name_ar' => self::MARK, 'name_en' => self::MARK, 'status' => 'show', 'order' => 1] + $times);
+        DB::table('products')->insert(['id' => 1, 'added_by' => 1, 'category_id' => 1, 'name_ar' => self::MARK, 'status' => 'show'] + $times);
+        DB::table('resturants')->insert(['id' => 1, 'added_by' => 1, 'user_id' => 1, 'name' => 'Branch '.self::MARK, 'status' => 'opened']);
+        self::$seeded = true;
+        foreach (['مطعم الشرقاوي' => 'sharkawy@owner.test', 'مطعم البحر' => 'bahr@owner.test'] as $name => $email) {
+            $answer = $this->submit('main', '/admin/erp-clients/open', $this->form($name, $email), '/admin/erp-clients');
+            $this->assertStringContainsString('المطعم جاهز', $answer, mb_substr(strip_tags($answer), 0, 3000));
+        }
+        foreach (DB::table('erp_clients')->orderBy('id')->get() as $n => $row) self::$code[$n] = $row->code;
+    }
+
+    /** A page is long: only its words are shown when something is missing from it. */
+    public static function assertStringContainsString(string $needle, string $haystack, string $message = ''): void
+    {
+        $words = preg_replace(['~<(script|style)\b.*?</\1>~is', '/<[^>]*>/', '/\s+/u'], ' ', $haystack);
+        self::assertTrue(strpos($haystack, $needle) !== false, '«'.$needle.'» is not in: '.mb_substr((string) $words, 0, 700).' '.$message);
+    }
+
+    private function form(string $name, string $email): array
+    {
+        return ['name' => $name, 'owner_name' => 'أونر '.$name, 'owner_email' => $email, 'password' => self::PASSWORD, 'yearly_fee' => 12000,
+            'paid_until' => today('Africa/Cairo')->addYear()->format('Y-m-d'), 'grace_days' => 7];
+    }
+
+    private const ACCOUNTS = ['main' => ['main@home.test', 'main-owner-pass'], 'a' => ['sharkawy@owner.test', self::PASSWORD], 'b' => ['bahr@owner.test', self::PASSWORD]];
+
+    private function browser(CookieJar $jar): Browser
+    {
+        return new Browser(['base_uri' => getenv('HOSTED_TEST_URL'), 'cookies' => $jar, 'http_errors' => false, 'timeout' => 170,
+            'allow_redirects' => ['track_redirects' => true]]);
+    }
+
+    private function jar(string $who): CookieJar
+    {
+        return self::$jars[$who] ??= $this->signIn(new CookieJar(), ...self::ACCOUNTS[$who]);
+    }
+
+    private function signIn(CookieJar $jar, string $login, string $password, ?string &$page = null, array $more = []): CookieJar
+    {
+        $browser = $this->browser($jar);
+        $answer = $browser->post('/admin/signin', ['form_params' => ['_token' => $this->token($browser, '/admin/login'), 'email' => $login, 'password' => $password] + $more]);
+        $page = (string) $answer->getBody();
+        return $jar;
+    }
+
+    private function token(Browser $browser, string $page): string
+    {
+        $html = (string) $browser->get($page)->getBody();
+        $this->assertMatchesRegularExpression('/name="_token" value="[^"]+"|csrf-token" content="[^"]+"/', $html, $page.': '.mb_substr(strip_tags($html), 0, 600));
+        preg_match('/name="_token" value="([^"]+)"|csrf-token" content="([^"]+)"/', $html, $match);
+        return $match[1] ?: $match[2];
+    }
+
+    private function page(string $who, string $page)
+    {
+        return $this->browser($this->jar($who))->get($page);
+    }
+
+    private function submit($who, $uri, $data = [], $from = '/admin/setup')
+    {
+        $browser = $this->browser($this->jar($who));
+        $answer = $browser->post($uri, ['form_params' => ['_token' => $this->token($browser, $from)] + $data, 'headers' => ['Referer' => getenv('HOSTED_TEST_URL').$from]]);
+        $this->assertLessThan(400, $answer->getStatusCode(), $uri.': '.mb_substr(strip_tags((string) $answer->getBody()), 0, 1500));
+        return (string) $answer->getBody();
+    }
+
+    private function in(int $n, string $table)
+    {
+        return DB::table(DB::raw('`'.HostedRestaurants::database(self::$code[$n]).'`.`'.$table.'`'));
+    }
+
+    /** How many rows every table of the main site has, but what its own owner's visits write. */
+    private function homeRows(): array
+    {
+        $rows = [];
+        foreach (DB::select('SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE()') as $table)
+            if (!in_array($table->name, ['dashboard_devices', 'erp_clients', 'erp_client_events'], true)) $rows[$table->name] = DB::table($table->name)->count();
+        return $rows;
+    }
+
+    public function test_the_owner_opens_an_empty_dashboard_from_the_shared_sign_in_page(): void
+    {
+        $before = $this->homeRows();
+        $setup = (string) $this->page('a', '/admin/dashboard')->getBody();
+        $this->assertStringContainsString('جهّز مطعمك', $setup, mb_substr(strip_tags($setup), 0, 1500));
+        $this->assertStringContainsString('مطعم الشرقاوي', $setup);
+        $this->assertStringNotContainsString(self::MARK, $setup);
+        $this->assertSame([1, 1, 0, 0], [$this->in(0, 'users')->count(), $this->in(1, 'users')->count(), $this->in(0, 'resturants')->count(), $this->in(0, 'products')->count()]);
+
+        // What the owner adds is in that restaurant only.
+        $this->submit('a', '/admin/setup/branch', ['name' => 'فرع الدقي', 'mobile' => '01000000001', 'password' => 'branch-test-1', 'address' => 'الدقي']);
+        $this->submit('a', '/admin/categorys', ['added_by' => 1, 'name_ar' => 'مشويات', 'name_en' => 'Grill', 'status' => 'show']);
+        $this->assertSame([1, 0], [$this->in(0, 'resturants')->count(), $this->in(1, 'resturants')->count()]);
+        $this->assertSame([1, 0], [$this->in(0, 'categories')->count(), $this->in(1, 'categories')->count()]);
+        $this->assertStringContainsString('ابدأ من هنا', (string) $this->page('b', '/admin/setup')->getBody());
+        $this->assertSame($before, $this->homeRows());
+
+        // The branch signs in on the same page with its mobile, and waits for its own restaurant's owner.
+        $this->signIn(new CookieJar(), '01000000001', 'branch-test-1', $waiting);
+        $this->assertStringContainsString('مستني موافقة', $waiting);
+        $this->assertSame(1, $this->in(0, 'dashboard_devices')->where('status', 'pending')->count());
+        // The main owner still sees the main dashboard, and a wrong password opens nothing.
+        $this->assertStringContainsString('عملاء GO ERP', (string) $this->page('main', '/admin/erp-clients')->getBody());
+        $this->signIn($jar = new CookieJar(), 'sharkawy@owner.test', 'wrong-password', $refused);
+        $this->assertStringContainsString('data-dashboard-login', $refused);
+        $this->assertNull($jar->getCookieByName(HostedRestaurant::COOKIE));
+    }
+
+    public function test_no_browser_reaches_another_restaurant_or_the_main_site(): void
+    {
+        $value = fn (string $who) => $this->jar($who)->getCookieByName(HostedRestaurant::COOKIE)->getValue();
+        $with = function (string $who, ?string $restaurant) {
+            $jar = new CookieJar();
+            foreach ($this->jar($who)->toArray() as $cookie) if ($cookie['Name'] !== HostedRestaurant::COOKIE) $jar->setCookie(new \GuzzleHttp\Cookie\SetCookie($cookie));
+            if ($restaurant !== null) $jar->setCookie(new \GuzzleHttp\Cookie\SetCookie(['Name' => HostedRestaurant::COOKIE, 'Value' => $restaurant, 'Domain' => '127.0.0.1', 'Path' => '/']));
+            return $this->browser($jar)->get('/admin/erp-clients');
+        };
+        $signedOut = fn ($answer) => $this->assertStringContainsString('data-dashboard-login', (string) $answer->getBody());
+        $signedOut($with('a', null));                      // A's session, on the main site
+        $signedOut($with('a', $value('b')));               // A's session, inside B
+        // The main owner's session opens nothing inside A: the browser is sent back to the main dashboard.
+        $home = (string) $with('main', $value('a'))->getBody();
+        $this->assertStringContainsString('عملاء GO ERP', $home);
+        $this->assertStringNotContainsString('مطعم الشرقاوي', $home);
+        $signedOut($with('a', self::$code[1].'.'.explode('.', $value('a'))[1])); // B's name with A's signature
+        // The register of restaurants does not exist inside one.
+        $this->assertSame(404, $this->page('a', '/admin/erp-clients')->getStatusCode());
+        foreach (['/admin/channels', '/admin/site', '/admin/assistant', '/admin/env-setting', '/admin/go-stores'] as $closed)
+            $this->assertSame(404, $this->page('a', $closed)->getStatusCode(), $closed);
+        // The website and the apps' addresses stay the main site's, whoever is signed in.
+        $this->assertStringNotContainsString('مطعم الشرقاوي', (string) $this->page('a', '/')->getBody());
+        // The pass from the sign-in page works once: opening its address again leads to the dashboard's own check.
+        $this->assertSame(200, $this->page('a', '/admin/setup')->getStatusCode());
+    }
+
+    public function test_every_page_of_a_restaurant_opens_without_a_trace_of_the_main_site(): void
+    {
+        $failed = []; $leaked = []; $dead = []; $opened = 0;
+        foreach (Route::getRoutes() as $route) {
+            $uri = $route->uri();
+            if (!in_array('GET', $route->methods(), true) || strpos($uri, '{') !== false || strpos($uri, 'admin/') !== 0
+                || preg_match('~logout|login|enter|change-language|callback|start$|resturantControl~i', $uri)) continue;
+            $answer = $this->page('a', '/'.$uri);
+            $html = (string) $answer->getBody();
+            if ($answer->getStatusCode() >= 500) $failed[] = $uri.' '.$answer->getStatusCode();
+            if (preg_match('/.{0,60}(?:'.self::MARK.'|01285545554).{0,60}/u', $html, $found)) $leaked[] = $uri.' => '.$found[0];
+            if ($answer->getStatusCode() !== 200) continue;
+            $opened++;
+            if (preg_match_all('~href="[^"]*/admin/((?:channels|site|assistant)(?:[/?"][^"]*)?)"?~', $html, $links)) foreach ($links[1] as $link) $dead[$link] = $uri;
+        }
+        // The same addresses do not open on Fasakhansta's own site either (BlankCopyTest::CLOSED_EVERYWHERE).
+        $known = ['admin/admins', 'admin/subscribers/create', 'admin/show-all-mails', 'admin/reports/packages/export/excel',
+            'admin/reports/tickets/export/excel', 'admin/reports/valet-trackers/export/excel', 'admin/desktop-dashboard/session', 'admin/desktop-dashboard/workspace/challenge', 'admin/desktop-dashboard/workspace/local-session', 'admin/dashboard-inbox/support'];
+        fwrite(STDERR, "\nOpened $opened\nFAILED ".implode("\n", $failed)."\nLEAKED ".implode("\n", $leaked)."\nDEAD ".json_encode($dead)."\n");
+        $this->assertSame([], array_values(array_filter($failed, fn ($page) => !in_array(strtok($page, ' '), $known, true))));
+        $this->assertSame([], $leaked);
+        $this->assertSame([], $dead);
+        $this->assertGreaterThan(60, $opened);
+    }
+
+    public function test_the_main_sites_accounts_are_empty_inside_a_restaurant(): void
+    {
+        $before = config()->all();
+        $this->assertStringContainsString(self::MARK, json_encode($before));
+        $inside = HostedRestaurant::within(self::$code[0], fn () => [config()->all(), DB::connection()->getDatabaseName(), storage_path(), Client::name('ar'), \App\Support\WhatsAppNumber::phone()]);
+        $this->assertStringNotContainsString(self::MARK, json_encode($inside[0]));
+        $this->assertSame([HostedRestaurants::database(self::$code[0]), 'مطعم الشرقاوي', ''], [$inside[1], $inside[3], $inside[4]]);
+        $this->assertStringEndsWith('/restaurants/'.self::$code[0], $inside[2]);
+        foreach (['app.key', 'jwt.secret', 'cache.prefix', 'session.files', 'cache.stores.file.path', 'filesystems.disks.local.root', 'filesystems.disks.public.root'] as $own)
+            $this->assertNotSame(config($own), data_get($inside[0], $own), $own);
+        // And everything is as it was afterwards, also when the work fails.
+        try { HostedRestaurant::within(self::$code[0], fn () => throw new \LogicException('x')); } catch (\LogicException $error) { }
+        $this->assertEquals($before, config()->all());
+        $this->assertSame(['home_site', \App\Support\WhatsAppNumber::HOME_PHONE], [DB::connection()->getDatabaseName(), \App\Support\WhatsAppNumber::phone()]);
+        $this->assertFalse(HostedRestaurant::active());
+    }
+
+    public function test_a_photo_is_served_from_the_restaurants_own_folder(): void
+    {
+        $picture = tempnam(sys_get_temp_dir(), 'photo').'.png';
+        imagepng(imagecreatetruecolor(400, 300), $picture);
+        $this->submit('a', '/admin/products', ['added_by' => 1, 'category_id' => $this->in(0, 'categories')->value('id'), 'name_ar' => 'كفتة مشوية', 'status' => 'show']);
+        $browser = $this->browser($this->jar('a'));
+        $fields = ['_token' => $this->token($browser, '/admin/setup'), 'added_by' => '1', 'category_id' => (string) $this->in(0, 'categories')->value('id'),
+            'resturant_id' => (string) $this->in(0, 'resturants')->value('id'), 'product_id' => (string) $this->in(0, 'products')->value('id'), 'product_name' => 'كفتة', 'product_price' => '100'];
+        $parts = array_map(fn ($name, $value) => ['name' => $name, 'contents' => $value], array_keys($fields), $fields);
+        $saved = $browser->post('/admin/resturant_products', ['multipart' => [...$parts, ['name' => 'product_image', 'contents' => fopen($picture, 'r'), 'filename' => 'kofta.png']]]);
+        $this->assertSame([1, 0], [$this->in(0, 'media')->count(), DB::table('media')->count()], mb_substr(strip_tags((string) $saved->getBody()), 0, 1500));
+        $media = $this->in(0, 'media')->first();
+        $own = '/storage/restaurants/'.self::$code[0];
+        // Without any cookie, as a phone or a printed page asks for it: the photo itself, then its small copy.
+        foreach (["$own/products/$media->id/$media->file_name", $own.'/thumbs/600/products/'.$media->id.'/'.pathinfo($media->file_name, PATHINFO_FILENAME).'.webp'] as $address) {
+            $answer = $this->browser(new CookieJar())->get($address);
+            $this->assertSame(200, $answer->getStatusCode(), $address);
+            $this->assertStringStartsWith('image/', $answer->getHeaderLine('Content-Type'));
+        }
+        $this->assertSame(404, $this->browser(new CookieJar())->get("/storage/restaurants/".self::$code[1]."/products/$media->id/$media->file_name")->getStatusCode());
+        $this->assertFileExists(HostedRestaurant::directory(self::$code[0])."/app/public/products/$media->id/$media->file_name");
+        $page = (string) $browser->get('/admin/resturants/'.$fields['resturant_id'])->getBody();
+        $this->assertDoesNotMatchRegularExpression('~/storage/(?!restaurants/)[^"\')]*kofta~', $page);
+    }
+
+    public function test_the_desktop_program_is_set_up_with_the_restaurants_account(): void
+    {
+        $send = fn (string $path, array $body, array $headers = []) => $this->browser(new CookieJar())->post('/api/desktop-sync/v1/'.$path, ['json' => $body, 'headers' => ['Accept' => 'application/json'] + $headers]);
+        $answer = $send('enroll', ['login' => '01000000001', 'password' => 'branch-test-1', 'device_name' => 'كاشير']);
+        $this->assertSame(200, $answer->getStatusCode(), (string) $answer->getBody());
+        $device = json_decode((string) $answer->getBody(), true);
+        $this->assertStringStartsWith(self::$code[0].'.', $device['token']);
+        $this->assertSame([1, 0], [$this->in(0, 'desktop_sync_devices')->count(), DB::table('desktop_sync_devices')->count()]);
+        $headers = fn (string $token) => ['X-GO-ERP-Device' => $device['device']['id'], 'Authorization' => 'Bearer '.$token];
+        $sync = $send('sync', ['want_users' => true, 'want_catalogs' => true], $headers($device['token']));
+        $this->assertSame(200, $sync->getStatusCode(), (string) $sync->getBody());
+        $body = json_decode((string) $sync->getBody(), true);
+        $this->assertNotEmpty($body['users']);
+        $this->assertStringContainsString('فرع الدقي', json_encode($body, JSON_UNESCAPED_UNICODE));
+        $this->assertStringNotContainsString(self::MARK, json_encode($body));
+        // A new owner has no branch yet: the program says what to do first.
+        $early = $send('enroll', ['login' => 'bahr@owner.test', 'password' => self::PASSWORD]);
+        $this->assertSame(403, $early->getStatusCode());
+        $this->assertStringContainsString('ضيف أول فرع', json_decode((string) $early->getBody(), true)['message']);
+        $bare = explode('.', $device['token'])[1];
+        foreach ([$bare, self::$code[1].'.'.$bare, 'nowhere.'.$bare] as $wrong) $this->assertSame(401, $send('sync', [], $headers($wrong))->getStatusCode());
+        // The main site's own accounts are set up as before.
+        $home = json_decode((string) $send('enroll', ['login' => 'main@home.test', 'password' => 'main-owner-pass', 'device_name' => 'x'])->getBody(), true);
+        $this->assertMatchesRegularExpression('/\A[a-f0-9]{64}\z/', $home['token']);
+        $this->assertSame(401, $send('enroll', ['login' => '01000000001', 'password' => 'not-this-one'])->getStatusCode());
+        $this->assertSame(200, $send('release', [], $headers($device['token']))->getStatusCode());
+    }
+
+    public function test_the_main_owner_stops_resumes_renames_and_gives_a_new_password(): void
+    {
+        $id = (int) DB::table('erp_clients')->where('code', self::$code[1])->value('id');
+        $jar = $this->signIn(new CookieJar(), ...self::ACCOUNTS['b']);
+        $browser = $this->browser($jar);
+        $this->submit('main', "/admin/erp-clients/$id/suspend", [], '/admin/erp-clients');
+        $stopped = $browser->get('/admin/dashboard');
+        $this->assertSame(402, $stopped->getStatusCode());
+        $this->assertStringContainsString('الاشتراك متوقف', (string) $stopped->getBody());
+        // The browser is free again: the shared sign-in page opens, and the other restaurant works.
+        $this->assertStringContainsString('data-dashboard-login', (string) $browser->get('/admin/login')->getBody());
+        $this->assertSame(200, $this->page('a', '/admin/setup')->getStatusCode());
+        $this->submit('main', "/admin/erp-clients/$id/resume", [], '/admin/erp-clients');
+        $this->signIn($jar, ...self::ACCOUNTS['b']);
+        $this->assertSame(200, $browser->get('/admin/setup')->getStatusCode());
+
+        $details = array_diff_key($this->form('مطعم البحر الجديد', ''), ['owner_email' => 1, 'password' => 1]);
+        $this->submit('main', "/admin/erp-clients/$id/update", $details, '/admin/erp-clients');
+        $this->assertStringContainsString('مطعم البحر الجديد', (string) $browser->get('/admin/setup')->getBody());
+
+        $this->submit('main', "/admin/erp-clients/$id/password", ['password' => 'another-pass-1'], '/admin/erp-clients');
+        $this->signIn(new CookieJar(), 'bahr@owner.test', self::PASSWORD, $old);
+        $this->assertStringContainsString('data-dashboard-login', $old);
+        $this->signIn(new CookieJar(), 'bahr@owner.test', 'another-pass-1', $new);
+        $this->assertStringContainsString('جهّز مطعمك', $new);
+        // An email that already signs somebody in is refused, and nothing is made.
+        $databases = count(DB::select("SHOW DATABASES LIKE 'goerp\\_%'"));
+        foreach (['main@home.test', 'sharkawy@owner.test'] as $taken)
+            $this->assertStringContainsString('بيدخل بيه حساب تاني', $this->submit('main', '/admin/erp-clients/open', $this->form('تالت', $taken), '/admin/erp-clients'));
+        $this->assertCount($databases, DB::select("SHOW DATABASES LIKE 'goerp\\_%'"));
+        $this->assertSame(2, DB::table('erp_clients')->count());
+    }
+
+    public function test_signing_out_returns_to_the_page_that_serves_everyone(): void
+    {
+        $jar = $this->signIn(new CookieJar(), 'sharkawy@owner.test', self::PASSWORD, $page, ['remember' => 1]);
+        $browser = $this->browser($jar);
+        $this->assertNotNull($jar->getCookieByName(HostedRestaurant::COOKIE)->getExpires());
+        // Already signed in: the sign-in page leads straight back inside.
+        $this->assertStringContainsString('جهّز مطعمك', (string) $browser->get('/admin/login')->getBody() ?: '');
+        $this->assertStringContainsString('data-dashboard-login', (string) $browser->get('/admin/adminLogout')->getBody());
+        $this->assertTrue($jar->getCookieByName(HostedRestaurant::COOKIE)->isExpired());
+        $this->signIn($jar, 'main@home.test', 'main-owner-pass');
+        $this->assertStringContainsString('عملاء GO ERP', (string) $browser->get('/admin/erp-clients')->getBody());
+        // One that was never finished starts again from nothing; a finished one is never touched.
+        $code = self::$code[0];
+        $row = DB::table('erp_clients')->where('code', $code)->first();
+        try { app(HostedRestaurants::class)->prepare($row, 'whatever-1'); $this->fail(); }
+        catch (\Symfony\Component\HttpKernel\Exception\HttpException $error) { $this->assertSame(409, $error->getStatusCode()); }
+        DB::statement('CREATE DATABASE goerp_half'); DB::statement('CREATE TABLE goerp_half.left_over (id INT)');
+        $id = DB::table('erp_clients')->insertGetId(['code' => 'half', 'name' => 'نص', 'domain' => 'half.hosted', 'secret' => encrypt('x'), 'paid_until' => '2099-01-01',
+            'hosted' => true, 'owner_name' => 'أونر', 'owner_email' => 'half@owner.test']);
+        // Someone else's database with that name is never dropped.
+        $this->assertFalse(app(\App\Services\Clients\ClientRegistry::class)->prepare($id, self::PASSWORD));
+        $this->assertNotEmpty(DB::select("SHOW TABLES FROM goerp_half LIKE 'left_over'"));
+        DB::table('erp_clients')->where('id', $id)->update(['hosted_started' => true]);
+        $this->assertTrue(app(\App\Services\Clients\ClientRegistry::class)->prepare($id, self::PASSWORD));
+        $this->assertSame([], DB::select("SHOW TABLES FROM goerp_half LIKE 'left_over'"));
+        $this->signIn(new CookieJar(), 'half@owner.test', self::PASSWORD, $half);
+        $this->assertStringContainsString('جهّز مطعمك', $half);
+    }
+}

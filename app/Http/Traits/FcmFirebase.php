@@ -143,7 +143,7 @@ trait FcmFirebase {
 //     /** Resolve the Kreait Messaging service */
     protected function messaging(): Messaging
     {
-        $path = public_path('firebase_credentials.json');
+        $path = \App\Support\HostedRestaurant::active() ? storage_path('app/firebase_credentials.json') : public_path('firebase_credentials.json');
         // Ensure the file exists there
         $factory = (new Factory())->withServiceAccount($path);
         return $factory->createMessaging();

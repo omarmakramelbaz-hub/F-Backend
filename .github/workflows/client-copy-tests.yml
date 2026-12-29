@@ -12,6 +12,7 @@ on:
       - 'tests/Feature/BlankCopyTest.php'
       - 'tests/Feature/ErpClientsTest.php'
       - 'tests/Feature/ClientChannelsTest.php'
+      - 'tests/Feature/HostedRestaurantsTest.php'
       - '.github/workflows/client-copy-tests.yml'
   workflow_dispatch:
 permissions:
@@ -94,3 +95,66 @@ jobs:
       - name: Fasakhansta's own receipts, stores and stock are unchanged
         if: always()
         run: vendor/bin/phpunit --filter 'ReceiptBranding|DashboardDeviceGate|DashboardBranchStock|DashboardBranchRecipe|DashboardBranchShift|DashboardHomeOverview'
+
+  hosted:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_DATABASE: home_site
+          MARIADB_ROOT_PASSWORD: test-only
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, sqlite3, pdo_sqlite, pdo_mysql, gd, zip
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress --no-scripts --ignore-platform-req=php+ --no-security-blocking
+      - name: Prepare isolated test runtime
+        run: |
+          mkdir -p storage/framework/{cache/data,sessions,views} bootstrap/cache
+          cp .env.example .env
+          php artisan key:generate
+          php artisan jwt:secret --force
+      - name: Restaurants added from the main dashboard, through a real web server
+        env:
+          HOSTED_TEST: '1'
+          HOSTED_TEST_URL: http://127.0.0.1:8123
+          CLIENTS_REGISTRY: 'true'
+          APP_ENV: production
+          APP_DEBUG: 'false'
+          APP_URL: http://127.0.0.1:8123
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_DATABASE: home_site
+          DB_USERNAME: root
+          DB_PASSWORD: test-only
+          # The main site's own accounts: none of them may be seen inside a restaurant.
+          PAYMOB_API_KEY: HOMEONLY-1
+          PAYMOB_HMAC_SECRET: HOMEONLY-2
+          WHATSAPP_APP_SECRET: HOMEONLY-3
+          WHATSAPP_REPLIES_ACCESS_TOKEN: HOMEONLY-4
+          META_COMMENT_AI_API_KEY: HOMEONLY-5
+          MAIL_PASSWORD: HOMEONLY-6
+          PUSHER_APP_SECRET: HOMEONLY-7
+          FACEBOOK_CLIENT_SECRET: HOMEONLY-8
+          AWS_SECRET_ACCESS_KEY: HOMEONLY-9
+        run: |
+          rm -f public/another-restaurant.txt
+          php artisan storage:link
+          export PHP_CLI_SERVER_WORKERS=4
+          (
+            export APP_CONFIG_CACHE=/tmp/site-config.php SESSION_DRIVER=file CACHE_DRIVER=file QUEUE_CONNECTION=database
+            php artisan config:cache
+            php -d max_execution_time=170 -S 127.0.0.1:8123 -t public server.php > /tmp/site.log 2>&1 &
+          )
+          sleep 2
+          vendor/bin/phpunit tests/Feature/HostedRestaurantsTest.php || { tail -c 1500 /tmp/site.log; grep -h 'ERROR' storage/logs/*.log | cut -c1-400 | tail -15; exit 1; }
+          export CACHE_DRIVER=file
+          php artisan restaurants:run migrate
+          php artisan restaurants:run schedule
+          GO_RESTAURANT=nowhere php artisan migrate:status && { echo 'a wrong name must stop the command'; exit 1; } || true

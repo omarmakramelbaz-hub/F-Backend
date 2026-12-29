@@ -43,6 +43,7 @@ Route::post('send_chat_notification', [FcmNotificationsController::class, 'send_
 
     Route::get('/login', [HomeController::class, 'loginPage'])->middleware('adminGuest');
     Route::post('/signin', [HomeController::class, 'signin'])->name('admin.login')->middleware('adminGuest');
+    Route::get('/enter', [HomeController::class, 'enterRestaurant'])->name('admin.enter');
 
     Route::group([ 'middleware' => 'IsAdmin'], function () {
         Route::get('dashboard-inbox/notifications', [\App\Http\Controllers\Dashboard\DashboardInboxController::class, 'notifications'])->name('dashboard-inbox.notifications');
@@ -102,7 +103,8 @@ Route::post('send_chat_notification', [FcmNotificationsController::class, 'send_
             $page = \App\Http\Controllers\Dashboard\ErpClientsController::class;
             Route::get('/', [$page, 'index'])->name('index');
             Route::post('/', [$page, 'store'])->name('store');
-            foreach (['update', 'suspend', 'resume', 'renew', 'relink', 'deliver'] as $action)
+            Route::post('/open', [$page, 'open'])->middleware('throttle:10,1')->name('open');
+            foreach (['update', 'suspend', 'resume', 'renew', 'relink', 'deliver', 'prepare', 'password'] as $action)
                 Route::post('/{client}/'.$action, [$page, $action])->whereNumber('client')->name($action);
         });
         // Another restaurant's owner: the first steps, and the restaurant's own WhatsApp and pages.

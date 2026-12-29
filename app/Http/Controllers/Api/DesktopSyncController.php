@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\Clients\HostedRestaurants;
 use App\Services\Dashboard\OperatingDay;
 use App\Services\DesktopSync\DesktopSyncDevices;
 use App\Services\DesktopSync\DesktopSyncOperations;
 use App\Services\DesktopSync\DesktopSyncState;
+use App\Support\HostedRestaurant;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /** The GO ERP desktop app: set a device up once, then send its operations and fetch updates every 30 seconds. */
 class DesktopSyncController extends Controller
@@ -19,8 +22,19 @@ class DesktopSyncController extends Controller
             'device_name' => 'nullable|string|max:100', 'branches' => 'nullable|array|max:200',
             'branches.*' => ['string', 'regex:/^(f|gs):[1-9][0-9]{0,18}$/D'],
         ]);
-        return response()->json($devices->enroll($values['login'], $values['password'], $values['device_name'] ?? '',
-            $values['branches'] ?? null))->header('Cache-Control', 'no-store');
+        $enroll = fn (DesktopSyncDevices $devices) => $devices->enroll($values['login'], $values['password'],
+            $values['device_name'] ?? '', $values['branches'] ?? null);
+        try {
+            $result = $enroll($devices);
+        } catch (HttpException $error) {
+            // Not an account of ours: one of a restaurant whose dashboard opens from this same site.
+            $account = $error->getStatusCode() === 401 ? app(HostedRestaurants::class)->find($values['login'], $values['password']) : null;
+            if ($account === null) throw $error;
+            $result = HostedRestaurant::within($account[0], fn () => $enroll(app(DesktopSyncDevices::class)));
+            // The key names the restaurant, so everything the device sends later reaches it (HostedRestaurant::fromRequest).
+            if (isset($result['token'])) $result['token'] = $account[0].'.'.$result['token'];
+        }
+        return response()->json($result)->header('Cache-Control', 'no-store');
     }
 
     /**

@@ -34,6 +34,8 @@ class ClientRegistry
             $row->days_left = (int) today('Africa/Cairo')->diffInDays(Carbon::parse($row->paid_until, 'Africa/Cairo'), false);
             $row->stopped = $row->status === 'suspended' || $row->days_left < -(int) $row->grace_days;
             $row->delivered = (int) $row->delivered_revision === (int) $row->revision;
+            $row->hosted = (bool) ($row->hosted ?? false);
+            $row->preparing = $row->hosted && $row->hosted_ready_at === null;
             return $row;
         })->all();
     }
@@ -49,6 +51,44 @@ class ClientRegistry
             $this->record($id, $actor, 'created');
         });
         return $secret;
+    }
+
+    /**
+     * A restaurant whose dashboard opens from this site: an empty one of its own, ready as soon as this returns. One
+     * that could not be prepared stays on the page, to be started again.
+     */
+    public function open(array $data, string $ownerEmail, string $password, int $actor): bool
+    {
+        $code = app(HostedRestaurants::class)->newCode();
+        $this->create($data + ['code' => $code, 'domain' => $code.HostedRestaurants::NO_DOMAIN, 'hosted' => true, 'owner_email' => $ownerEmail], $actor);
+        return $this->prepare((int) DB::table('erp_clients')->where('code', $code)->value('id'), $password);
+    }
+
+    public function prepare(int $id, string $password): bool
+    {
+        $row = $this->hosted($id);
+        try {
+            app(HostedRestaurants::class)->prepare($row, $password);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $error) {
+            throw $error;
+        } catch (\Throwable $error) {
+            report($error);
+            return false;
+        }
+        return $this->deliver($id);
+    }
+
+    public function resetOwner(int $id, string $password, int $actor): void
+    {
+        app(HostedRestaurants::class)->resetOwner($this->hosted($id), $password);
+        $this->record($id, $actor, 'owner_password');
+    }
+
+    private function hosted(int $id): object
+    {
+        $row = DB::table('erp_clients')->where('id', $id)->first();
+        abort_unless($row && ($row->hosted ?? false), 404);
+        return $row;
     }
 
     public function update(int $id, array $data, int $actor): void
@@ -100,6 +140,7 @@ class ClientRegistry
             DB::table('erp_clients')->where('id', $id)->update(['last_issued_at' => $row->last_issued_at]);
             return $row;
         });
+        if ($row->hosted ?? false) return $this->keepHere($row);
         $error = null;
         try {
             $secret = Crypt::decryptString($row->secret);
@@ -124,6 +165,24 @@ class ClientRegistry
         }
         // A change saved while this message was on its way still waits for its own message.
         DB::table('erp_clients')->where('id', $id)->where('delivered_revision', '<=', $row->revision)
+            ->update(['delivered_revision' => $row->revision, 'delivered_at' => now('UTC'), 'delivery_error' => null]);
+        return true;
+    }
+
+    /** A restaurant hosted here needs no message: its name and subscription are written beside its files. */
+    private function keepHere(object $row): bool
+    {
+        if ($row->hosted_ready_at === null) return false;
+        try {
+            app(HostedRestaurants::class)->refresh($row);
+            (new ClientSubscription(\App\Support\HostedRestaurant::directory($row->code).'/app/private/client'))
+                ->keep($row->status, $row->paid_until, (int) $row->grace_days, (int) $row->last_issued_at);
+        } catch (\Throwable $failure) {
+            report($failure);
+            DB::table('erp_clients')->where('id', $row->id)->update(['delivery_error' => 'failed']);
+            return false;
+        }
+        DB::table('erp_clients')->where('id', $row->id)->where('delivered_revision', '<=', $row->revision)
             ->update(['delivered_revision' => $row->revision, 'delivered_at' => now('UTC'), 'delivery_error' => null]);
         return true;
     }

@@ -21,6 +21,12 @@ class VerifyCsrfToken extends Middleware
      * A sign-in from a sign-in page that is no longer current (its session ended meanwhile) opens the sign-in page
      * again, with a word on why, instead of the bare «419 PAGE EXPIRED»: nothing was done, and signing in again works.
      */
+    public function __construct(\Illuminate\Contracts\Foundation\Application $app, \Illuminate\Contracts\Encryption\Encrypter $encrypter)
+    {
+        // The token's cookie is written with the key of every other cookie (EncryptCookies).
+        parent::__construct($app, \App\Support\HostedRestaurant::active() ? \App\Support\HostedRestaurant::cookieEncrypter() : $encrypter);
+    }
+
     public function handle($request, Closure $next)
     {
         try {

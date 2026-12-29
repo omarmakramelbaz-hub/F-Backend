@@ -32,6 +32,8 @@ class GuestAdmin
            
             // return redirect(url('/admin/dashboard'));
         }else{
+            // Already inside a hosted restaurant: its own dashboard answers, or sends back here once its session ended.
+            if ($request->isMethod('GET') && \App\Support\HostedRestaurant::fromCookie($request) !== null) return redirect('admin/dashboard');
             return $next($request);
         }
     }

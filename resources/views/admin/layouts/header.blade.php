@@ -86,7 +86,7 @@
         }
 
   .jstree-icon.jstree-themeicon {
-    background-image: url('{{ asset("storage/" . app(App\Models\GeneralSettings::class)->favicon) }}') !important;
+    background-image: url('{{ url("storage/" . app(App\Models\GeneralSettings::class)->favicon) }}') !important;
     background-repeat: no-repeat !important;
     background-position: center !important;
     background-size: contain !important;

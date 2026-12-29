@@ -26,6 +26,12 @@ class MediaThumbController extends Controller
         return response()->file($target, ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=2592000']);
     }
 
+    public function restaurant(string $restaurant, string $box, string $disk, string $id, string $name)
+    {
+        abort_unless(\App\Support\HostedRestaurant::code() === $restaurant, 404);
+        return $this->show($box, $disk, $id, $name);
+    }
+
     private function make(string $source, string $target, int $box): bool
     {
         if (! function_exists('imagewebp')) return false;
