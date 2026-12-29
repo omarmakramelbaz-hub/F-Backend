@@ -25,6 +25,10 @@ final class HostedRestaurant
     /** The environment value that makes an artisan command work for one restaurant. */
     public const ENVIRONMENT = 'GO_RESTAURANT';
     public const CODE = '[a-z][a-z0-9-]{1,38}[a-z0-9]';
+    /** Its public address on this site is /r/<code>: the website, the chat menus, and Meta's messages for it. */
+    public const ADDRESS = 'r';
+    /** What opens there. Everything else under /r/ is no page at all. */
+    private const PUBLIC_PATHS = '(?:shop(?:/.*)?|m/.+|privacy-policy\.html|api/whatsapp/webhook|api/meta/messaging/.+)';
 
     /** Configuration that describes how the program runs, not whose accounts it uses. Any other file starts empty. */
     private const SHARED = ['app', 'auth', 'cache', 'charts', 'ckeditor', 'client', 'cors', 'database', 'filesystems', 'hashing', 'jwt',
@@ -43,6 +47,24 @@ final class HostedRestaurant
     public static function active(): bool
     {
         return self::code() !== null;
+    }
+
+    /** This request came through the restaurant's public address, not through its dashboard. */
+    public static function visited(): bool
+    {
+        return self::active() && config('client.visited') === true;
+    }
+
+    /** The path the web server knows for a path of the restaurant: its public pages go under /r/<code>, photos under its own folder. */
+    public static function outsidePath(string $path, $route = null): string
+    {
+        $code = self::code();
+        if ($code === null) return $path;
+        if (strncmp($path, '/storage/', 9) === 0)
+            return strncmp($path, '/storage/restaurants/', 21) === 0 ? $path : '/storage/restaurants/'.$code.substr($path, 8);
+        // The dashboard's scripts build addresses on url('/'), so there only the route named «home» means the website.
+        $home = $path === '/' && (self::visited() || ($route instanceof \Illuminate\Routing\Route && $route->getName() === 'home'));
+        return $home || preg_match('~\A/'.self::PUBLIC_PATHS.'\z~', $path) ? rtrim('/'.self::ADDRESS.'/'.$code.$path, '/') : $path;
     }
 
     public static function valid(?string $code): bool
@@ -85,12 +107,14 @@ final class HostedRestaurant
     }
 
     /**
-     * The restaurant a request belongs to. Only the dashboard follows the cookie: the website, the apps and every
-     * notice from Meta or the payment company always reach Fasakhansta's own site. The sign-in page is shared.
+     * The restaurant a request belongs to. An address under /r/<code> names it, whoever is signed in. Only the dashboard
+     * follows the cookie: any other page, the apps and the notices sent to the main addresses always reach Fasakhansta's
+     * own site. The sign-in page is shared.
      */
     public static function fromRequest($request): ?string
     {
         $path = trim($request->path(), '/');
+        if (($visited = self::visitedCode($path)) !== null) return self::profile($visited) !== null ? $visited : null;
         if (preg_match('~\Astorage/restaurants/('.self::CODE.')/thumbs/~', $path, $match)) return $match[1];
         if (preg_match('~\Aapi/desktop-sync/v1/(?:sync|release)\z~', $path)) {
             // The desktop program's key names its restaurant: "<code>.<key>".
@@ -102,6 +126,28 @@ final class HostedRestaurant
         if (in_array($path, ['admin/login', 'admin/signin'], true)) return null;
         if (!preg_match('~\A(?:admin(?:/|\z)|change-language/|generate-qr/|download-daily-report-pdf\z|broadcasting/auth\z)~', $path)) return null;
         return self::fromCookie($request);
+    }
+
+    private static function visitedCode(string $path): ?string
+    {
+        return preg_match('~\A'.self::ADDRESS.'/('.self::CODE.')(?:/'.self::PUBLIC_PATHS.')?\z~', $path, $match) ? $match[1] : null;
+    }
+
+    /** From here on the request reads as if the restaurant had a site of its own: /r/<code>/shop/quote is /shop/quote. */
+    public static function visit(Application $app, $request): void
+    {
+        $code = self::code();
+        if ($code === null || self::visitedCode(trim($request->path(), '/')) !== $code) return;
+        $address = preg_replace('~\A((?:https?://[^/]+)?(?:/public)?)/'.self::ADDRESS.'/'.$code.'(?=[/?]|\z)/?~', '$1/', (string) $request->server->get('REQUEST_URI'), 1);
+        $request->server->set('REQUEST_URI', $address);
+        (function () { $this->requestUri = $this->pathInfo = $this->baseUrl = $this->basePath = null; })
+            ->bindTo($request, \Symfony\Component\HttpFoundation\Request::class)();
+        $app['config']->set([
+            'client.visited' => true,
+            // A visitor's cookies stay under this address: the main site's cart and anybody's dashboard keep theirs.
+            'session.cookie' => 'go_restaurant_site',
+            'session.path' => '/'.self::ADDRESS.'/'.$code,
+        ]);
     }
 
     public static function fromCookie($request): ?string

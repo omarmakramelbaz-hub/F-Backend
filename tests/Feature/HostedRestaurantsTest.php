@@ -163,8 +163,10 @@ class HostedRestaurantsTest extends TestCase
         $signedOut($with('a', self::$code[1].'.'.explode('.', $value('a'))[1])); // B's name with A's signature
         // The register of restaurants does not exist inside one.
         $this->assertSame(404, $this->page('a', '/admin/erp-clients')->getStatusCode());
-        foreach (['/admin/channels', '/admin/site', '/admin/assistant', '/admin/env-setting', '/admin/go-stores'] as $closed)
+        foreach (['/admin/env-setting', '/admin/go-stores'] as $closed)
             $this->assertSame(404, $this->page('a', $closed)->getStatusCode(), $closed);
+        foreach (['/admin/channels', '/admin/site', '/admin/assistant'] as $own)
+            $this->assertSame(200, $this->page('a', $own)->getStatusCode(), $own);
         // The website and the apps' addresses stay the main site's, whoever is signed in.
         $this->assertStringNotContainsString('مطعم الشرقاوي', (string) $this->page('a', '/')->getBody());
         // The pass from the sign-in page works once: opening its address again leads to the dashboard's own check.
@@ -173,7 +175,7 @@ class HostedRestaurantsTest extends TestCase
 
     public function test_every_page_of_a_restaurant_opens_without_a_trace_of_the_main_site(): void
     {
-        $failed = []; $leaked = []; $dead = []; $opened = 0;
+        $failed = []; $leaked = []; $opened = 0;
         foreach (Route::getRoutes() as $route) {
             $uri = $route->uri();
             if (!in_array('GET', $route->methods(), true) || strpos($uri, '{') !== false || strpos($uri, 'admin/') !== 0
@@ -184,15 +186,13 @@ class HostedRestaurantsTest extends TestCase
             if (preg_match('/.{0,60}(?:'.self::MARK.'|01285545554).{0,60}/u', $html, $found)) $leaked[] = $uri.' => '.$found[0];
             if ($answer->getStatusCode() !== 200) continue;
             $opened++;
-            if (preg_match_all('~href="[^"]*/admin/((?:channels|site|assistant)(?:[/?"][^"]*)?)"?~', $html, $links)) foreach ($links[1] as $link) $dead[$link] = $uri;
         }
         // The same addresses do not open on Fasakhansta's own site either (BlankCopyTest::CLOSED_EVERYWHERE).
         $known = ['admin/admins', 'admin/subscribers/create', 'admin/show-all-mails', 'admin/reports/packages/export/excel',
             'admin/reports/tickets/export/excel', 'admin/reports/valet-trackers/export/excel', 'admin/desktop-dashboard/session', 'admin/desktop-dashboard/workspace/challenge', 'admin/desktop-dashboard/workspace/local-session', 'admin/dashboard-inbox/support'];
-        fwrite(STDERR, "\nOpened $opened\nFAILED ".implode("\n", $failed)."\nLEAKED ".implode("\n", $leaked)."\nDEAD ".json_encode($dead)."\n");
+        fwrite(STDERR, "\nOpened $opened\nFAILED ".implode("\n", $failed)."\nLEAKED ".implode("\n", $leaked)."\n");
         $this->assertSame([], array_values(array_filter($failed, fn ($page) => !in_array(strtok($page, ' '), $known, true))));
         $this->assertSame([], $leaked);
-        $this->assertSame([], $dead);
         $this->assertGreaterThan(60, $opened);
     }
 
@@ -236,6 +236,132 @@ class HostedRestaurantsTest extends TestCase
         $this->assertFileExists(HostedRestaurant::directory(self::$code[0])."/app/public/products/$media->id/$media->file_name");
         $page = (string) $browser->get('/admin/resturants/'.$fields['resturant_id'])->getBody();
         $this->assertDoesNotMatchRegularExpression('~/storage/(?!restaurants/)[^"\')]*kofta~', $page);
+    }
+
+    private function address(int $n, string $path = ''): string
+    {
+        return '/r/'.self::$code[$n].$path;
+    }
+
+    /** Reads a page and sends JSON as the website's own script does. */
+    private function visitor(CookieJar $jar, string $page): \Closure
+    {
+        $browser = $this->browser($jar);
+        $token = $this->token($browser, $page);
+        return function (string $path, array $body) use ($browser, $token) {
+            $answer = $browser->post($path, ['json' => $body, 'headers' => ['X-CSRF-TOKEN' => $token, 'Accept' => 'application/json']]);
+            return [$answer->getStatusCode(), json_decode((string) $answer->getBody(), true) ?? (string) $answer->getBody()];
+        };
+    }
+
+    public function test_a_customer_orders_from_the_website_of_one_restaurant(): void
+    {
+        $guest = $this->browser(new CookieJar());
+        foreach ([0, 1] as $n) $this->assertSame(404, $guest->get($this->address($n))->getStatusCode());
+        foreach (['/r/nowhere', $this->address(0, '/admin/setup'), $this->address(0, '/products'), $this->address(0, '/api/desktop-sync/v1/sync')] as $none)
+            $this->assertSame(404, $guest->get($none)->getStatusCode(), $none);
+        $branch = (int) $this->in(0, 'resturants')->value('id');
+        $this->submit('a', '/admin/site/branches/'.$branch, ['lat' => '30.0384', 'lng' => '31.2109', 'radius' => 5, 'km_price' => 10], '/admin/site');
+        $this->submit('a', '/admin/site', ['headline' => 'على الفحم', 'color' => '#7c2d12', 'open' => 1], '/admin/site');
+        $this->assertStringContainsString($this->address(0).'"', (string) $this->page('a', '/admin/site')->getBody());
+
+        // The main owner's own browser looks at it: what it sees is the restaurant, and its sign-in stays.
+        $jar = $this->jar('main');
+        $home = (string) $this->browser($jar)->get($this->address(0))->getBody();
+        $this->assertStringContainsString('على الفحم', $home);
+        $this->assertStringContainsString('مطعم الشرقاوي', $home);
+        $this->assertStringNotContainsString(self::MARK, $home);
+        $this->assertStringContainsString($this->address(0, '/shop/quote').'"', str_replace('\\/', '/', $home));
+        $this->assertSame($this->address(0), $jar->getCookieByName('go_restaurant_site')->getPath());
+        $this->assertStringContainsString('عملاء GO ERP', (string) $this->page('main', '/admin/erp-clients')->getBody());
+        // A restaurant's owner stays inside too.
+        $this->browser($this->jar('a'))->get($this->address(0));
+        $this->assertSame(200, $this->page('a', '/admin/setup')->getStatusCode());
+        $this->assertSame(404, $guest->get($this->address(1))->getStatusCode());
+        $script = $guest->get($this->address(0, '/shop/site.js'));
+        $this->assertSame(200, $script->getStatusCode());
+        $this->assertStringContainsString("'".self::$code[0].'.web.cart', (string) $script->getBody());
+        $this->assertSame(200, $guest->get($this->address(0, '/privacy-policy.html'))->getStatusCode());
+
+        $before = $this->homeRows();
+        $send = $this->visitor($customer = new CookieJar(), $this->address(0));
+        $place = ['customer_name' => 'سارة علي', 'customer_phone' => '01112345678', 'area' => 'المهندسين', 'address' => 'شارع جامعة الدول، عمارة 5',
+            'latitude' => 30.05, 'longitude' => 31.2, 'location_confirmed' => true];
+        [$status, $found] = $send($this->address(0, '/shop/branches'), $place);
+        $this->assertSame([200, 'فرع الدقي'], [$status, $found['branches'][0]['name'] ?? null], json_encode($found, JSON_UNESCAPED_UNICODE));
+        $menu = json_decode((string) $this->browser($customer)->get($this->address(0, '/shop/catalog').'?branch_id='.$branch)->getBody(), true);
+        $this->assertCount(1, $menu['products']);
+        $this->assertStringContainsString('/storage/restaurants/'.self::$code[0].'/', $menu['products'][0]['image_url']);
+        [$status, $quote] = $send($this->address(0, '/shop/quote'), $place + ['branch_id' => $branch,
+            'items' => [['product_id' => $menu['products'][0]['id'], 'quantity' => '2', 'quantity_mode' => 'piece']]]);
+        $this->assertSame([200, '200.00'], [$status, $quote['summary']['subtotal'] ?? null], json_encode($quote, JSON_UNESCAPED_UNICODE));
+        [$status, $order] = $send($this->address(0, '/shop/checkout'), ['token' => $quote['token'], 'idempotency_key' => '00000000-0000-4000-8000-000000000014']);
+        $this->assertSame(200, $status, json_encode($order, JSON_UNESCAPED_UNICODE));
+        $this->assertSame([1, 0], [$this->in(0, 'web_storefront_orders')->count(), $this->in(1, 'web_storefront_orders')->count()]);
+        $this->assertSame($before, $this->homeRows());
+
+        // The menu link of a chat opens at its own restaurant only.
+        $link = str_repeat('a', 40);
+        $this->in(0, 'chat_menu_links')->insert(['token_hash' => hash('sha256', $link), 'channel' => 'whatsapp', 'conversation_id' => 1, 'actor_id' => 1,
+            'expires_at' => now()->addDay(), 'created_at' => now(), 'updated_at' => now()]);
+        $page = $guest->get($this->address(0, '/m/'.$link));
+        $this->assertSame(200, $page->getStatusCode());
+        $this->assertStringContainsString('منيو مطعم الشرقاوي', (string) $page->getBody());
+        $this->assertStringContainsString($this->address(0, '/m/'.$link.'/menu'), str_replace('\\/', '/', (string) $page->getBody()));
+        $this->assertSame(200, $guest->get($this->address(0, '/m/'.$link.'/menu').'?branch='.$branch)->getStatusCode());
+        foreach (['/m/'.$link, $this->address(1, '/m/'.$link)] as $elsewhere) $this->assertSame(404, $guest->get($elsewhere)->getStatusCode(), $elsewhere);
+        $this->in(0, 'chat_menu_links')->delete();
+    }
+
+    /** Meta sends each restaurant's messages to that restaurant's own address, signed with its own secret. */
+    public function test_a_message_reaches_only_the_restaurant_it_was_sent_to(): void
+    {
+        $secret = str_repeat('ab', 16); $asked = [];
+        HostedRestaurant::within(self::$code[0], function () use ($secret, &$asked) {
+            config(['app.url' => 'https://main.example.com']);
+            \Illuminate\Support\Facades\Http::fake(function ($request) use (&$asked) {
+                if ($request->method() === 'POST') { $asked[] = $request->data(); return \Illuminate\Support\Facades\Http::response(['success' => true]); }
+                if (str_contains($request->url(), 'debug_token')) return \Illuminate\Support\Facades\Http::response(['data' => ['is_valid' => true, 'app_id' => '700700700',
+                    'expires_at' => 0, 'scopes' => ['whatsapp_business_management', 'whatsapp_business_messaging']]]);
+                return \Illuminate\Support\Facades\Http::response(['data' => [['id' => '222000222', 'display_phone_number' => '+20 100 000 0001', 'verified_name' => 'Sharkawy', 'status' => 'CONNECTED']]]);
+            });
+            $channels = app(\App\Services\Clients\ClientChannels::class);
+            $channels->connect('700700700', $secret, 'test-permanent-token-of-the-restaurant', '111000111');
+            $channels->activate('111000111:222000222', []);
+        });
+        $this->assertSame('https://main.example.com'.$this->address(0, '/api/whatsapp/webhook'), $asked[0]['callback_url']);
+        $guest = $this->browser(new CookieJar());
+        $challenge = '?hub.mode=subscribe&hub.verify_token='.$asked[0]['verify_token'].'&hub.challenge=12345';
+        $this->assertSame('12345', (string) $guest->get($this->address(0, '/api/whatsapp/webhook').$challenge)->getBody());
+        foreach (['/api/whatsapp/webhook', $this->address(1, '/api/whatsapp/webhook')] as $elsewhere)
+            $this->assertGreaterThanOrEqual(400, $guest->get($elsewhere.$challenge)->getStatusCode());
+
+        $body = json_encode(['object' => 'whatsapp_business_account', 'entry' => [['id' => '111000111', 'changes' => [['field' => 'messages', 'value' => [
+            'messaging_product' => 'whatsapp', 'metadata' => ['display_phone_number' => '201000000001', 'phone_number_id' => '222000222'],
+            'contacts' => [['profile' => ['name' => 'عميل'], 'wa_id' => '201111111111']],
+            'messages' => [['from' => '201111111111', 'id' => 'wamid.dGVzdA==', 'timestamp' => (string) time(), 'type' => 'text', 'text' => ['body' => 'عايز أطلب كفتة']]]]]]]]]);
+        $post = fn (string $path, string $key) => $guest->post($path, ['body' => $body, 'headers' => ['Content-Type' => 'application/json',
+            'X-Hub-Signature-256' => 'sha256='.hash_hmac('sha256', $body, $key)]])->getStatusCode();
+        $before = $this->homeRows();
+        $this->assertSame(403, $post($this->address(0, '/api/whatsapp/webhook'), str_repeat('cd', 16)));
+        $this->assertSame(200, $post($this->address(0, '/api/whatsapp/webhook'), $secret));
+        foreach (['/api/whatsapp/webhook', $this->address(1, '/api/whatsapp/webhook')] as $elsewhere) $this->assertGreaterThanOrEqual(400, $post($elsewhere, $secret));
+        $this->assertSame([1, 0], [$this->in(0, 'whatsapp_webhook_events')->count(), $this->in(1, 'whatsapp_webhook_events')->count()]);
+        $this->assertSame($before, $this->homeRows());
+        // Its every-minute work puts the message in the restaurant's own inbox.
+        HostedRestaurant::within(self::$code[0], fn () => $this->assertSame(0, \Illuminate\Support\Facades\Artisan::call('whatsapp:consume-inbox'), \Illuminate\Support\Facades\Artisan::output()));
+        $chat = $this->in(0, 'whatsapp_inbox_conversations')->value('id');
+        $this->assertNotNull($chat);
+        $this->assertStringContainsString('عايز أطلب كفتة', json_encode(json_decode((string) $this->page('a', '/admin/whatsapp/conversations/'.$chat.'/messages')->getBody(), true), JSON_UNESCAPED_UNICODE));
+        // Stopped: the message is still kept for the day it is resumed, and the website closes.
+        $client = DB::table('erp_clients')->where('code', self::$code[0])->value('id');
+        $this->submit('main', "/admin/erp-clients/$client/suspend", [], '/admin/erp-clients');
+        $this->assertSame(402, $guest->get($this->address(0))->getStatusCode());
+        $this->assertSame(200, $post($this->address(0, '/api/whatsapp/webhook'), $secret));
+        $this->submit('main', "/admin/erp-clients/$client/resume", [], '/admin/erp-clients');
+        $this->assertSame(200, $guest->get($this->address(0))->getStatusCode());
+        // The visitor's address changes nothing for the restaurant's own owner.
+        $this->assertSame(200, $this->page('a', '/admin/channels')->getStatusCode());
     }
 
     public function test_the_desktop_program_is_set_up_with_the_restaurants_account(): void

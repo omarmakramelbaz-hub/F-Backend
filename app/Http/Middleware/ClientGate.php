@@ -26,13 +26,14 @@ class ClientGate
         'get/charging/wallet', 'resturant-reports', 'coupon_wheels', 'fcm_notifications', 'bulk-notifications', 'banners', 'slidears',
         'advertising', 'advertisings', 'features', 'question_answers', 'contacts', 'complaints', 'chat', 'env-setting', 'delegate_map', 'choose_type'];
 
-    /** Not opened yet for a restaurant hosted on the main site: they need an address of the restaurant's own. */
-    private const NEEDS_OWN_ADDRESS = ['channels', 'site', 'assistant', 'meta/connection'];
-
     public function handle($request, Closure $next)
     {
         if (!HostedRestaurant::active()) return $this->answer($request, $next);
-        foreach (self::NEEDS_OWN_ADDRESS as $page) abort_if($request->is('admin/'.$page, 'admin/'.$page.'/*'), 404);
+        // A visitor of its website is no dashboard user: nothing of the browser's sign-in changes.
+        if (HostedRestaurant::visited()) {
+            abort_if($request->is('/') && !app(ClientSubscription::class)->blocked() && !app(ClientSite::class)->open(), 404);
+            return $this->answer($request, $next);
+        }
         $response = $this->answer($request, $next);
         // Signed out, or stopped: the browser leaves the restaurant and the shared sign-in page opens for anyone.
         $login = $response->isRedirection() && preg_match('~/admin/login(?:\?|\z)~', (string) $response->headers->get('Location'));

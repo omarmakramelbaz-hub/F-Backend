@@ -75,7 +75,7 @@ class ChatMenu extends WebStorefront
         if (!Client::isHome()) {
             // The links page is Fasakhansta's own; another restaurant sends its website.
             abort_unless(app(\App\Services\Clients\ClientSite::class)->open(), 409, 'افتح موقع العملاء من «موقع العملاء» الأول، وبعدها ابعت الرابط.');
-            $url = url('/'); $title = 'أهلًا بحضرتك في '.Client::name('ar').' 🍽️'; $button = 'افتح الموقع';
+            $url = route('home'); $title = 'أهلًا بحضرتك في '.Client::name('ar').' 🍽️'; $button = 'افتح الموقع';
             $subtitle = 'المنيو، لوكيشن الفروع وأرقامها.';
             $text = $title."\n\nكل المعلومات اللي محتاجها على موقعنا:\n🛒 المنيو والطلب أونلاين\n📍 لوكيشن الفروع وأرقامها";
         }

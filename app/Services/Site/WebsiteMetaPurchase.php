@@ -91,7 +91,7 @@ class WebsiteMetaPurchase
         return [
             'event_name' => 'Purchase', 'event_time' => $eventTime,
             'event_id' => 'website_purchase_ticket_'.$ticketId,
-            'action_source' => 'website', 'event_source_url' => \App\Support\Client::isHome() ? 'https://faskhansta.com/' : url('/').'/',
+            'action_source' => 'website', 'event_source_url' => \App\Support\Client::isHome() ? 'https://faskhansta.com/' : route('home').'/',
             'user_data' => $user,
             'custom_data' => ['currency' => 'EGP', 'value' => round($total, 2), 'order_id' => 'WEB-'.$ticketId],
         ];

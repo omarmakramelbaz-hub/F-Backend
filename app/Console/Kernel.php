@@ -49,14 +49,21 @@ class Kernel extends ConsoleKernel
 
     protected function schedule(Schedule $schedule)
     {
-        // A restaurant hosted on the main site: what its dashboard itself needs. Its messages, website and payments are
-        // not connected from here, so their commands would only load the server.
+        // A restaurant hosted on the main site: what its dashboard needs, and its messages once its owner connected them.
         if (\App\Support\HostedRestaurant::active()) {
             if (app(\App\Services\Clients\ClientSubscription::class)->blocked()) return;
             $schedule->command('order-board:advance')->everyMinute();
             $schedule->command('notify:open_close_resturant')->everyMinute();
             $schedule->command('crm:customers-sync')->everyFiveMinutes();
             $schedule->command('branch-stock:notify-minimum')->everyFiveMinutes();
+            if (!app(\App\Services\Clients\ClientChannels::class)->connected()) return;
+            $schedule->command('whatsapp:consume-inbox')->everyMinute();
+            $schedule->command('meta:process-messages')->everyMinute();
+            $schedule->command('crm:whatsapp-process')->everyMinute();
+            if (app(\App\Services\Clients\ClientSite::class)->automaticMenu()) $schedule->command('chat-menu:auto-send')->everyMinute();
+            $schedule->command('chat-menu:dispatch-orders')->everyMinute();
+            $schedule->command('inbox:mark-answered')->everyMinute();
+            $schedule->command('whatsapp:check-connection')->everyTenMinutes();
             return;
         }
         // A client whose subscription stopped: only its payments are still settled, nothing is sent to anyone.
@@ -69,6 +76,7 @@ class Kernel extends ConsoleKernel
         $apps = \App\Support\Client::isHome();
         // Fasakhansta's server reads the received WhatsApp messages with its own timer.
         if (!$apps) $schedule->command('whatsapp:consume-inbox')->everyMinute()->withoutOverlapping(5);
+        if (!$apps && app(\App\Services\Clients\ClientChannels::class)->connected()) $schedule->command('meta:process-messages')->everyMinute()->withoutOverlapping(5);
         // The central server owns provider dispatch, attendance automation and releases.
         if (config('desktop_dashboard.local')) return;
         // Server load (Hostinger CPU limit): jobs that need no minute precision run every five minutes.

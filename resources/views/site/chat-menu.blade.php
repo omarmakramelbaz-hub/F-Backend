@@ -161,7 +161,7 @@ function showCheckout(){
   [['customer_name','الاسم','text','name'],['customer_phone','رقم الموبايل','tel','tel'],['area','المنطقة','text',''],['address','العنوان بالتفصيل (الشارع، رقم العمارة، الدور)','text','street-address'],['notes','ملاحظات (اختياري)','textarea','']].forEach(function(f){
     var lab=el('label','',f[1]);lab.htmlFor='f-'+f[0];var inp=el(f[2]==='textarea'?'textarea':'input');inp.id='f-'+f[0];inp.name=f[0];if(f[2]!=='textarea')inp.type=f[2];if(f[3])inp.autocomplete=f[3];
     if(f[0]==='customer_phone'){inp.inputMode='tel';inp.dir='ltr';inp.placeholder='01xxxxxxxxx';}
-    try{var saved=localStorage.getItem('chatmenu.'+f[0]);if(saved&&f[0]!=='notes')inp.value=saved;}catch(e){}
+    try{var saved=localStorage.getItem('{{ \App\Support\Client::isHome() ? '' : \App\Support\Client::code().'.' }}chatmenu.'+f[0]);if(saved&&f[0]!=='notes')inp.value=saved;}catch(e){}
     form.appendChild(lab);form.appendChild(inp);});
   // Exact delivery point from the phone's GPS: the branch then gets the right location and delivery fee.
   var loc=el('button','loc','');loc.type='button';
@@ -190,7 +190,7 @@ function showCheckout(){
     if(v.area.length<2)return err.textContent='اكتب المنطقة.';if(v.address.length<8)return err.textContent='اكتب العنوان بالتفصيل.';
     if(!state.loc){err.textContent='اضغط «📍 حدد موقعي على الخريطة» الأول، الطلب مش هيتبعت من غير موقعك.';loc.scrollIntoView({block:'center',behavior:'smooth'});return;}
     if(state.tooFar){err.textContent=feeHint.textContent;return;}
-    try{['customer_name','customer_phone','area','address'].forEach(function(n){localStorage.setItem('chatmenu.'+n,v[n]);});}catch(e){}
+    try{['customer_name','customer_phone','area','address'].forEach(function(n){localStorage.setItem('{{ \App\Support\Client::isHome() ? '' : \App\Support\Client::code().'.' }}chatmenu.'+n,v[n]);});}catch(e){}
     send.disabled=true;send.textContent='جاري الإرسال…';
     if(state.loc){v.latitude=state.loc.latitude;v.longitude=state.loc.longitude;}
     v.branch=state.branch.id;v.items=lines().map(function(l){return {product_id:l.p.id,option_id:l.opt,quantity:String(l.qty)};});
