@@ -513,6 +513,8 @@
     }
     // The customer's address opens the map from the branch (order-route-map.js).
     function routeButton(ticket, label, holder) {
+        // A page saved before the map existed keeps the address as plain text.
+        if (!urls.route || !label) { var plain = holder || element('span', 'ph-ticket-address'); plain.textContent = label || ''; plain.title = label || ''; return plain; }
         var control = element('button', (holder ? '' : 'ph-ticket-address ') + 'order-route-open', label); control.type = 'button';
         control.title = ticket.address || label; control.dataset.orderRoute = urls.route.replace(/\/0\/route$/, '/' + ticket.id + '/route'); control.setAttribute('aria-haspopup', 'dialog');
         if (!holder) return control; holder.appendChild(control); return holder;

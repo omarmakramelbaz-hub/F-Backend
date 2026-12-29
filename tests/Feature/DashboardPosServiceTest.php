@@ -248,7 +248,7 @@ class DashboardPosServiceTest extends TestCase
         $map=$this->get(route('phone-orders.route',['id'=>$ticket['id']]))->assertOk()->json();
         $this->assertSame('Main',$map['branch']['name']);$this->assertEquals($ticket['delivery_location']['latitude'],$map['customer']['latitude']);
         $this->assertEquals(round($ticket['delivery_location']['distance_meters']/1000,1),$map['direct_km']);$this->assertNull($map['priced']);$this->assertFalse($map['road_available']);
-        $this->actingAs($this->actor(11),'admin');$this->assertContains($this->get(route('phone-orders.route',['id'=>$ticket['id']]))->status(),[403,404]);
+        $this->actingAs($this->actor(11),'admin')->getJson(route('phone-orders.route',['id'=>$ticket['id']]))->assertNotFound();
     }
     public function test_phone_vat_includes_distance_delivery_fee_without_app_rate_or_wallet_changes(): void
     {

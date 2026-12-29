@@ -11,7 +11,7 @@ function fn(name, input = source) {
   const rest = input.slice(start), end = rest.slice(1).search(/\n    (?:async )?function /);
   return end < 0 ? rest : rest.slice(0, end + 1);
 }
-const functions = ['text','element','scaled','decimal','money','dateLabel','button','ticketStage','ticketActions','detailContent','dispatchControl','dispatchModal','card','updateBatchTotal','renderBoard','finishBatch','settlement'].map(name=>fn(name)).join('\n');
+const functions = ['text','element','scaled','decimal','money','dateLabel','button','ticketStage','ticketActions','routeButton','detailContent','dispatchControl','dispatchModal','card','updateBatchTotal','renderBoard','finishBatch','settlement'].map(name=>fn(name)).join('\n');
 function translations(locale) {
   return Object.fromEntries([...read(`resources/lang/${locale}/phone_orders.php`).matchAll(/'([^']+)'\s*=>\s*'([^']*)'/g)].map(m=>[m[1],m[2]]));
 }
@@ -22,7 +22,7 @@ function ticket(id, stage) {
     quote_hash:'a'.repeat(64),total:'1250.50',subtotal:'1200.00',discount:'0.00',delivery_fee:'50.50',tax:'0.00',service:'0.00',bill_print_url:'/receipt/'+id,
     items:[{name:'صنف تجريبي',quantity:'2',quantity_mode:'piece',total:'1200.00'}]};
 }
-const css=read('public/dashboard/css/phone-orders.css');
+const css=read('public/dashboard/css/phone-orders.css')+read('public/dashboard/css/order-route-map.css');
 const shell=`<style>*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#f5f7fa}.app-head{height:58px;background:#0b1928;color:#fff;padding:18px}.content-wrapper{margin-inline-end:250px}aside{position:fixed;inset-inline-end:0;top:58px;bottom:0;width:250px;background:#0b1928;color:#fff;padding:24px}.app-foot{height:51px;background:#0b1928;color:white;padding:15px}button,select{font:inherit}h1,h2,h3,p,dl,dd{margin:0}@media(max-width:999px){aside{display:none}.content-wrapper{margin-inline-end:0}}</style>`;
 async function board(page,width,height,locale='ar',count=20) {
   const labels=translations(locale),columns=Object.fromEntries(['preparing','courier','finished'].map((stage,j)=>[stage,{items:Array.from({length:count},(_,i)=>ticket(j*100+i+1,stage)),pagination:{page:1,last_page:count>10?2:1,total:count>10?40:count}}]));
@@ -31,7 +31,7 @@ async function board(page,width,height,locale='ar',count=20) {
   await page.evaluate(({labels,columns,functions})=>{
     window.calls=[]; window.alerts=[];
     const setup=`var labels=${JSON.stringify(labels)},boardData=${JSON.stringify({columns})};
-var root=document.getElementById('phone-orders'),modal=root.querySelector('[data-phone-modal]'),selectedOrders=new Map(),boardCompanies=[{id:1,branch:'f:100',name:'شركة النور'},{id:2,branch:'f:101',name:'فرع آخر'}],boardPages={preparing:1,courier:1,finished:1},urls={'dispatch-company':'/dispatch','finish-batch':'/batch',quote:'/quote',settle:'/settle'},modalGeneration=0,disposed=false;
+var root=document.getElementById('phone-orders'),modal=root.querySelector('[data-phone-modal]'),selectedOrders=new Map(),boardCompanies=[{id:1,branch:'f:100',name:'شركة النور'},{id:2,branch:'f:101',name:'فرع آخر'}],boardPages={preparing:1,courier:1,finished:1},urls={'dispatch-company':'/dispatch','finish-batch':'/batch',quote:'/quote',settle:'/settle',route:'/admin/phone-orders/tickets/0/route'},modalGeneration=0,disposed=false;
 function begin(){return new AbortController();}function endpoint(url){return url;}async function fetchTicket(id){return Object.values(boardData.columns).flatMap(c=>c.items).find(t=>t.id===id);}async function post(url,values){var t=await fetchTicket(values.ticket_id);return {total:t.total,quote_hash:t.quote_hash};}async function read(result){return result;}
 function openModal(){modalGeneration++;modal.hidden=false;return root.querySelector('[data-phone-modal-content]');}
 function canWrite(){return true;}function locked(){return false;}function lock(){root.querySelectorAll('[data-unavailable]').forEach(n=>n.disabled=true);}
@@ -57,6 +57,7 @@ renderBoard();document.getElementById('close').onclick=function(){modal.hidden=t
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
    assert.equal(await page.locator('.ph-ticket').evaluateAll(cards=>cards.some(card=>{const box=card.getBoundingClientRect();return [...card.querySelectorAll('button')].some(button=>{const b=button.getBoundingClientRect();return b.bottom>box.bottom+1||b.right>box.right+1||b.left<box.left-1;});})),false);
    assert.equal(await page.locator('.ph-ticket-address').first().innerText(),'المحلة');
+   assert.equal(await page.locator('.ph-ticket-address').first().getAttribute('data-order-route'),'/admin/phone-orders/tickets/1/route');
    assert(!(await page.locator('.ph-ticket').first().innerText()).includes('شارع الجمهورية'));
    assert.equal(await page.locator('[data-phone-column="finished"] .ph-ticket').first().getByRole('button').count(),1);
    await page.locator('[data-phone-column="finished"] .ph-ticket').first().getByRole('button').click();
