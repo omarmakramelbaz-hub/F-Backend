@@ -71,6 +71,15 @@
             </form>
           </details>
           @if($client->hosted && !$client->preparing)
+            <details class="mt-3"><summary>لوجو الفواتير</summary>
+              <p class="text-muted mt-2 mb-0">بيتطبع على فواتير المطعم أبيض وأسود. الأحسن لوجو غامق على خلفية بيضا أو شفافة.</p>
+              @if($client->logo)<img src="{{ asset($client->logo) }}" alt="لوجو {{ $client->name }}" width="96" height="96" class="mt-2 border rounded">@endif
+              <form method="POST" action="{{ route('erp-clients.logo', $client->id) }}" class="fields" enctype="multipart/form-data" data-spa-off>@csrf
+                <div><label for="logo-{{ $client->id }}">{{ $client->logo ? 'لوجو جديد' : 'صورة اللوجو' }}</label><input id="logo-{{ $client->id }}" class="form-control" type="file" name="logo" accept="image/png,image/jpeg,image/webp" required></div>
+                <div class="align-self-end"><button class="btn btn-success btn-sm">احفظ اللوجو</button></div>
+              </form>
+              @if($client->logo)<form method="POST" action="{{ route('erp-clients.logo', $client->id) }}" class="mt-2" data-spa-off onsubmit="return confirm('نشيل اللوجو ونرجّع لوجو GO على فواتير المطعم؟')">@csrf<input type="hidden" name="remove" value="1"><button class="btn btn-outline-secondary btn-sm">شيل اللوجو</button></form>@endif
+            </details>
             <details class="mt-3"><summary>كلمة سر جديدة للأونر</summary>
               <form method="POST" action="{{ route('erp-clients.password', $client->id) }}" class="fields" autocomplete="off" data-spa-off>@csrf
                 <div><label for="password-{{ $client->id }}">كلمة السر الجديدة</label><input id="password-{{ $client->id }}" class="form-control" type="password" name="password" minlength="8" maxlength="72" autocomplete="new-password" required></div>

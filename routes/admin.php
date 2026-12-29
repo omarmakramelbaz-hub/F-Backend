@@ -104,7 +104,7 @@ Route::post('send_chat_notification', [FcmNotificationsController::class, 'send_
             Route::get('/', [$page, 'index'])->name('index');
             Route::post('/', [$page, 'store'])->name('store');
             Route::post('/open', [$page, 'open'])->middleware('throttle:10,1')->name('open');
-            foreach (['update', 'suspend', 'resume', 'renew', 'relink', 'deliver', 'prepare', 'password'] as $action)
+            foreach (['update', 'suspend', 'resume', 'renew', 'relink', 'deliver', 'prepare', 'password', 'logo'] as $action)
                 Route::post('/{client}/'.$action, [$page, $action])->whereNumber('client')->name($action);
         });
         // Another restaurant's owner: the first steps, and the restaurant's own WhatsApp and pages.

@@ -26,6 +26,7 @@
 <header>
     <img src="{{ asset(\App\Support\Client::logo()) }}" alt="{{ \App\Support\Client::name('ar') }}">
     <h1>{{ __('phone_orders.batch_receipt') }}</h1>
+    @if($restaurant = \App\Support\ReceiptBranding::title($batch['branch'] ?? null))<p>{{ $restaurant }}</p>@endif
     <p>{{ $batch['branch']['name'] }}</p><bdi>#{{ $batch['id'] }}</bdi>
     <p><bdi>{{ \Carbon\Carbon::parse($batch['created_at'])->setTimezone('Africa/Cairo')->format('Y-m-d H:i') }}</bdi></p>
 </header>

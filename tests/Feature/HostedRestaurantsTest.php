@@ -253,6 +253,44 @@ class HostedRestaurantsTest extends TestCase
         $this->assertNotEmpty($body['users']);
         $this->assertStringContainsString('فرع الدقي', json_encode($body, JSON_UNESCAPED_UNICODE));
         $this->assertStringNotContainsString(self::MARK, json_encode($body));
+        // What it prints on receipts without the internet: the restaurant's name, and its logo once the main owner adds one.
+        $restaurant = fn (string $token, string $id) => json_decode((string) $send('sync', [], ['X-GO-ERP-Device' => $id, 'Authorization' => 'Bearer '.$token])->getBody(), true)['restaurant'];
+        $this->assertSame(['name' => 'مطعم الشرقاوي', 'logo' => '/dashboard/branding/go-erp-icon.png'], $body['restaurant']);
+        $client = DB::table('erp_clients')->where('code', self::$code[0])->value('id');
+        $picture = tempnam(sys_get_temp_dir(), 'logo').'.png';
+        $drawn = imagecreatetruecolor(900, 300);
+        imagefilledrectangle($drawn, 100, 100, 800, 200, imagecolorallocate($drawn, 220, 40, 30));
+        imagepng($drawn, $picture);
+        $main = $this->browser($this->jar('main'));
+        $upload = function (string $file) use ($main, $client) {
+            return (string) $main->post("/admin/erp-clients/$client/logo", ['multipart' => [['name' => '_token', 'contents' => $this->token($main, '/admin/erp-clients')],
+                ['name' => 'logo', 'contents' => fopen($file, 'r'), 'filename' => 'logo.png']], 'headers' => ['Referer' => getenv('HOSTED_TEST_URL').'/admin/erp-clients']])->getBody();
+        };
+        $this->assertStringContainsString('اللوجو اتحفظ', $upload($picture));
+        $logo = $restaurant($device['token'], $device['device']['id'])['logo'];
+        $this->assertMatchesRegularExpression('~\A/storage/restaurants/'.self::$code[0].'/branding/logo-[a-f0-9]{16}\.png\z~', $logo);
+        $served = $this->browser(new CookieJar())->get($logo);
+        $this->assertSame([200, 480, 480], [$served->getStatusCode(), ...array_slice(getimagesizefromstring((string) $served->getBody()), 0, 2)]);
+        $this->assertLessThan(200 * 1024, strlen((string) $served->getBody()));
+        $receipt = HostedRestaurant::within(self::$code[0], function () {
+            app()->setLocale('ar');
+            $html = view('admin.printing.receipt', ['receipt' => ['number' => 'A1', 'created_at' => '2026-12-29T10:00:00Z', 'branch' => ['value' => 'f:364', 'name' => 'فرع الدقي'],
+                'subtotal' => '1.00', 'discount' => '0.00', 'tax' => '0.00', 'service' => '0.00', 'total' => '1.00', 'cash_received' => '1.00', 'change' => '0.00']])->render();
+            return [$html, \App\Support\ReceiptBranding::inlineLogos($html)];
+        });
+        $this->assertStringContainsString($logo, $receipt[0]);
+        $this->assertStringContainsString('<p class="ft-branch">مطعم الشرقاوي</p>', $receipt[0]);
+        $this->assertStringContainsString('src="data:image/png;base64,', $receipt[1]);
+        // Not a picture: refused, and the logo stays.
+        file_put_contents($picture, 'not a picture');
+        $this->assertStringContainsString('اختار صورة اللوجو', $upload($picture));
+        $this->assertSame($logo, $restaurant($device['token'], $device['device']['id'])['logo']);
+        // A new name keeps the logo; without it the GO one is back.
+        app(HostedRestaurants::class)->refresh(DB::table('erp_clients')->where('id', $client)->first());
+        $this->assertSame($logo, $restaurant($device['token'], $device['device']['id'])['logo']);
+        $this->submit('main', "/admin/erp-clients/$client/logo", ['remove' => 1], '/admin/erp-clients');
+        $this->assertSame('/dashboard/branding/go-erp-icon.png', $restaurant($device['token'], $device['device']['id'])['logo']);
+        $this->assertSame(404, $this->browser(new CookieJar())->get($logo)->getStatusCode());
         // A new owner has no branch yet: the program says what to do first.
         $early = $send('enroll', ['login' => 'bahr@owner.test', 'password' => self::PASSWORD]);
         $this->assertSame(403, $early->getStatusCode());
@@ -262,6 +300,7 @@ class HostedRestaurantsTest extends TestCase
         // The main site's own accounts are set up as before.
         $home = json_decode((string) $send('enroll', ['login' => 'main@home.test', 'password' => 'main-owner-pass', 'device_name' => 'x'])->getBody(), true);
         $this->assertMatchesRegularExpression('/\A[a-f0-9]{64}\z/', $home['token']);
+        $this->assertNull($restaurant($home['token'], $home['device']['id']));
         $this->assertSame(401, $send('enroll', ['login' => '01000000001', 'password' => 'not-this-one'])->getStatusCode());
         $this->assertSame(200, $send('release', [], $headers($device['token']))->getStatusCode());
     }

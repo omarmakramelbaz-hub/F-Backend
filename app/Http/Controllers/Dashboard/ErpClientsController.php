@@ -65,6 +65,16 @@ class ErpClientsController extends Controller
         return $this->back('كلمة سر الأونر اتغيرت. ابعتهاله، وهو يقدر يغيرها من حسابه.');
     }
 
+    /** The logo on the restaurant's receipts; without a picture the GO one is back. */
+    public function logo(Request $request, int $client)
+    {
+        $request->validate(['logo' => ['nullable', 'required_without:remove', 'file', 'max:4096', 'mimetypes:image/png,image/jpeg,image/webp']],
+            ['logo.*' => 'اختار صورة اللوجو PNG أو JPG، لحد 4 ميجا.']);
+        $file = $request->boolean('remove') ? null : $request->file('logo');
+        $this->clients->logo($client, $file ? (string) $file->get() : null, $this->actor());
+        return $this->back($file ? 'اللوجو اتحفظ، وهيظهر على فواتير المطعم.' : 'فواتير المطعم رجعت بلوجو GO.');
+    }
+
     private function prepared(bool $ready)
     {
         return $ready ? $this->back('المطعم جاهز. الأونر يقدر يدخل دلوقتي من نفس صفحة الدخول بتاعتك بالإيميل وكلمة السر اللي كتبتهم.')

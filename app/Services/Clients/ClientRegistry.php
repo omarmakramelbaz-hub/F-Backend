@@ -36,6 +36,7 @@ class ClientRegistry
             $row->delivered = (int) $row->delivered_revision === (int) $row->revision;
             $row->hosted = (bool) ($row->hosted ?? false);
             $row->preparing = $row->hosted && $row->hosted_ready_at === null;
+            $row->logo = $row->hosted && !$row->preparing ? (\App\Support\HostedRestaurant::profile($row->code)['logo'] ?? null) : null;
             return $row;
         })->all();
     }
@@ -82,6 +83,12 @@ class ClientRegistry
     {
         app(HostedRestaurants::class)->resetOwner($this->hosted($id), $password);
         $this->record($id, $actor, 'owner_password');
+    }
+
+    public function logo(int $id, ?string $picture, int $actor): void
+    {
+        app(HostedRestaurants::class)->logo($this->hosted($id), $picture);
+        $this->record($id, $actor, 'logo');
     }
 
     private function hosted(int $id): object

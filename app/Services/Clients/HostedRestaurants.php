@@ -77,6 +77,45 @@ class HostedRestaurants
         if ($new != $old) HostedRestaurant::save($new);
     }
 
+    /** The logo on its receipts, or the GO one again without a picture. A new name each time: devices keep their copies. */
+    public function logo(object $row, ?string $picture): void
+    {
+        abort_unless($row->hosted && $row->hosted_ready_at !== null, 409, 'المطعم ده لسه ما اتجهزش.');
+        $profile = HostedRestaurant::profile($row->code);
+        abort_if($profile === null, 409, 'المطعم ده لسه ما اتجهزش.');
+        $old = $profile['logo'] ?? null;
+        unset($profile['logo']);
+        $folder = HostedRestaurant::directory($row->code).'/app/public/branding';
+        if ($picture !== null) {
+            $png = self::receiptLogo($picture);
+            $name = 'logo-'.substr(hash('sha256', $png), 0, 16).'.png';
+            if (!is_dir($folder) && !mkdir($folder, 0755, true) && !is_dir($folder)) throw new \RuntimeException('The logo folder could not be made.');
+            if (file_put_contents($folder.'/'.$name, $png) !== strlen($png) || !chmod($folder.'/'.$name, 0644)) throw new \RuntimeException('The logo could not be kept.');
+            $profile['logo'] = 'storage/restaurants/'.$row->code.'/branding/'.$name;
+        }
+        HostedRestaurant::save($profile);
+        if ($old !== null && $old !== ($profile['logo'] ?? null)) @unlink($folder.'/'.basename($old));
+    }
+
+    /** Black, white and greys on a white square: what receipt printers print, and small enough to go inside the page. */
+    private static function receiptLogo(string $picture): string
+    {
+        $size = @getimagesizefromstring($picture);
+        $image = $size && $size[0] >= 40 && $size[1] >= 40 && $size[0] * $size[1] <= 25000000 ? @imagecreatefromstring($picture) : false;
+        if (!$image) throw \Illuminate\Validation\ValidationException::withMessages(['logo' => 'الصورة دي مش راضية تتفتح. ارفع لوجو PNG أو JPG.']);
+        $side = 480;
+        $scale = min($side / $size[0], $side / $size[1]);
+        [$width, $height] = [max(1, (int) round($size[0] * $scale)), max(1, (int) round($size[1] * $scale))];
+        $canvas = imagecreatetruecolor($side, $side);
+        imagefill($canvas, 0, 0, imagecolorallocate($canvas, 255, 255, 255));
+        imagecopyresampled($canvas, $image, intdiv($side - $width, 2), intdiv($side - $height, 2), 0, 0, $width, $height, $size[0], $size[1]);
+        imagefilter($canvas, IMG_FILTER_GRAYSCALE);
+        imagetruecolortopalette($canvas, false, 64);
+        ob_start();
+        imagepng($canvas, null, 9);
+        return (string) ob_get_clean();
+    }
+
     private function profile(object $row): array
     {
         return ['code' => $row->code, 'name' => $row->name, 'database' => self::database($row->code)];
