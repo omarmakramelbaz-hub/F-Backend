@@ -25,7 +25,7 @@
             <div class="ob-customer-phone"><dt><i class="fas fa-phone-alt" aria-hidden="true"></i><span class="ob-sr-only">{{ __('order_board.phone') }}</span></dt><dd><a href="tel:{{ $phone }}" title="{{ __('order_board.phone') }}: {{ $card['phone'] }}"><bdi>{{ $card['phone'] }}</bdi></a></dd></div>
         @endif
         @if(!empty($card['address']))
-            <div class="ob-customer-address"><dt><i class="fas fa-map-marker-alt" aria-hidden="true"></i><span class="ob-sr-only">{{ __('order_board.address') }}</span></dt><dd title="{{ $card['address'] }}">{{ $card['address'] }}</dd></div>
+            <div class="ob-customer-address"><dt><i class="fas fa-map-marker-alt" aria-hidden="true"></i><span class="ob-sr-only">{{ __('order_board.address') }}</span></dt><dd title="{{ $card['address'] }}">@if($card['has_route'] ?? false)<button type="button" class="order-route-open" data-order-route="{{ route('order-board.route', [$card['source'], $card['id']]) }}" title="{{ $card['address'] }}" aria-haspopup="dialog">{{ $card['address'] }}</button>@else{{ $card['address'] }}@endif</dd></div>
         @endif
     </dl>
     @if(!empty($items))

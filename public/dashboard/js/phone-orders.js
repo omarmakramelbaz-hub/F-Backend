@@ -511,9 +511,17 @@
             container.appendChild(button('finish_collect',function(){settlement(ticket.id);},'is-warning'));
         }
     }
+    // The customer's address opens the map from the branch (order-route-map.js).
+    function routeButton(ticket, label, holder) {
+        // A page saved before the map existed keeps the address as plain text.
+        if (!urls.route || !label) { var plain = holder || element('span', 'ph-ticket-address'); plain.textContent = label || ''; plain.title = label || ''; return plain; }
+        var control = element('button', (holder ? '' : 'ph-ticket-address ') + 'order-route-open', label); control.type = 'button';
+        control.title = ticket.address || label; control.dataset.orderRoute = urls.route.replace(/\/0\/route$/, '/' + ticket.id + '/route'); control.setAttribute('aria-haspopup', 'dialog');
+        if (!holder) return control; holder.appendChild(control); return holder;
+    }
     function detailContent(ticket, content) {
         var origin=ticketDeliveryOrigin(ticket);content.replaceChildren();if(origin)content.appendChild(element('p','ph-detail-note',deliveryOriginLabel(ticket.delivery_location)));var information = element('dl', 'ph-detail-info');
-        [['branch', ticket.branch.name], ['saved_number', ticket.number || ticket.id], ['status', text(ticket.status)], ['name', ticket.customer_name], ['phone', ticket.customer_phone], ['area', ticket.area || '—'], ['payment_status', text(ticket.payment_status === 'paid' ? 'paid' : ticket.bill_locked ? 'bill_locked' : 'unpaid')], ['address', ticket.address], ['courier_company', ticket.courier_company ? ticket.courier_company.name : '—'], ['date', ticket.created_label || dateLabel(ticket.created_at)]].forEach(function (pair) { var row = element('div', pair[0] === 'address' ? 'ph-full' : ''); row.appendChild(element('dt', '', text(pair[0]))); row.appendChild(element('dd', '', pair[1])); information.appendChild(row); }); content.appendChild(information);
+        [['branch', ticket.branch.name], ['saved_number', ticket.number || ticket.id], ['status', text(ticket.status)], ['name', ticket.customer_name], ['phone', ticket.customer_phone], ['area', ticket.area || '—'], ['payment_status', text(ticket.payment_status === 'paid' ? 'paid' : ticket.bill_locked ? 'bill_locked' : 'unpaid')], ['address', ticket.address], ['courier_company', ticket.courier_company ? ticket.courier_company.name : '—'], ['date', ticket.created_label || dateLabel(ticket.created_at)]].forEach(function (pair) { var row = element('div', pair[0] === 'address' ? 'ph-full' : ''); row.appendChild(element('dt', '', text(pair[0]))); row.appendChild(pair[0] === 'address' && pair[1] ? routeButton(ticket, pair[1], element('dd')) : element('dd', '', pair[1])); information.appendChild(row); }); content.appendChild(information);
         var table = element('table', 'ph-detail-table'), header = element('thead'), tr = element('tr'); ['item', 'quantity', 'line_total'].forEach(function (key) { tr.appendChild(element('th', '', text(key))); }); header.appendChild(tr); table.appendChild(header); var body = element('tbody');
         ticket.items.forEach(function (item) { var row = element('tr'), cell = element('td', '', item.name); if (item.option_label) cell.appendChild(element('small', '', item.option_label)); row.appendChild(cell); row.appendChild(element('td', '', item.quantity_mode === 'weight' ? window.GoPosLineQuantity.weightText(item.quantity, item.option_label, text('kg')) : item.quantity + ' ' + text('piece'))); row.appendChild(element('td', '', money(item.total))); body.appendChild(row); }); table.appendChild(body); content.appendChild(table);
         var summary = element('dl', 'ph-totals'); ['subtotal', 'discount', 'delivery_fee', 'tax', 'service', 'total'].forEach(function (key) { var row = element('div', key === 'total' ? 'ph-grand-total' : ''); row.appendChild(element('dt', '', text(key))); row.appendChild(element('dd', '', money(ticket[key] === undefined && key === 'delivery_fee' ? ticket.delivery : ticket[key] || '0.00') + ' ' + text('currency'))); summary.appendChild(row); }); content.appendChild(summary);
@@ -613,7 +621,7 @@
         var branchName = element('span', 'ph-ticket-branch', ticket.branch.name); branchName.title = ticket.branch.name; metadata.appendChild(branchName);
         metadata.appendChild(element('bdi', 'ph-ticket-phone', ticket.customer_phone));
         var address = ticket.area || '—';
-        var location = element('span', 'ph-ticket-address', address || ''); location.title = address || ''; metadata.appendChild(location);
+        metadata.appendChild(routeButton(ticket, address));
         metadata.title = [address, ticket.courier_company && ticket.courier_company.name, ticket.created_label || dateLabel(ticket.created_at)].filter(Boolean).join(' · ');
         article.appendChild(metadata);
         if (ticket.payment_status === 'unpaid' && (column === 'preparing' && ['new', 'preparing'].includes(ticket.status) || column === 'courier' && ['out_for_delivery', 'finished'].includes(ticket.status))) {

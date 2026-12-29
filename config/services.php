@@ -63,6 +63,8 @@ return [
         'app_search_daily_limit' => env('APP_PLACE_SEARCH_DAILY_LIMIT', 150),
         // Enable only after approval to send address queries/coordinates to these providers.
         'phone_open_enabled' => env('PHONE_OPEN_MAPS_ENABLED', false),
+        // The road on an order's map (branch to customer). Sends the two points to osrm_url; without it the line is straight.
+        'order_routes_enabled' => env('ORDER_ROUTES_ENABLED', false),
         'photon_url' => env('PHONE_PHOTON_URL', 'https://photon.komoot.io/api/'),
         'osrm_url' => env('PHONE_OSRM_URL', 'https://routing.openstreetmap.de/routed-car'),
         'tile_url' => env('MAP_TILE_URL', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),

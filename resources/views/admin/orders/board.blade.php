@@ -86,6 +86,8 @@
 @endsection
 
 @push('custom-js')
+    @include('admin.maps.assets')
+    @include('admin.maps.order_route')
     <script type="application/json" id="ob-translations">@json(trans('order_board'))</script>
     <script src="{{ asset('dashboard/js/order-board.js') }}?v={{ filemtime(public_path('dashboard/js/order-board.js')) }}"></script>
     <script src="{{ asset('dashboard/js/order-board-items.js') }}?v={{ filemtime(public_path('dashboard/js/order-board-items.js')) }}"></script>

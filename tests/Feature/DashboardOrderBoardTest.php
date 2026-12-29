@@ -511,6 +511,37 @@ class DashboardOrderBoardTest extends TestCase
         $this->get(route('order-board.print', ['store', 201]))->assertNotFound();
     }
 
+    public function test_the_customers_address_opens_the_map_from_the_preparing_branch(): void
+    {
+        foreach (['resturants', 'user_address'] as $table) Schema::table($table, function (Blueprint $t) { $t->string('lat')->nullable(); $t->string('lng')->nullable(); });
+        DB::table('resturants')->where('id', 100)->update(['lat' => '31.0400000', 'lng' => '31.3700000']);
+        DB::table('user_address')->insert([['id' => 601, 'address' => 'شارع الجمهورية', 'lat' => '31.0500000', 'lng' => '31.3700000'], ['id' => 602, 'address' => 'من غير دبوس', 'lat' => null, 'lng' => null]]);
+        $this->legacy(300, ['user_address_id' => 601]);
+        $this->legacy(301, ['user_address_id' => 602]);
+        $this->legacy(302, ['resturant_id' => 101, 'user_address_id' => 601]);
+        $this->store(200, ['fulfillment' => 'pickup']);
+        $this->actingAs($this->actor(10), 'admin');
+        $map = $this->get(route('order-board.route', ['legacy', 300]))->assertOk()->json();
+        $this->assertSame(['First restaurant', 'شارع الجمهورية', 1.1, false, null, null], [$map['branch']['name'], $map['address'], $map['direct_km'], $map['road_available'], $map['priced'], $map['road_km']]);
+        // No pin on the address: said so, never guessed.
+        $none = $this->get(route('order-board.route', ['legacy', 301]))->assertOk()->json();
+        $this->assertSame([null, null, 'من غير دبوس'], [$none['customer'], $none['direct_km'], $none['address']]);
+        $this->get(route('order-board.route', ['legacy', 302]))->assertNotFound();
+        $this->get('/admin/order-board/service/1/route')->assertNotFound();
+        $card = view('admin.orders.board_card', ['card' => app(OrderBoardService::class)->detail('legacy', 300, $this->actor(10))])->render();
+        $this->assertStringContainsString('data-order-route="'.route('order-board.route', ['legacy', 300]).'"', $card);
+        // The road is asked for only once it is allowed, with the two points and nothing about the customer.
+        Http::assertNothingSent();
+        config(['services.maps.order_routes_enabled' => true, 'services.maps.osrm_url' => 'https://routes.test', 'cache.default' => 'array']);
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(['routes.test/*' => Http::response(['code' => 'Ok', 'routes' => [['distance' => 1840.4, 'geometry' => ['type' => 'LineString', 'coordinates' => [[31.37, 31.04], [31.375, 31.045], [31.37, 31.05]]]]]])]);
+        $road = $this->get(route('order-board.route', ['legacy', 300]).'?road=1')->assertOk()->json();
+        $this->assertSame([1.8, 3], [$road['road_km'], count($road['path'])]);
+        Http::assertSent(fn ($request) => str_starts_with($request->url(), 'https://routes.test/route/v1/driving/31.3700000,31.0400000;31.3700000,31.0500000?') && $request->body() === '');
+        // A pick-up from a store has nowhere to go.
+        $this->actingAs($this->actor(30), 'admin')->get(route('order-board.route', ['store', 200]))->assertNotFound();
+    }
+
     public function test_http_foreign_actions_are_denied_before_existing_vendor_lifecycle_is_called(): void
     {
         $this->legacy(1);

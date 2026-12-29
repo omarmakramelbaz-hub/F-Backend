@@ -738,6 +738,8 @@ class OrderBoardService
         // An app order prints once it is with the courier, not while it is still being prepared.
         if (in_array($source, OrderBoardPrinting::COURIER_STAGE_SOURCES, true) && $card['group'] !== 'courier') $card['can_print'] = false;
         if (!$card['can_print']) $card['urls']['print'] = null;
+        // The address opens the map from the branch, for an order that goes to one.
+        $card['has_route'] = $card['address'] !== '' && in_array($source, OrderRouteMap::BOARD_SOURCES, true) && ($row->fulfillment ?? '') !== 'pickup';
         // The card's print button locks once the order is printed (the owner may still reprint from its details).
         $card['printed'] = $card['group'] === 'courier' && in_array($source, OrderBoardPrinting::COURIER_STAGE_SOURCES, true)
             && $this->printingPolicy->ready() && $this->printingPolicy->printed($source, $row);
