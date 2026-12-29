@@ -48,6 +48,9 @@
     @if(!empty($card['notes']))
         <div class="ob-notes" title="{{ __('order_board.notes') }}: {{ $card['notes'] }}"><strong>{{ __('order_board.notes') }}:</strong> {{ $card['notes'] }}</div>
     @endif
+    @if(!empty($card['delivery_fee']))
+        <div class="ob-delivery-fee"><span>{{ __('order_board.delivery_fee') }}</span><bdi>{{ rtrim(rtrim(number_format((float) $card['delivery_fee'], 2, '.', ','), '0'), '.') }} {{ __('order_board.currency') }}</bdi></div>
+    @endif
     <div class="ob-total">
         @if(!empty($card['payment_label']))<span class="ob-payment @if(!empty($card['payment_failed']) || !empty($card['payment_paid'])) ob-payment-with-failure @endif" title="{{ __('order_board.payment') }}: {{ $card['payment_label'] }}"><span class="ob-payment-method"><i class="far fa-credit-card" aria-hidden="true"></i><span class="ob-sr-only">{{ __('order_board.payment') }}: </span>{{ $card['payment_label'] }}</span>@if(!empty($card['payment_paid']))<strong class="ob-payment-paid">{{ __('order_board.payment_paid') }}</strong>@elseif(!empty($card['payment_failed']))<strong class="ob-payment-failed">{{ __('order_board.payment_failed') }}</strong>@endif</span>@endif
         <span class="ob-total-amount"><span>{{ __('order_board.total') }}</span>@if($total !== null)<strong><bdi>{{ $total }}</bdi> <small>{{ __('order_board.currency') }}</small></strong>@else<span class="ob-price-pending">{{ __('order_board.price_pending') }}</span>@endif</span>

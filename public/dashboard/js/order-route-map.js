@@ -21,9 +21,10 @@ function build(address) {
     head.append(title, shut);
     var line = element('p', 'order-route-address', address), distance = element('p', 'order-route-distance', 'جاري تحميل الخريطة…'),
         note = element('p', 'order-route-note'), canvas = element('div', 'order-route-map'), link = element('a', 'order-route-google', 'افتح الطريق في خرائط جوجل');
+    var fee = element('p', 'order-route-fee'); fee.dataset.orderRouteFee = ''; fee.hidden = true;
     distance.setAttribute('role', 'status'); distance.dataset.orderRouteDistance = ''; note.dataset.orderRouteNote = ''; note.hidden = true;
     canvas.dataset.orderRouteCanvas = ''; canvas.hidden = true; link.dataset.orderRouteLink = ''; link.hidden = true; link.target = '_blank'; link.rel = 'noopener noreferrer';
-    dialog.append(head, line, distance, note, canvas, link);
+    dialog.append(head, line, distance, fee, note, canvas, link);
     dialog.addEventListener('cancel', function (event) { event.preventDefault(); close(); });
     dialog.addEventListener('click', function (event) { if (event.target === dialog) close(); });
     document.body.appendChild(dialog); dialog.showModal();
@@ -60,6 +61,7 @@ async function open(button) {
     try {
         var data = await read(button.dataset.orderRoute, false, own.signal); if (!current()) return;
         if (data.address) dialog.querySelector('.order-route-address').textContent = data.address;
+        if (data.delivery_fee != null) { part('fee').textContent = 'سعر التوصيل: ' + Number(data.delivery_fee).toLocaleString('en-US') + ' ج.م'; part('fee').hidden = false; }
         var link = part('link');
         if (!data.customer) {
             part('distance').textContent = 'العميل ما حددش مكانه على الخريطة في الطلب ده.';

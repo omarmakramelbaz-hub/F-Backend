@@ -20,14 +20,14 @@ class OrderRouteMap
         abort_unless(in_array($source, self::BOARD_SOURCES, true), 404);
         $row = app(OrderBoardService::class)->scopedRow($source, $id, $actor);
         if ($source === 'website') {
-            return $this->ticket((string) $row->branch, json_decode($row->delivery_snapshot ?? 'null', true) ?: [], (string) ($row->address ?? ''), $road);
+            return $this->ticket((string) $row->branch, json_decode($row->delivery_snapshot ?? 'null', true) ?: [], (string) ($row->address ?? ''), $road) + ['delivery_fee' => self::cents($row->delivery_cents ?? null)];
         }
         if ($source === 'store') {
             $snapshot = json_decode($row->snapshot ?? '{}', true) ?: [];
             abort_if(($row->fulfillment ?? '') === 'pickup', 404, 'الطلب ده استلام من المتجر.');
             $address = $snapshot['address'] ?? [];
             return $this->answer($this->storePoint((int) $row->store_id, (string) ($snapshot['store_name'] ?? 'المتجر')),
-                self::point($address['lat'] ?? null, $address['lng'] ?? null), (string) ($address['address'] ?? ''), null, $road);
+                self::point($address['lat'] ?? null, $address['lng'] ?? null), (string) ($address['address'] ?? ''), null, $road) + ['delivery_fee' => self::cents($row->delivery_cents ?? null)];
         }
         if (($row->type ?? '') === 'shipping') {
             $shipping = DB::table('shippings')->where('order_id', $id)->first();
@@ -37,13 +37,14 @@ class OrderRouteMap
         }
         $address = !empty($row->user_address_id) ? DB::table('user_address')->where('id', $row->user_address_id)->first() : null;
         return $this->fromBranch('f:'.(int) ($row->resturant_id ?? 0), self::point($address->lat ?? null, $address->lng ?? null),
-            (string) ($address->address ?? $address->street_name ?? ''), null, $road);
+            (string) ($address->address ?? $address->street_name ?? ''), null, $road)
+            + ['delivery_fee' => number_format((float) ($row->delivery_price ?? 0), 2, '.', '')];
     }
 
     public function phone(int $id, $actor, bool $road = false): array
     {
         $ticket = app(PosServiceTicket::class)->show('phone', $id, $actor)['ticket'];
-        return $this->ticket((string) $ticket['branch']['value'], $ticket['delivery_location'] ?? [], (string) $ticket['address'], $road);
+        return $this->ticket((string) $ticket['branch']['value'], $ticket['delivery_location'] ?? [], (string) $ticket['address'], $road) + ['delivery_fee' => $ticket['delivery_fee']];
     }
 
     /** A delivery or website order keeps the pin it was priced from, and the point the fee was counted from. */
@@ -97,6 +98,11 @@ class OrderRouteMap
             ? DB::table('pending_vendors')->where('id', DB::table('users')->where('id', $owner)->value('pending_vendor_id'))->first() : null;
         $point = self::point($application->lat ?? null, $application->lng ?? null);
         return $point ? $point + ['name' => $name] : null;
+    }
+
+    private static function cents($value): ?string
+    {
+        return is_numeric($value) ? \App\Services\GoServices\Money::decimal((int) $value) : null;
     }
 
     private static function point($latitude, $longitude): ?array

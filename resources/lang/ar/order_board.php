@@ -91,6 +91,7 @@ return [
     'payment' => 'الدفع',
     'payment_failed' => 'فشل الدفع',
     'payment_paid' => 'مدفوع',
+    'delivery_fee' => 'سعر التوصيل',
     'details' => 'عرض التفاصيل',
     'print' => 'طباعة',
     'accept' => 'قبول الطلب',

@@ -516,7 +516,8 @@ class DashboardOrderBoardTest extends TestCase
         foreach (['resturants', 'user_address'] as $table) Schema::table($table, function (Blueprint $t) { $t->string('lat')->nullable(); $t->string('lng')->nullable(); });
         DB::table('resturants')->where('id', 100)->update(['lat' => '31.0400000', 'lng' => '31.3700000']);
         DB::table('user_address')->insert([['id' => 601, 'address' => 'شارع الجمهورية', 'lat' => '31.0500000', 'lng' => '31.3700000'], ['id' => 602, 'address' => 'من غير دبوس', 'lat' => null, 'lng' => null]]);
-        $this->legacy(300, ['user_address_id' => 601]);
+        Schema::table('orders', function (Blueprint $t) { $t->decimal('delivery_price', 14, 2)->nullable(); });
+        $this->legacy(300, ['user_address_id' => 601, 'delivery_price' => '35.00']);
         $this->legacy(301, ['user_address_id' => 602]);
         $this->legacy(302, ['resturant_id' => 101, 'user_address_id' => 601]);
         $this->store(200, ['fulfillment' => 'pickup']);
@@ -529,6 +530,9 @@ class DashboardOrderBoardTest extends TestCase
         $this->get(route('order-board.route', ['legacy', 302]))->assertNotFound();
         $this->get('/admin/order-board/service/1/route')->assertNotFound();
         $card = view('admin.orders.board_card', ['card' => app(OrderBoardService::class)->detail('legacy', 300, $this->actor(10))])->render();
+        $this->assertSame('35.00', $map['delivery_fee']);
+        $this->assertStringContainsString('<bdi>35 '.__('order_board.currency').'</bdi>', $card);
+        $this->assertSame('5.00', app(OrderBoardService::class)->detail('store', 200, $this->actor(30))['delivery_fee']);
         $this->assertStringContainsString('data-order-route="'.route('order-board.route', ['legacy', 300]).'"', $card);
         // The road is asked for only once it is allowed, with the two points and nothing about the customer.
         Http::assertNothingSent();
