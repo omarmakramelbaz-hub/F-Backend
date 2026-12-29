@@ -252,9 +252,10 @@ class MetaAiControl
 
     protected function now(): DateTimeImmutable { return new DateTimeImmutable('now', new DateTimeZone('UTC')); }
 
+    /** The automatic answers are written for Fasakhansta's menu, so another restaurant's stay off even with its own AI key. */
     private function available(): bool
     {
-        return !config('desktop_dashboard.local', false) && Schema::hasTable('meta_ai_controls');
+        return \App\Support\Client::isHome() && !config('desktop_dashboard.local', false) && Schema::hasTable('meta_ai_controls');
     }
 
     private function read(): ?array

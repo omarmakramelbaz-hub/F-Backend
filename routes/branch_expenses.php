@@ -15,4 +15,5 @@ Route::middleware(['lang','IsAdmin'])->prefix('admin/branch-expenses')->name('br
 Route::middleware(['lang','IsAdmin'])->prefix('admin/print-settings')->name('print-settings.')->group(function(){
     Route::get('/',[\App\Http\Controllers\Dashboard\PrintSettingsController::class,'index'])->name('index');
     Route::get('test',[\App\Http\Controllers\Dashboard\PrintSettingsController::class,'test'])->name('test');
+    Route::get('launcher',[\App\Http\Controllers\Dashboard\PrintSettingsController::class,'launcher'])->name('launcher');
 });

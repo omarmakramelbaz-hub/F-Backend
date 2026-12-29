@@ -18,6 +18,12 @@
     RewriteCond %{QUERY_STRING} (^|&)v=
     RewriteRule \.(css|js|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|mp4|webm|mp3|wav)$ - [E=GO_ASSET_VERSIONED:1]
 
+    # Another restaurant's copy (erp:install writes the file another-restaurant.txt beside this one): Fasakhansta's own
+    # pages, pictures and scripts do not open there; GO ERP answers instead. Fasakhansta's site has no such file.
+    RewriteCond %{REQUEST_FILENAME} ^(.*?/public/)
+    RewriteCond %1another-restaurant.txt -f
+    RewriteRule ^(?:(?:links|toscanini|delete-account|wa-relink|f-admin-webview|google[0-9a-f]+|privacy-policy(?:-stores|-delegate)?)\.html|robots\.txt|another-restaurant\.txt|f-admin-(?:dashboard-icon|webview-opening)\..+|(?:firebase-messaging|notify)-sw.*|js/firebase-init\.js|toscanini/.*|storefront/(?:hero|motion-logo|fasakhansta).*|dashboard/branding/(?:fasakhansta|toscanini).*|dashboard/start-branch-pos-printing\.cmd)$ index.php [L]
+
     # Send Requests To Front Controller...
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_FILENAME} !-f

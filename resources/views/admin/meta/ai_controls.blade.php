@@ -1,4 +1,4 @@
-@if(\Illuminate\Support\Facades\Route::has('meta-ai-control.state') && \Illuminate\Support\Facades\Route::has('meta-ai-control.update'))
+@if(\App\Support\Client::isHome() && \Illuminate\Support\Facades\Route::has('meta-ai-control.state') && \Illuminate\Support\Facades\Route::has('meta-ai-control.update'))
 @php
 $metaAiArabic = app()->getLocale() === 'ar';
 $metaAiControlsBootstrap = ['state_url'=>route('meta-ai-control.state'), 'update_url'=>route('meta-ai-control.update'),

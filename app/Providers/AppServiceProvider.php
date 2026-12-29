@@ -88,7 +88,10 @@ class AppServiceProvider extends ServiceProvider
     public function boot()
     {
         // Another restaurant's own WhatsApp number and pages, as its owner connected them.
-        if (!\App\Support\Client::isHome()) app(\App\Services\Clients\ClientChannels::class)->apply();
+        if (!\App\Support\Client::isHome()) {
+            app(\App\Services\Clients\ClientChannels::class)->apply();
+            app(\App\Services\Clients\ClientAssistant::class)->apply();
+        }
         // FASKHANSTA_CANONICAL_URL_V1: generate site, asset and payment links on the canonical origin.
         if (config('app.url') === 'https://faskhansta.com') {
             if (!in_array(strtolower((string) request()->getHost()), ['fasakhaninja.com', 'www.fasakhaninja.com'], true)) \Illuminate\Support\Facades\URL::forceRootUrl('https://faskhansta.com'); // the old domain keeps its own links (branch desktop program)

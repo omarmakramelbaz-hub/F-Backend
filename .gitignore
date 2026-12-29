@@ -1,5 +1,6 @@
 /node_modules
 /public/hot
+/public/another-restaurant.txt
 /public/storage
 /storage/public
 /storage/*.key

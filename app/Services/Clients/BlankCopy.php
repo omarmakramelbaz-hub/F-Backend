@@ -42,6 +42,8 @@ class BlankCopy
         if ($refusal !== null) throw new \RuntimeException($refusal);
         $this->tables();
         if (Artisan::call('migrate', ['--force' => true]) !== 0) throw new \RuntimeException('تحديثات قاعدة البيانات ما كملتش.');
+        // The web server reads this file: Fasakhansta's own pages and pictures in public/ stop opening (public/.htaccess).
+        file_put_contents(public_path(Client::MARKER), "GO ERP\n");
         return DB::transaction(function () use ($ownerName, $email, $password) {
             $this->settings($email);
             $this->starters();

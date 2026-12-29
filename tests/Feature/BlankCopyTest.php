@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\Clients\BlankCopy;
+use App\Services\Clients\ClientAssistant;
 use App\Services\Clients\ClientChannels;
+use App\Services\Clients\ClientSite;
 use App\Services\Clients\ClientSubscription;
 use App\Support\Client;
 use Illuminate\Support\Facades\Auth;
@@ -52,6 +54,7 @@ class BlankCopyTest extends TestCase
     public function test_the_copy_holds_its_owner_and_nothing_of_anyone_else(): void
     {
         $this->assertFalse(Client::isHome());
+        $this->assertFileExists(public_path(Client::MARKER));
         $expected = ['users', 'roles', 'permissions', 'role_has_permissions', 'model_has_roles', 'settings', 'migrations', 'meta_ai_controls',
             'meta_comment_ai_settings', 'crm_whatsapp_settings', 'crm_whatsapp_dispatch_gate', 'crm_customer_sync_states'];
         $filled = [];
@@ -119,6 +122,111 @@ class BlankCopyTest extends TestCase
         $this->assertSame(['f:'.$branch], array_column(app(\App\Services\Dashboard\TakeawayAccess::class)->branches($account), 'value'));
     }
 
+    /** The owner says where the branch delivers and opens the site; a customer then orders from it. */
+    public function test_a_customer_orders_from_the_restaurants_own_website(): void
+    {
+        $directory = sys_get_temp_dir().'/blank-site-'.bin2hex(random_bytes(6));
+        $this->app->bind(ClientSite::class, fn () => new ClientSite($directory));
+        \Illuminate\Support\Facades\Cache::flush();
+        $owner = fn () => $this->actingAs($this->owner(), 'admin');
+        $branch = (int) DB::table('resturants')->value('id');
+        $this->keep('site-new', $owner()->get('/admin/site'))->assertOk()->assertSee('ناقص');
+        $look = ['headline' => 'مشويات على الفحم', 'color' => '#7c2d12', 'open' => '1'];
+        $owner()->post('/admin/site', $look)->assertSessionHas('error');
+        $this->get('/')->assertRedirect(url('admin/login'));
+        $this->postJson('/shop/branches', [])->assertNotFound();
+        $owner()->post('/admin/site/branches/'.$branch, ['radius' => 5, 'km_price' => 10])->assertSessionHasErrors('lat');
+        $spot = ['lat' => '30.0384', 'lng' => '31.2109', 'radius' => 5, 'km_price' => 10];
+        $owner()->post('/admin/site/branches/'.$branch, $spot + ['min_delivery' => 31])->assertSessionHasErrors('min_delivery');
+        $owner()->post('/admin/site/branches/'.$branch, $spot + ['min_delivery' => 15])
+            ->assertSessionHasNoErrors()->assertSessionHas('success');
+        $owner()->post('/admin/site', ['color' => '#ffe066'] + $look)->assertSessionHasErrors('color');
+        $owner()->post('/admin/site', $look)->assertSessionHasNoErrors()->assertSessionHas('success');
+        $this->keep('site-ready', $owner()->get('/admin/site'))->assertOk()->assertSee('مفتوح للعملاء');
+
+        Auth::forgetGuards();
+        $home = $this->keep('website', $this->get('/'))->assertOk()->assertSee(Client::name('ar'))->assertSee('مشويات على الفحم')->assertSee('#7c2d12')->assertSee('فرع الدقي');
+        $this->assertDoesNotMatchRegularExpression(self::BRAND, $home->getContent());
+        $script = $this->get('/shop/site.js')->assertOk()->getContent();
+        foreach ([$home->getContent(), $script] as $text) $this->assertDoesNotMatchRegularExpression('/متجر|متاجر|اللمة/u', $text);
+        $privacy = $this->keep('privacy', $this->get('/privacy-policy.html'))->assertOk()->assertSee('owner@restaurant.test');
+        $this->assertDoesNotMatchRegularExpression(self::BRAND, $privacy->getContent());
+        $this->assertStringContainsString('Disallow: /admin', $this->get('/robots.txt')->assertOk()->getContent());
+
+        // One browser all along, as a customer's is.
+        $this->withCredentials()->withCookie(config('session.cookie'), str_repeat('s', 40));
+        $place = ['customer_name' => 'سارة علي', 'customer_phone' => '01112345678', 'area' => 'المهندسين', 'address' => 'شارع جامعة الدول، عمارة 5',
+            'latitude' => 30.0500, 'longitude' => 31.2000, 'location_confirmed' => true];
+        $this->postJson('/shop/branches', ['latitude' => 31.2, 'longitude' => 29.9] + $place)->assertOk()->assertJsonPath('branches', []);
+        $this->postJson('/shop/branches', $place)->assertOk()->assertJsonPath('branches.0.name', 'فرع الدقي')->assertJsonPath('branches.0.open', true);
+        $menu = $this->getJson('/shop/catalog?branch_id='.$branch)->assertOk()->assertJsonPath('products.0.price', '100.00')->json();
+        $quote = $this->postJson('/shop/quote', $place + ['branch_id' => $branch, 'items' => [['product_id' => $menu['products'][0]['id'],
+            'quantity' => '2', 'quantity_mode' => 'piece']]])->assertOk()->assertJsonPath('summary.subtotal', '200.00')->json();
+        // 1.7 km: the price of two to three kilometres, three times the kilometre.
+        $this->assertSame('30.00', $quote['summary']['delivery']);
+        $this->postJson('/shop/checkout', ['token' => $quote['token'], 'idempotency_key' => '00000000-0000-4000-8000-000000000004'])
+            ->assertOk()->assertJsonPath('order.total', $quote['summary']['total']);
+        $this->assertSame(1, DB::table('web_storefront_orders')->where('branch_id', $branch)->count());
+
+        // The menu link of a chat shows the same menu under the restaurant's own name.
+        $token = str_repeat('a', 40);
+        DB::table('chat_menu_links')->insert(['token_hash' => hash('sha256', $token), 'channel' => 'whatsapp', 'conversation_id' => 1, 'actor_id' => 1,
+            'expires_at' => now()->addHour(), 'created_at' => now(), 'updated_at' => now()]);
+        $page = $this->keep('chat-menu', $this->get('/m/'.$token))->assertOk()->assertSee('منيو '.Client::name('ar'))->assertSee('--brand:#7c2d12', false);
+        $this->assertDoesNotMatchRegularExpression(self::BRAND, $page->getContent());
+        $this->getJson('/m/'.$token.'/menu?branch='.$branch)->assertOk()->assertJsonPath('products.0.name', $menu['products'][0]['name']);
+        $this->postJson('/m/'.$token.'/quote', ['branch' => $branch, 'latitude' => 30.05, 'longitude' => 31.2])->assertOk()->assertJsonPath('known', true);
+        DB::table('chat_menu_links')->where('token_hash', hash('sha256', $token))->delete();
+    }
+
+    /** The restaurant pays for its own AI: its key is checked, kept hidden, and used only when an employee asks. */
+    public function test_the_restaurant_uses_its_own_ai_key(): void
+    {
+        $directory = sys_get_temp_dir().'/blank-assistant-'.bin2hex(random_bytes(6));
+        $this->app->bind(ClientAssistant::class, fn () => new ClientAssistant($directory));
+        $key = 'sk-ant-'.str_repeat('t', 40); $answer = 401; $asked = [];
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(function ($request) use (&$answer, &$asked) { $asked[] = [$request->method(), $request->url(), $request->header('x-api-key')[0] ?? null]; return Http::response([], $answer); });
+        $owner = fn () => $this->actingAs($this->owner(), 'admin');
+        $this->keep('assistant-new', $owner()->get('/admin/assistant'))->assertOk();
+        $owner()->post('/admin/assistant', ['key' => 'not a key'])->assertSessionHas('error')->assertSessionMissing('_old_input');
+        $this->assertSame([], $asked);
+        $owner()->post('/admin/assistant', ['key' => $key])->assertSessionHas('error');
+        $this->assertFalse(app(ClientAssistant::class)->connected());
+        $answer = 200;
+        $owner()->post('/admin/assistant', ['key' => $key])->assertSessionHas('success');
+        $this->assertSame(['GET', 'https://api.anthropic.com/v1/models/'.ClientAssistant::MODEL, $key], end($asked));
+        $this->assertStringNotContainsString($key, file_get_contents($directory.'/assistant'));
+        $this->assertStringNotContainsString($key, $this->keep('assistant-ready', $owner()->get('/admin/assistant'))->assertOk()->getContent());
+        app(ClientAssistant::class)->apply();
+        $this->assertSame([$key, $key, true], [config('whatsapp_orders.api_key'), config('meta_orders.api_key'), config('whatsapp_orders.enabled')]);
+        $this->assertNull(config('services.anthropic.key'));
+
+        // The employee's button reads the chat with this key, and the question holds nothing of Fasakhansta's name.
+        $sent = [];
+        (new \App\Services\Dashboard\WhatsAppOrderAiProvider(function ($body, $used) use (&$sent) { $sent[] = [$body, $used]; return ['status' => 503, 'body' => '']; }))
+            ->extract([['id' => 'm1', 'speaker' => 'customer', 'sent_at' => '2026-12-28 10:00:00', 'text' => 'عايز 2 كفتة', 'location' => null]]);
+        $this->assertCount(1, $sent);
+        $this->assertSame($key, $sent[0][1]);
+        $this->assertDoesNotMatchRegularExpression('/fasakhansta/i', $sent[0][0]);
+        $this->assertStringContainsString(Client::name('en'), $sent[0][0]);
+        // Even with a key, nothing answers customers by itself.
+        DB::table('meta_ai_controls')->update(['policy' => json_encode(['enabled' => true] + \App\Services\Dashboard\MetaAiControl::defaults())]);
+        foreach (['whatsapp', 'messenger', 'instagram'] as $channel) $this->assertFalse(app(\App\Services\Dashboard\MetaAiControl::class)->gate($channel)['effective']);
+        DB::table('meta_ai_controls')->update(['policy' => json_encode(\App\Services\Dashboard\MetaAiControl::defaults())]);
+        $owner()->post('/admin/assistant/disconnect')->assertSessionHas('success');
+        $this->assertFalse(app(ClientAssistant::class)->connected());
+    }
+
+    /** The cashier's direct-print file opens the restaurant's own address. */
+    public function test_the_printing_file_belongs_to_the_restaurant(): void
+    {
+        config(['app.url' => 'https://sharkawy.example.com']);
+        $file = $this->actingAs($this->owner(), 'admin')->get('/admin/print-settings/launcher')->assertOk()->getContent();
+        $this->assertStringContainsString("'https://sharkawy.example.com/admin/dashboard'", $file);
+        $this->assertDoesNotMatchRegularExpression(self::BRAND, $file);
+    }
+
     /** A customer's message reaches the restaurant's own inbox through the number its owner connected. */
     public function test_a_message_to_the_restaurants_own_number_arrives(): void
     {
@@ -159,15 +267,24 @@ class BlankCopyTest extends TestCase
         $this->assertSame(['111000111', '222000222'], [$chat->waba_id, $chat->phone_number_id]);
         $owner()->getJson('/admin/whatsapp/conversations/'.$chat->id.'/messages')->assertOk()->assertJsonPath('messages.0.text', 'عايز أطلب كفتة');
         // The answer leaves from the restaurant's own number, with its own token.
-        $sent = [];
-        $replies = new \App\Services\Dashboard\WhatsAppReplyService(function ($endpoint, $payload, $token) use (&$sent) {
+        $sent = []; $texts = [];
+        $replies = new \App\Services\Dashboard\WhatsAppReplyService(function ($endpoint, $payload, $token) use (&$sent, &$texts) {
             $sent[] = [$endpoint, $token];
+            $texts[] = json_encode($payload, JSON_UNESCAPED_UNICODE);
             return ['status' => 200, 'body' => json_encode(['messaging_product' => 'whatsapp', 'contacts' => [['input' => '201111111111', 'wa_id' => '201111111111']],
                 'messages' => [['id' => 'wamid.cmVwbHk=']]])];
         });
         $replies->send($this->owner(), (int) $chat->id, ['client_request_id' => '00000000-0000-4000-8000-000000000003', 'text' => 'تمام يا فندم',
             'expected_inbound_id' => (int) DB::table('whatsapp_inbox_messages')->max('id')]);
         $this->assertSame([['https://graph.facebook.com/v25.0/222000222/messages', 'test-permanent-token-of-the-restaurant']], $sent);
+        // The chat's menu button sends the restaurant's own menu, and promises nothing in Fasakhansta's words.
+        $this->app->bind(\App\Services\Dashboard\WhatsAppReplyService::class, fn () => $replies);
+        \Illuminate\Support\Facades\URL::forceRootUrl('https://sharkawy.example.com');
+        \Illuminate\Support\Facades\URL::forceScheme('https');
+        $owner()->postJson(route('chat-menu.link'), ['channel' => 'whatsapp', 'conversation' => (int) $chat->id])->assertOk();
+        $this->assertStringContainsString('منيو '.Client::name('ar'), end($texts));
+        $this->assertDoesNotMatchRegularExpression(self::BRAND, end($texts));
+        $owner()->postJson(route('chat-menu.links'), ['channel' => 'whatsapp', 'conversation' => (int) $chat->id])->assertStatus(409);
         $owner()->get('/admin/meta/connection')->assertRedirect(route('channels.index'));
         $owner()->post('/admin/channels/disconnect')->assertSessionHas('success');
         $this->assertFalse(app(ClientChannels::class)->connected());

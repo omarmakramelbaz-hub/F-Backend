@@ -55,7 +55,8 @@
     <div class="step">
       <h4>4. الواتساب والسوشيال <span class="state {{ $connected ? 'done' : '' }}">{{ $connected ? 'مربوط' : 'لسه' }}</span></h4>
       <p>رسايل العملاء تيجي على الداشبورد وترد منها، من حسابات مطعمك إنت.</p>
-      <div class="links"><a class="btn btn-outline-secondary btn-sm" href="{{ route('channels.index') }}">ربط الحسابات</a></div>
+      <div class="links"><a class="btn btn-outline-secondary btn-sm" href="{{ route('channels.index') }}">ربط الحسابات</a>
+        <a class="btn btn-outline-secondary btn-sm" href="{{ route('client-assistant.index') }}">قراية الأوردر بالذكاء الاصطناعي</a></div>
     </div>
 
     <div class="step">
@@ -65,6 +66,12 @@
         <a class="btn btn-outline-secondary btn-sm" href="{{ route('print-settings.index') }}">إعداد الطباعة</a>
         @if($first)<a class="btn btn-outline-secondary btn-sm" href="{{ route('takeaway.index') }}">طلبات التيك أواي</a>@endif
       </div>
+    </div>
+
+    <div class="step">
+      <h4>6. موقع العملاء <span class="state {{ $site ? 'done' : '' }}">{{ $site ? 'مفتوح' : 'لسه مقفول' }}</span></h4>
+      <p>موقع باسم مطعمك ولونه، والعميل يطلب منه توصيل. ومن نفس الصفحة بتحدد توصيل كل فرع لمنيو الشات.</p>
+      <div class="links"><a class="btn btn-outline-secondary btn-sm" href="{{ route('client-site.index') }}">جهّز الموقع والتوصيل</a></div>
     </div>
   </div></section>
 </div>
