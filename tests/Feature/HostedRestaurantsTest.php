@@ -47,6 +47,13 @@ class HostedRestaurantsTest extends TestCase
         foreach (DB::table('erp_clients')->orderBy('id')->get() as $n => $row) self::$code[$n] = $row->code;
     }
 
+    /** A page is long: only its words are shown when something is missing from it. */
+    public static function assertStringContainsString(string $needle, string $haystack, string $message = ''): void
+    {
+        $words = preg_replace(['~<(script|style)\b.*?</\1>~is', '/<[^>]*>/', '/\s+/u'], ' ', $haystack);
+        self::assertTrue(strpos($haystack, $needle) !== false, '«'.$needle.'» is not in: '.mb_substr((string) $words, 0, 700).' '.$message);
+    }
+
     private function form(string $name, string $email): array
     {
         return ['name' => $name, 'owner_name' => 'أونر '.$name, 'owner_email' => $email, 'password' => self::PASSWORD, 'yearly_fee' => 12000,
