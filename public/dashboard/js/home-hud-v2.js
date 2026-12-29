@@ -8,7 +8,7 @@
     if (!root || !root.classList.contains('hud-v2') || !source) return;
     var boot; try { boot = JSON.parse(source.textContent); } catch (_) { return; }
     var disposed = false, timers = [], removers = [], today = null, week = null, month = null, loading = false, branch = '', epoch = 0;
-    var drawers = null, summary = null, alertTotal = 0;
+    var drawers = null, summary = null, alertTotal = 0, chartDay = null;
     var number = new Intl.NumberFormat('en-GB', {maximumFractionDigits: 0});
     // The dashboard language: the section's lang is set from the account's locale.
     var EN = root.lang === 'en', LOCALE = EN ? 'en-GB' : 'ar-EG';
@@ -115,20 +115,36 @@
         node('path', {d: line + ' L' + x(points.length - 1) + ' ' + y(0) + ' L' + x(0) + ' ' + y(0) + 'Z', fill: 'url(#hv2-fill)'});
         node('path', {d: line, class: 'hv2-line'});
         var days = new Intl.DateTimeFormat(LOCALE, {weekday: EN ? 'short' : 'long', timeZone: 'Africa/Cairo'});
+        var dots = [], labels = [];
         points.forEach(function (p, i) {
             var last = i === points.length - 1, dot = node('circle', {cx: x(i), cy: y(p.amount_cents || 0), r: last ? 6 : 4.5, class: last ? 'hv2-dot is-today' : 'hv2-dot'});
-            node('title', {}, p.label + ': ' + pounds(p.amount_cents), dot);
             var label = p.key && /^\d{4}-\d{2}-\d{2}$/.test(p.key) ? days.format(new Date(p.key + 'T12:00:00Z')) : p.label;
-            node('text', {x: x(i), y: h - 6, class: 'hv2-axis', 'text-anchor': 'middle'}, label);
+            dots.push(dot); labels.push(node('text', {x: x(i), y: h - 6, class: 'hv2-axis', 'text-anchor': 'middle'}, label));
         });
-        // The last day's figure in a bubble above its point, as in the mockup.
-        var lastPoint = points[points.length - 1];
-        if (lastPoint) {
-            var text = pounds(lastPoint.amount_cents), bw = text.length * 8.6 + 18, bx = Math.min(w - pad.r - bw / 2, Math.max(pad.l + bw / 2, x(points.length - 1) - bw / 2 + 6)), by = Math.max(2, y(lastPoint.amount_cents || 0) - 38);
-            var bubble = node('g', {class: 'hv3-bubble'});
+        // One day's figure in a bubble above its point: today's, or the day being touched or pointed at.
+        var bubble = node('g', {class: 'hv3-bubble'}), last = points.length - 1;
+        function show(i) {
+            var p = points[i]; if (!p) return;
+            var text = pounds(p.amount_cents), bw = text.length * 8.6 + 18, by = Math.max(2, y(p.amount_cents || 0) - 38);
+            var bx = Math.min(w - pad.r - bw / 2 + 6, Math.max(pad.l + bw / 2 - 6, x(i)));
+            bubble.replaceChildren();
             node('rect', {x: bx - bw / 2, y: by, width: bw, height: 26, rx: 9}, null, bubble);
             node('text', {x: bx, y: by + 18, 'text-anchor': 'middle'}, text, bubble);
+            dots.forEach(function (dot, n) { dot.setAttribute('class', n === i ? 'hv2-dot is-today' : 'hv2-dot'); dot.setAttribute('r', n === i ? 6 : 4.5); });
+            labels.forEach(function (label, n) { label.setAttribute('class', n === i && i !== last ? 'hv2-axis is-picked' : 'hv2-axis'); });
         }
+        // The whole column of a day answers, so a finger does not have to hit the small point.
+        var half = points.length < 2 ? w / 2 : (x(1) - x(0)) / 2;
+        points.forEach(function (p, i) {
+            var column = node('rect', {x: x(i) - half, y: 0, width: half * 2, height: h, class: 'hv2-day', fill: 'transparent'});
+            function pick() { chartDay = i === last ? null : p.key; show(i); }
+            column.addEventListener('pointerenter', pick); column.addEventListener('click', pick);
+        });
+        // A mouse that leaves goes back to today; a touched day stays until another one is touched.
+        box.onpointerleave = function (event) { if (event.pointerType === 'mouse') { chartDay = null; show(last); } };
+        // The figures refresh by themselves: the picked day stays picked.
+        var picked = chartDay === null ? -1 : points.findIndex(function (p) { return p.key === chartDay; });
+        show(picked < 0 ? last : picked);
         box.replaceChildren(svg);
     }
 
