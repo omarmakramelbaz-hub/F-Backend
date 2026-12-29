@@ -11,5 +11,6 @@
 .order-route-dialog .order-route-close { width: 36px; height: 36px; border: 1px solid #d9e0e8; border-radius: 8px; background: #fff; color: #172338; font-size: 22px; line-height: 1; cursor: pointer; }
 .order-route-dialog p { margin: 0 0 6px; color: #4a5a6d; font-size: 13px; overflow-wrap: anywhere; }
 .order-route-dialog .order-route-distance { color: #172338; font-size: 16px; font-weight: 700; }
+.order-route-dialog .order-route-fee { color: #a04400; font-size: 15px; font-weight: 700; }
 .order-route-map { height: min(56dvh, 440px); margin: 8px 0; border-radius: 8px; direction: ltr; isolation: isolate; }
 .order-route-dialog .order-route-google { display: inline-block; margin-top: 4px; padding: 8px 14px; border: 1px solid #d9480f; border-radius: 8px; color: #a04400; font-weight: 700; text-decoration: none; }

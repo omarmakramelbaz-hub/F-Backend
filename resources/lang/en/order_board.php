@@ -91,6 +91,7 @@ return [
     'payment' => 'Payment',
     'payment_failed' => 'Payment failed',
     'payment_paid' => 'Paid',
+    'delivery_fee' => 'Delivery fee',
     'details' => 'View details',
     'print' => 'Print',
     'accept' => 'Accept order',

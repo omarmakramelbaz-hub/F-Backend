@@ -142,6 +142,8 @@
 .ob-courier > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ob-courier bdi { display: inline; }
 .ob-notes { font-size: 11px; color: #626b76; border-inline-start: 2px solid #ffb35d; padding-inline-start: 4px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-delivery-fee { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 4px; color: #536373; font-size: 11px; }
+.ob-delivery-fee bdi { color: #333c47; font-weight: 700; white-space: nowrap; }
 .ob-total { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 0; min-height: 27px; }
 .ob-payment { color: #536373; font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ob-payment i { margin-inline-end: 3px; }

@@ -622,6 +622,7 @@
         metadata.appendChild(element('bdi', 'ph-ticket-phone', ticket.customer_phone));
         var address = ticket.area || '—';
         metadata.appendChild(routeButton(ticket, address));
+        if (Number(ticket.delivery_fee) > 0) { var fee = element('span', 'ph-ticket-delivery', text('delivery_fee') + ' '); fee.appendChild(element('bdi', '', money(ticket.delivery_fee))); metadata.appendChild(fee); }
         metadata.title = [address, ticket.courier_company && ticket.courier_company.name, ticket.created_label || dateLabel(ticket.created_at)].filter(Boolean).join(' · ');
         article.appendChild(metadata);
         if (ticket.payment_status === 'unpaid' && (column === 'preparing' && ['new', 'preparing'].includes(ticket.status) || column === 'courier' && ['out_for_delivery', 'finished'].includes(ticket.status))) {
