@@ -10,6 +10,10 @@ return [
     'name_en' => env('CLIENT_NAME_EN', $own ? 'Fasakhansta' : 'GO ERP'),
     // The logo on receipts, relative to public/ (black on transparent, for thermal paper).
     'logo' => env('CLIENT_LOGO', $own ? 'dashboard/branding/fasakhansta-logo-transparent.png' : 'dashboard/branding/go-erp-icon.png'),
+    // The restaurant hosted on the main site that this request works for (App\Support\HostedRestaurant sets it).
+    'hosted' => null,
+    // Their databases' names start with this; the site's database user needs its rights on them.
+    'database_prefix' => env('CLIENTS_DATABASE_PREFIX', 'goerp_'),
     // The «GO ERP clients» page: only on the main owner's own dashboard.
     'registry' => (bool) env('CLIENTS_REGISTRY', false),
 ];

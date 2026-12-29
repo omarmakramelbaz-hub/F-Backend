@@ -7,6 +7,18 @@ use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
 
 class Kernel extends ConsoleKernel
 {
+    /** Laravel's own steps, with one more: a command started for one hosted restaurant (GO_RESTAURANT) works on it only. */
+    protected $bootstrappers = [
+        \Illuminate\Foundation\Bootstrap\LoadEnvironmentVariables::class,
+        \Illuminate\Foundation\Bootstrap\LoadConfiguration::class,
+        \Illuminate\Foundation\Bootstrap\HandleExceptions::class,
+        \App\Http\Bootstrap\SelectRestaurant::class,
+        \Illuminate\Foundation\Bootstrap\RegisterFacades::class,
+        \Illuminate\Foundation\Bootstrap\SetRequestForConsole::class,
+        \Illuminate\Foundation\Bootstrap\RegisterProviders::class,
+        \Illuminate\Foundation\Bootstrap\BootProviders::class,
+    ];
+
     /**
      * Define the application's command schedule.
      *
@@ -37,6 +49,16 @@ class Kernel extends ConsoleKernel
 
     protected function schedule(Schedule $schedule)
     {
+        // A restaurant hosted on the main site: what its dashboard itself needs. Its messages, website and payments are
+        // not connected from here, so their commands would only load the server.
+        if (\App\Support\HostedRestaurant::active()) {
+            if (app(\App\Services\Clients\ClientSubscription::class)->blocked()) return;
+            $schedule->command('order-board:advance')->everyMinute();
+            $schedule->command('notify:open_close_resturant')->everyMinute();
+            $schedule->command('crm:customers-sync')->everyFiveMinutes();
+            $schedule->command('branch-stock:notify-minimum')->everyFiveMinutes();
+            return;
+        }
         // A client whose subscription stopped: only its payments are still settled, nothing is sent to anyone.
         if (app(\App\Services\Clients\ClientSubscription::class)->blocked()) {
             $schedule->command('order-payments:reconcile --apply --limit=5')->everyFiveMinutes()->withoutOverlapping(5);
@@ -62,6 +84,7 @@ class Kernel extends ConsoleKernel
         // Notice a WhatsApp Cloud API disconnect within minutes: inbox banner + Owner email.
         $schedule->command('whatsapp:check-connection')->everyTenMinutes()->withoutOverlapping(5);
         if (\App\Services\Clients\ClientRegistry::enabled()) $schedule->command('erp-clients:deliver')->everyFiveMinutes()->withoutOverlapping(5);
+        if (\App\Services\Clients\ClientRegistry::enabled()) $schedule->command('restaurants:run schedule')->everyMinute()->withoutOverlapping(15)->runInBackground();
         $schedule->command('dashboard-push:dispatch')->everyMinute()->withoutOverlapping(2);
         $schedule->command('order-board:advance')->everyMinute()->withoutOverlapping(5);
         $schedule->command('order-payments:reconcile --apply --limit=5')->everyFiveMinutes()->withoutOverlapping(5);

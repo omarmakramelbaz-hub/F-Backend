@@ -25,7 +25,7 @@
   <section class="content">
     <div class="container-fluid pt-3">
       <h3 class="mb-1">عملاء GO ERP</h3>
-      <p class="text-muted mb-3">كل مطعم بيشتغل على نسخة لوحده. الإيقاف بيقفل البرنامج عنده وبيانات المطعم بتفضل محفوظة.</p>
+      <p class="text-muted mb-3">كل أونر بيدخل من نفس صفحة الدخول، ويفتحله داشبورد مطعمه هو بس. الإيقاف بيقفل البرنامج عنده وبياناته بتفضل محفوظة.</p>
       @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
       @if(session('error'))<div class="alert alert-warning">{{ session('error') }}</div>@endif
       @if($errors->any())<div class="alert alert-danger">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
@@ -38,15 +38,22 @@
         <div class="client-card {{ $client->stopped ? 'stopped' : ($client->days_left <= 30 ? 'ending' : '') }}">
           <div class="client-head">
             <div class="client-name">{{ $client->name }}</div>
-            <span class="badge-state {{ $client->stopped ? 'state-off' : 'state-on' }}">{{ $client->stopped ? ($client->status === 'suspended' ? 'متوقف' : 'انتهى الاشتراك') : 'شغال' }}</span>
+            <span class="badge-state {{ $client->stopped || $client->preparing ? 'state-off' : 'state-on' }}">{{ $client->preparing ? 'التجهيز ما كملش' : ($client->stopped ? ($client->status === 'suspended' ? 'متوقف' : 'انتهى الاشتراك') : 'شغال') }}</span>
           </div>
           <div class="client-meta">
-            <a href="https://{{ $client->domain }}" target="_blank" rel="noopener noreferrer" dir="ltr">{{ $client->domain }}</a> · الكود: <bdi dir="ltr">{{ $client->code }}</bdi>
+            @if($client->hosted)بيدخل من هنا بالإيميل: <bdi dir="ltr">{{ $client->owner_email }}</bdi>
+            @else<a href="https://{{ $client->domain }}" target="_blank" rel="noopener noreferrer" dir="ltr">{{ $client->domain }}</a> · الكود: <bdi dir="ltr">{{ $client->code }}</bdi>@endif
             @if($client->owner_name || $client->owner_phone)<br>الأونر: {{ $client->owner_name }} <bdi dir="ltr">{{ $client->owner_phone }}</bdi>@endif
             <br>الاشتراك: {{ number_format($client->yearly_fee) }} جنيه في السنة · مدفوع لحد <bdi dir="ltr">{{ $client->paid_until }}</bdi>
             ({{ $client->days_left >= 0 ? 'فاضل '.$client->days_left.' يوم' : 'متأخر '.abs($client->days_left).' يوم' }}) · سماح {{ $client->grace_days }} يوم
-            <br>@if($client->delivered)آخر تحديث وصل لنسخة العميل.@else لسه ما وصلش لنسخة العميل{{ $client->delivery_error ? ': '.($errorsText[$client->delivery_error] ?? 'حصلت مشكلة في الإرسال') : '' }}.@endif
+            @unless($client->hosted)<br>@if($client->delivered)آخر تحديث وصل لنسخة العميل.@else لسه ما وصلش لنسخة العميل{{ $client->delivery_error ? ': '.($errorsText[$client->delivery_error] ?? 'حصلت مشكلة في الإرسال') : '' }}.@endif @endunless
           </div>
+          @if($client->preparing)
+            <form method="POST" action="{{ route('erp-clients.prepare', $client->id) }}" class="fields" autocomplete="off" data-spa-off>@csrf
+              <div><label for="prepare-{{ $client->id }}">كلمة سر الأونر</label><input id="prepare-{{ $client->id }}" class="form-control" type="password" name="password" minlength="8" maxlength="72" autocomplete="new-password" required></div>
+              <div class="align-self-end"><button class="btn btn-primary btn-sm">كمّل التجهيز</button></div>
+            </form>
+          @endif
           <div class="client-actions">
             <form method="POST" action="{{ route('erp-clients.renew', $client->id) }}" onsubmit="return confirm('تجديد سنة كاملة للعميل ده؟')">@csrf<input type="hidden" name="paid_until" value="{{ $client->paid_until }}"><button class="btn btn-success btn-sm">دفع، جدّد سنة</button></form>
             @if($client->status === 'suspended')
@@ -54,8 +61,8 @@
             @else
               <form method="POST" action="{{ route('erp-clients.suspend', $client->id) }}" onsubmit="return confirm('إيقاف العميل ده؟ البرنامج هيقفل عنده، وبياناته هتفضل محفوظة.')">@csrf<button class="btn btn-danger btn-sm">إيقاف</button></form>
             @endif
-            @unless($client->delivered)<form method="POST" action="{{ route('erp-clients.deliver', $client->id) }}">@csrf<button class="btn btn-outline-secondary btn-sm">ابعت تاني</button></form>@endunless
-            <form method="POST" action="{{ route('erp-clients.relink', $client->id) }}" onsubmit="return confirm('كود ربط جديد؟ الكود القديم هيبطل، ولازم تكتب الجديد على سيرفر العميل.')">@csrf<button class="btn btn-outline-secondary btn-sm">كود ربط جديد</button></form>
+            @unless($client->hosted || $client->delivered)<form method="POST" action="{{ route('erp-clients.deliver', $client->id) }}">@csrf<button class="btn btn-outline-secondary btn-sm">ابعت تاني</button></form>@endunless
+            @unless($client->hosted)<form method="POST" action="{{ route('erp-clients.relink', $client->id) }}" onsubmit="return confirm('كود ربط جديد؟ الكود القديم هيبطل، ولازم تكتب الجديد على سيرفر العميل.')">@csrf<button class="btn btn-outline-secondary btn-sm">كود ربط جديد</button></form>@endunless
           </div>
           <details class="mt-3"><summary>تعديل البيانات</summary>
             <form method="POST" action="{{ route('erp-clients.update', $client->id) }}">@csrf
@@ -63,12 +70,34 @@
               <button class="btn btn-primary btn-sm mt-3">احفظ</button>
             </form>
           </details>
+          @if($client->hosted && !$client->preparing)
+            <details class="mt-3"><summary>كلمة سر جديدة للأونر</summary>
+              <form method="POST" action="{{ route('erp-clients.password', $client->id) }}" class="fields" autocomplete="off" data-spa-off>@csrf
+                <div><label for="password-{{ $client->id }}">كلمة السر الجديدة</label><input id="password-{{ $client->id }}" class="form-control" type="password" name="password" minlength="8" maxlength="72" autocomplete="new-password" required></div>
+                <div class="align-self-end"><button class="btn btn-primary btn-sm">غيّرها</button></div>
+              </form>
+            </details>
+          @endif
         </div>
       @empty
         <div class="alert alert-light">لسه مفيش عملاء.</div>
       @endforelse
 
-      <div class="client-card"><details @if(!$clients || $errors->has('code')) open @endif><summary>إضافة عميل</summary>
+      @if($canHost)
+        <div class="client-card"><details @if(!$clients || $errors->any() && !$errors->has('code') && !$errors->has('domain')) open @endif><summary>إضافة أونر جديد</summary>
+          <p class="text-muted mt-2 mb-0">بيتفتحله داشبورد فاضية باسم مطعمه، ويدخل بالإيميل وكلمة السر دي من نفس صفحة الدخول. التجهيز بياخد أقل من دقيقة.</p>
+          <form method="POST" action="{{ route('erp-clients.open') }}" autocomplete="off" data-spa-off onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='بنجهّز الداشبورد…'">@csrf
+            @include('admin.erp_clients.fields', ['client'=>null, 'hosted'=>true, 'prefix'=>'open'])
+            <div class="fields">
+              <div><label for="erp-open-email">إيميل الأونر (بيدخل بيه)</label><input id="erp-open-email" class="form-control" dir="ltr" type="email" name="owner_email" value="{{ old('owner_email') }}" maxlength="190" autocomplete="off" required></div>
+              <div><label for="erp-open-password">كلمة سر مؤقتة</label><input id="erp-open-password" class="form-control" dir="ltr" type="text" name="password" minlength="8" maxlength="72" autocomplete="off" spellcheck="false" required></div>
+            </div>
+            <button class="btn btn-primary btn-sm mt-3">ضيف الأونر</button>
+          </form>
+        </details></div>
+      @endif
+
+      <div class="client-card"><details @if($errors->has('code') || $errors->has('domain')) open @endif><summary>عميل على سيرفر لوحده</summary>
         <form method="POST" action="{{ route('erp-clients.store') }}">@csrf
           <div class="fields"><div><label for="erp-code">الكود (إنجليزي، ما بيتغيرش)</label><input id="erp-code" class="form-control" dir="ltr" name="code" value="{{ old('code') }}" maxlength="40" required></div></div>
           @include('admin.erp_clients.fields', ['client'=>null])

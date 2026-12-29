@@ -97,6 +97,9 @@ class AppServiceProvider extends ServiceProvider
             if (!in_array(strtolower((string) request()->getHost()), ['fasakhaninja.com', 'www.fasakhaninja.com'], true)) \Illuminate\Support\Facades\URL::forceRootUrl('https://faskhansta.com'); // the old domain keeps its own links (branch desktop program)
             \Illuminate\Support\Facades\URL::forceScheme('https');
         }
+        // A hosted restaurant's photos live under its own address inside the public storage.
+        if ($hosted = \App\Support\HostedRestaurant::code()) \Illuminate\Support\Facades\URL::formatPathUsing(fn ($path) =>
+            strncmp($path, '/storage/', 9) === 0 && strncmp($path, '/storage/restaurants/', 21) !== 0 ? '/storage/restaurants/'.$hosted.substr($path, 8) : $path);
 
         \App\Models\Order::observe(\App\Observers\OrderLiveActivityObserver::class);
         // A migration may change tables in ways the connection does not see (straight through PDO): forget after each.

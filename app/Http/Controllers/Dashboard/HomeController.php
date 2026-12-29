@@ -119,6 +119,7 @@ class HomeController extends Controller
     }
 
     public function loginPage(GeneralSettings $settings){
+        if (request()->query('notice') === 'device') session()->now('error', 'الجهاز ده مش مسموح له يفتح الداشبورد.');
         return response()->view('admin.login', compact('settings'))
             ->header('Cache-Control', 'private, no-store, max-age=0');
     }
@@ -148,19 +149,40 @@ class HomeController extends Controller
             ], $request->boolean('remember'))) { $user = $candidate; break; }
         }
         if ($user) {
-            $request->session()->regenerate();
-            session()->forget('id_user');
-            session()->put('id_user', auth('admin')->id());
-            // A sign-in from now on: an unknown device waits for the owner's approval.
-            $request->session()->put(\App\Services\Dashboard\DashboardDeviceGate::LOGIN_FLAG, time());
-            $request->session()->forget('go_hud_intro');
-            $request->session()->put('go_hologram_login',[
-                'nonce'=>(string)\Illuminate\Support\Str::uuid(),'name'=>(string)$user->name,
-            ]);
-            return redirect('admin/dashboard');
+            if ($request->cookies->has(\App\Support\HostedRestaurant::COOKIE)) $request->attributes->set('leave_restaurant', true);
+            return $this->signedIn($request, $user);
         }
+        // Not one of ours: the owner or a branch of a restaurant whose dashboard opens from this same page.
+        $restaurants = app(\App\Services\Clients\HostedRestaurants::class);
+        $account = $restaurants->find($identity, (string) $request->input('password'));
+        if ($account) return $restaurants->enter($request, $account[0], $account[1], $request->boolean('remember'));
         return redirect()->back()->withInput($request->only('email', 'remember'))
             ->with('error', trans('main.invalid data'));
+    }
+
+    /** The first page inside a hosted restaurant, straight from the shared sign-in page. */
+    public function enterRestaurant(Request $request)
+    {
+        $arrived = app(\App\Services\Clients\HostedRestaurants::class)->arrive($request);
+        if ($arrived === null) return redirect('admin/login');
+        Auth::guard('admin')->login($arrived[0], $arrived[1]);
+        // What the browser kept for another dashboard (an unfinished sale, say) does not come along.
+        return $this->signedIn($request, $arrived[0])->header('Clear-Site-Data', '"storage"');
+    }
+
+    private function signedIn(Request $request, $user)
+    {
+        $request->session()->regenerate();
+        session()->forget('id_user');
+        session()->put('id_user', auth('admin')->id());
+        // A sign-in from now on: an unknown device waits for the owner's approval.
+        $request->session()->put(\App\Services\Dashboard\DashboardDeviceGate::LOGIN_FLAG, time());
+        $request->session()->forget('go_hud_intro');
+        $request->session()->put('go_hologram_login',[
+            'nonce'=>(string)\Illuminate\Support\Str::uuid(),'name'=>(string)$user->name,
+        ]);
+        $response = redirect('admin/dashboard');
+        return $request->attributes->get('leave_restaurant') ? $response->withCookie(\App\Support\HostedRestaurant::forgetCookie()) : $response;
     }
 
     public function adminLogout()

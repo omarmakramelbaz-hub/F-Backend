@@ -12,6 +12,17 @@ class Kernel extends HttpKernel
         $index=array_search(\Illuminate\Routing\Middleware\SubstituteBindings::class,$this->middlewarePriority,true);
         if($index!==false){array_splice($this->middlewarePriority,$index,0,[\App\Http\Middleware\DesktopDashboardWorkspaceConnectedContext::class,\App\Http\Middleware\DesktopDashboardWorkspaceContext::class,\App\Http\Middleware\DesktopDashboardWorkspaceReadGate::class,\App\Http\Middleware\DesktopDashboardJournal::class]);$this->syncMiddlewareToRouter();}
     }
+    /** Laravel's own steps, with one more: which restaurant this request works for, before any service starts. */
+    protected $bootstrappers = [
+        \Illuminate\Foundation\Bootstrap\LoadEnvironmentVariables::class,
+        \Illuminate\Foundation\Bootstrap\LoadConfiguration::class,
+        \Illuminate\Foundation\Bootstrap\HandleExceptions::class,
+        \App\Http\Bootstrap\SelectRestaurant::class,
+        \Illuminate\Foundation\Bootstrap\RegisterFacades::class,
+        \Illuminate\Foundation\Bootstrap\RegisterProviders::class,
+        \Illuminate\Foundation\Bootstrap\BootProviders::class,
+    ];
+
     /**
      * The application's global HTTP middleware stack.
      *

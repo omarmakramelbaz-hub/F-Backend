@@ -43,7 +43,8 @@ class BlankCopy
         $this->tables();
         if (Artisan::call('migrate', ['--force' => true]) !== 0) throw new \RuntimeException('تحديثات قاعدة البيانات ما كملتش.');
         // The web server reads this file: Fasakhansta's own pages and pictures in public/ stop opening (public/.htaccess).
-        file_put_contents(public_path(Client::MARKER), "GO ERP\n");
+        // A restaurant hosted on the main site shares public/ with it, so nothing is written there.
+        if (!\App\Support\HostedRestaurant::active()) file_put_contents(public_path(Client::MARKER), "GO ERP\n");
         return DB::transaction(function () use ($ownerName, $email, $password) {
             $this->settings($email);
             $this->starters();

@@ -12,6 +12,12 @@ class EncryptCookies extends Middleware
      * @var array
      */
     protected $except = [
-        //
+        \App\Support\HostedRestaurant::COOKIE,
     ];
+
+    public function __construct(\Illuminate\Contracts\Encryption\Encrypter $encrypter)
+    {
+        // One browser visits the shared sign-in page and a restaurant's dashboard: its cookies keep one key.
+        parent::__construct(\App\Support\HostedRestaurant::active() ? \App\Support\HostedRestaurant::cookieEncrypter() : $encrypter);
+    }
 }

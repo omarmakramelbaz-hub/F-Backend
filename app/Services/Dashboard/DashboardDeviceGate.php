@@ -110,6 +110,8 @@ class DashboardDeviceGate
         $message = 'الجهاز ده مش مسموح له يفتح الداشبورد.';
         if ($request->expectsJson() || $request->ajax())
             return response()->json(['success'=>false, 'message'=>$message], 401)->header('X-GO-Session', 'expired')->header('X-GO-Device', 'rejected');
+        // A hosted restaurant's session does not reach the shared sign-in page, so the address says why.
+        if (\App\Support\HostedRestaurant::active()) return redirect(url('admin/login?notice=device'));
         return redirect(url('admin/login'))->with('error', $message);
     }
 
