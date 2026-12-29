@@ -15,8 +15,21 @@ final class ReceiptBranding
     public static function for(?array $branch): array
     {
         $value = is_array($branch) && is_string($branch['value'] ?? null) ? $branch['value'] : '';
-        if (!Client::isHome()) return ['logo' => Client::logo(), 'name' => Client::name('ar')];
+        if (!Client::isHome()) return ['logo' => Client::logo(), 'name' => Client::name('ar'), 'title' => self::title($branch)];
         return self::BRANCHES[$value] ?? self::DEFAULT;
+    }
+
+    /** Another restaurant's own name above the branch's; none when the branch is called the same. */
+    public static function title(?array $branch): ?string
+    {
+        $name = trim(Client::name('ar'));
+        return Client::isHome() || $name === '' || $name === trim((string) ($branch['name'] ?? '')) ? null : $name;
+    }
+
+    /** What the desktop program prints without the internet; null on Fasakhansta's own, which it already carries. */
+    public static function device(): ?array
+    {
+        return Client::isHome() ? null : ['name' => Client::name('ar'), 'logo' => '/'.Client::logo()];
     }
 
     /** Every logo a receipt may embed, relative to public/. */

@@ -10,6 +10,6 @@ final class ServiceBranches
     public static function is($branch): bool
     {
         $value = is_array($branch) ? ($branch['value'] ?? null) : $branch;
-        return is_string($value) && in_array($value, self::BRANCHES, true);
+        return Client::isHome() && is_string($value) && in_array($value, self::BRANCHES, true);
     }
 }
