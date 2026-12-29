@@ -56,7 +56,7 @@
           <li>من إعدادات النشاط التجاري (Business settings) اعمل «مستخدم نظام» بصلاحية Admin، وادّيه التطبيق وحساب الواتساب والصفحة.</li>
           <li>اعمل له رمز دخول من غير تاريخ انتهاء، وعلّم على صلاحيات:
             <bdi dir="ltr">whatsapp_business_management, whatsapp_business_messaging, pages_messaging, pages_manage_metadata, pages_show_list, pages_read_engagement, instagram_basic, instagram_manage_messages</bdi></li>
-          <li>حوّل التطبيق لوضع Live.</li>
+          <li>من App settings ثم Basic حط رابط سياسة الخصوصية ده: <bdi dir="ltr">{{ route('client-privacy') }}</bdi>، وبعدها حوّل التطبيق لوضع Live.</li>
         </ol>
         <p class="mb-0">الواتساب بيشتغل على طول. رسايل فيسبوك وإنستجرام من العملاء محتاجة موافقة ميتا على التطبيق (Advanced Access) وتوثيق النشاط التجاري.</p>
       </details>

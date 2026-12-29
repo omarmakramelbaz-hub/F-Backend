@@ -25,7 +25,8 @@ class StorefrontController extends Controller
     public function script()
     {
         abort_if(Client::isHome(),404);
-        return response(ClientSite::words((string)file_get_contents(public_path('storefront/storefront.js'))))
+        // Restaurants may share one domain, so each keeps its visitors' cart and saved addresses under its own name.
+        return response(str_replace("'fasakhansta.web.","'".Client::code().'.web.',ClientSite::words((string)file_get_contents(public_path('storefront/storefront.js')))))
             ->header('Content-Type','text/javascript; charset=UTF-8')->header('Cache-Control','public, max-age=3600');
     }
     public function privacy(WebStorefront $store)

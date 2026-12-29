@@ -3,6 +3,7 @@
 namespace App\Services\Clients;
 
 use App\Support\Client;
+use App\Support\HostedRestaurant;
 use App\Support\WhatsAppNumber;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
@@ -127,13 +128,14 @@ class ClientChannels
         $site = rtrim((string) config('app.url'), '/');
         if (!str_starts_with($site, 'https://')) throw new ChannelsFailure('عنوان البرنامج لازم يبدأ بـ https علشان ميتا تبعت الرسايل.');
 
+        $address = fn (string $path) => $site.HostedRestaurant::outsidePath($path);
         if ($phone !== null) {
-            $this->listen($saved, 'whatsapp_business_account', $site.'/api/whatsapp/webhook', 'messages,smb_message_echoes');
+            $this->listen($saved, 'whatsapp_business_account', $address('/api/whatsapp/webhook'), 'messages,smb_message_echoes');
             $this->graph('POST', $phone['waba'].'/subscribed_apps', [], $saved['token'], $saved['app_secret'], 'ميتا رفضت ربط حساب الواتساب بالتطبيق.');
         }
         if ($pages) {
-            $this->listen($saved, 'page', $site.'/api/meta/messaging/webhook', self::PAGE_FIELDS);
-            if (array_filter(array_column($pages, 'instagram'))) $this->listen($saved, 'instagram', $site.'/api/meta/messaging/webhook', 'messages');
+            $this->listen($saved, 'page', $address('/api/meta/messaging/webhook'), self::PAGE_FIELDS);
+            if (array_filter(array_column($pages, 'instagram'))) $this->listen($saved, 'instagram', $address('/api/meta/messaging/webhook'), 'messages');
             foreach ($pages as $page) $this->graph('POST', $page['id'].'/subscribed_apps', ['subscribed_fields' => self::PAGE_FIELDS],
                 $page['token'], $saved['app_secret'], 'ميتا رفضت ربط صفحة '.$page['name'].'.');
         }

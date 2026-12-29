@@ -90,11 +90,9 @@
                     @endif
                     @if(!\App\Support\Client::isHome() && !config('desktop_dashboard.local') && \App\Services\Dashboard\DashboardAccountRole::isOwner(auth('admin')->user()))
                     <li class="nav-item"><a href="{{ route('setup.index') }}" class="nav-link {{ request()->is('admin/setup*')?'active':'' }}"><i class="nav-icon fas fa-list-check"></i><p>{{ app()->getLocale() === 'ar' ? 'جهّز مطعمك' : 'Set up your restaurant' }}</p></a></li>
-                    @unless(\App\Support\HostedRestaurant::active())
                     <li class="nav-item"><a href="{{ route('channels.index') }}" class="nav-link {{ request()->is('admin/channels*')?'active':'' }}"><i class="nav-icon fas fa-link"></i><p>{{ app()->getLocale() === 'ar' ? 'ربط الواتساب والسوشيال' : 'Connect WhatsApp and social' }}</p></a></li>
                     <li class="nav-item"><a href="{{ route('client-site.index') }}" class="nav-link {{ request()->is('admin/site*')?'active':'' }}"><i class="nav-icon fas fa-store"></i><p>{{ app()->getLocale() === 'ar' ? 'موقع العملاء' : 'Customer website' }}</p></a></li>
                     <li class="nav-item"><a href="{{ route('client-assistant.index') }}" class="nav-link {{ request()->is('admin/assistant*')?'active':'' }}"><i class="nav-icon fas fa-wand-magic-sparkles"></i><p>{{ app()->getLocale() === 'ar' ? 'الذكاء الاصطناعي' : 'AI order reading' }}</p></a></li>
-                    @endunless
                     @endif
                     @if(\App\Services\Clients\ClientRegistry::enabled() && \App\Services\Dashboard\DashboardAccountRole::isOwner(auth('admin')->user()))
                     <li class="nav-item"><a href="{{ route('erp-clients.index') }}" class="nav-link {{ request()->is('admin/erp-clients*')?'active':'' }}"><i class="nav-icon fas fa-building"></i><p>{{ app()->getLocale() === 'ar' ? 'عملاء GO ERP' : 'GO ERP clients' }}</p></a></li>

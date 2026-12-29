@@ -48,11 +48,11 @@
           <div><label for="headline">جملة تحت اسم المطعم</label><input class="form-control" id="headline" name="headline" maxlength="120" value="{{ $value('headline') }}" placeholder="مثال: مشويات على الفحم من 1998"></div>
           <div><label for="color">لون المطعم</label><input class="form-control" id="color" name="color" type="color" value="{{ $value('color') }}"></div>
         </div>
-        <label class="choice"><input type="checkbox" name="open" value="1" {{ $value('open') ? 'checked' : '' }}> الموقع مفتوح للعملاء <bdi dir="ltr" class="text-muted">{{ url('/') }}</bdi></label>
+        <label class="choice"><input type="checkbox" name="open" value="1" {{ $value('open') ? 'checked' : '' }}> الموقع مفتوح للعملاء <bdi dir="ltr" class="text-muted">{{ route('home') }}</bdi></label>
         <label class="choice"><input type="checkbox" name="automatic_menu" value="1" {{ $value('automatic_menu') ? 'checked' : '' }}> ابعت المنيو لوحده للعميل أول ما يكتب في الشات
           <span class="text-muted">مرة واحدة، ومش بيتبعت لو حد من عندك رد خلال آخر ساعتين</span></label>
         <button class="btn btn-success mt-2">احفظ</button>
-        @if($site['open'])<a class="btn btn-outline-secondary mt-2" href="{{ url('/') }}" target="_blank" rel="noopener">افتح الموقع</a>@endif
+        @if($site['open'])<a class="btn btn-outline-secondary mt-2" href="{{ route('home') }}" target="_blank" rel="noopener">افتح الموقع</a>@endif
       </form>
     </div>
   </div></section>

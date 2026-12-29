@@ -17,6 +17,8 @@ class SelectRestaurant
             return;
         }
         $code = $app->bound('request') ? HostedRestaurant::fromRequest($app['request']) : null;
-        if ($code !== null && HostedRestaurant::profile($code) !== null) HostedRestaurant::select($app, $code);
+        if ($code === null || HostedRestaurant::profile($code) === null) return;
+        HostedRestaurant::select($app, $code);
+        HostedRestaurant::visit($app, $app['request']);
     }
 }
