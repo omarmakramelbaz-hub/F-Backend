@@ -295,6 +295,8 @@ class HostedRestaurantsTest extends TestCase
         [$status, $quote] = $send($this->address(0, '/shop/quote'), $place + ['branch_id' => $branch,
             'items' => [['product_id' => $menu['products'][0]['id'], 'quantity' => '2', 'quantity_mode' => 'piece']]]);
         $this->assertSame([200, '200.00'], [$status, $quote['summary']['subtotal'] ?? null], json_encode($quote, JSON_UNESCAPED_UNICODE));
+        // Looking at the menu again and again does not use up the tries of the last step.
+        for ($n = 0; $n < 7; $n++) $this->browser($customer)->get($this->address(0, '/shop/catalog').'?branch_id='.$branch);
         [$status, $order] = $send($this->address(0, '/shop/checkout'), ['token' => $quote['token'], 'idempotency_key' => '00000000-0000-4000-8000-000000000014']);
         $this->assertSame(200, $status, json_encode($order, JSON_UNESCAPED_UNICODE));
         $this->assertSame([1, 0], [$this->in(0, 'web_storefront_orders')->count(), $this->in(1, 'web_storefront_orders')->count()]);
@@ -349,7 +351,8 @@ class HostedRestaurantsTest extends TestCase
         $this->assertSame([1, 0], [$this->in(0, 'whatsapp_webhook_events')->count(), $this->in(1, 'whatsapp_webhook_events')->count()]);
         $this->assertSame($before, $this->homeRows());
         // Its every-minute work puts the message in the restaurant's own inbox.
-        HostedRestaurant::within(self::$code[0], fn () => $this->assertSame(0, \Illuminate\Support\Facades\Artisan::call('whatsapp:consume-inbox'), \Illuminate\Support\Facades\Artisan::output()));
+        $work = new \Symfony\Component\Process\Process([PHP_BINARY, 'artisan', 'whatsapp:consume-inbox'], base_path(), [HostedRestaurant::ENVIRONMENT => self::$code[0]]);
+        $this->assertSame(0, $work->run(), $work->getOutput().$work->getErrorOutput());
         $chat = $this->in(0, 'whatsapp_inbox_conversations')->value('id');
         $this->assertNotNull($chat);
         $this->assertStringContainsString('عايز أطلب كفتة', json_encode(json_decode((string) $this->page('a', '/admin/whatsapp/conversations/'.$chat.'/messages')->getBody(), true), JSON_UNESCAPED_UNICODE));
