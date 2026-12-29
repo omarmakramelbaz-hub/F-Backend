@@ -138,7 +138,7 @@ class HostedRestaurantsTest extends TestCase
         $this->assertStringContainsString('مستني موافقة', $waiting);
         $this->assertSame(1, $this->in(0, 'dashboard_devices')->where('status', 'pending')->count());
         // The main owner still sees the main dashboard, and a wrong password opens nothing.
-        $this->assertStringContainsString('عملاء GO ERP', (string) $this->page('main', '/admin/erp-clients')->getBody());
+        $this->assertStringContainsString('ملاك ERP', (string) $this->page('main', '/admin/erp-clients')->getBody());
         $this->signIn($jar = new CookieJar(), 'sharkawy@owner.test', 'wrong-password', $refused);
         $this->assertStringContainsString('data-dashboard-login', $refused);
         $this->assertNull($jar->getCookieByName(HostedRestaurant::COOKIE));
@@ -158,7 +158,7 @@ class HostedRestaurantsTest extends TestCase
         $signedOut($with('a', $value('b')));               // A's session, inside B
         // The main owner's session opens nothing inside A: the browser is sent back to the main dashboard.
         $home = (string) $with('main', $value('a'))->getBody();
-        $this->assertStringContainsString('عملاء GO ERP', $home);
+        $this->assertStringContainsString('ملاك ERP', $home);
         $this->assertStringNotContainsString('مطعم الشرقاوي', $home);
         $signedOut($with('a', self::$code[1].'.'.explode('.', $value('a'))[1])); // B's name with A's signature
         // The register of restaurants does not exist inside one.
@@ -273,7 +273,7 @@ class HostedRestaurantsTest extends TestCase
         $this->assertStringNotContainsString(self::MARK, $home);
         $this->assertStringContainsString($this->address(0, '/shop/quote').'"', str_replace('\\/', '/', $home));
         $this->assertSame($this->address(0), $jar->getCookieByName('go_restaurant_site')->getPath());
-        $this->assertStringContainsString('عملاء GO ERP', (string) $this->page('main', '/admin/erp-clients')->getBody());
+        $this->assertStringContainsString('ملاك ERP', (string) $this->page('main', '/admin/erp-clients')->getBody());
         // A restaurant's owner stays inside too.
         $this->browser($this->jar('a'))->get($this->address(0));
         $this->assertSame(200, $this->page('a', '/admin/setup')->getStatusCode());
@@ -477,7 +477,7 @@ class HostedRestaurantsTest extends TestCase
         $this->assertStringContainsString('data-dashboard-login', (string) $browser->get('/admin/adminLogout')->getBody());
         $this->assertTrue($jar->getCookieByName(HostedRestaurant::COOKIE)->isExpired());
         $this->signIn($jar, 'main@home.test', 'main-owner-pass');
-        $this->assertStringContainsString('عملاء GO ERP', (string) $browser->get('/admin/erp-clients')->getBody());
+        $this->assertStringContainsString('ملاك ERP', (string) $browser->get('/admin/erp-clients')->getBody());
         // One that was never finished starts again from nothing; a finished one is never touched.
         $code = self::$code[0];
         $row = DB::table('erp_clients')->where('code', $code)->first();
