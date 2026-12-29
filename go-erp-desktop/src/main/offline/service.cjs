@@ -964,7 +964,7 @@ class ServiceOffline {
     const done = id > LOCAL_BATCH_BASE ? this.store.pageCommandBySeq(id - LOCAL_BATCH_BASE) : null;
     const batch = done && done.kind === 'phone.batch' && done.meta.result && done.meta.result.batch;
     if (!batch || !user.branches.includes(done.branch)) return { status: 404, html: notFound('الإيصال غير محفوظ على هذا الجهاز.') };
-    return { status: 200, html: renderBatch(batch, { origin: this.origin }) };
+    return { status: 200, html: renderBatch(batch, { origin: this.origin, restaurant: this.store.get('restaurant') }) };
   }
 
   // ---- GET recover: a write the page is unsure about ----
@@ -1004,7 +1004,7 @@ class ServiceOffline {
       return this.takeaway.receiptPage({ user: who, url }, record.seq, preview ? 'details' : 'print');
     }
     if (!preview && (!ticket.bill_locked || ticket.status === 'cancelled')) return { status: 409, html: notFound('أصدر فاتورة الدفع أولًا.') };
-    return { status: 200, html: renderReceipt(ticketBill(ticket), { origin: this.origin, preview,
+    return { status: 200, html: renderReceipt(ticketBill(ticket), { origin: this.origin, preview, restaurant: this.store.get('restaurant'),
       dashboardPrint: ['1', 'true'].includes(url.searchParams.get('dashboard_print')) }) };
   }
 
@@ -1017,7 +1017,7 @@ class ServiceOffline {
       return { status: 404, html: notFound('طلب المطبخ غير محفوظ على هذا الجهاز. اطبعه بعد رجوع الإنترنت.') };
     }
     return { status: 200, html: renderKitchen({ id, ticket_id: ticket.id, revision: print.revision, created_at: cairoIso(print.created_at), ticket },
-      { origin: this.origin, dashboardPrint: ['1', 'true'].includes(url.searchParams.get('dashboard_print')) }) };
+      { origin: this.origin, restaurant: this.store.get('restaurant'), dashboardPrint: ['1', 'true'].includes(url.searchParams.get('dashboard_print')) }) };
   }
 }
 

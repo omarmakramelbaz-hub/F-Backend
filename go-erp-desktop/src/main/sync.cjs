@@ -110,6 +110,7 @@ class SyncEngine extends EventEmitter {
       if (Array.isArray(response.kinds)) this.store.set('server_kinds', response.kinds);
       if (response.users) this.store.replaceUsers(response.users, response.users_hash);
       if (response.branches) this.store.applyBranches(response.branches);
+      if ('restaurant' in response) this.store.setRestaurant(response.restaurant);
       if (Array.isArray(response.service)) this.store.applyService(response.service);
       if (Array.isArray(response.running)) this.store.applyRunning(response.running);
       if (running) this.lastRunning = this.now();

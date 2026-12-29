@@ -129,7 +129,10 @@ function backupDatabase() {
 }
 
 function branchInfo(value) {
-  return store.branches().find((branch) => branch.value === value) || { value, name: '', address: '', phone: '' };
+  const branch = store.branches().find((each) => each.value === value) || { value, name: '', address: '', phone: '' };
+  // The device's own receipts name another restaurant too, as the dashboard's do.
+  const restaurant = store.get('restaurant');
+  return restaurant && restaurant.name && restaurant.name !== branch.name ? { ...branch, name: [restaurant.name, branch.name].filter(Boolean).join(' - ') } : branch;
 }
 
 function sessionUser() {
@@ -1083,7 +1086,8 @@ app.whenReady().then(async () => {
     // Only a finished sync says whether the dashboard answers (a starting one still carries the previous result).
     if (!status.running) {
       if (status.online === false) suspectOffline('sync: ' + (status.last_error || ''));
-      else if (status.online === true && watch.synced()) {
+      if (status.online === true) offline.keepLogo(store.get('restaurant'), (url) => require('electron').net.fetch(url));
+      if (status.online === true && watch.synced()) {
         // The saved pages and numbers follow the dashboard with the sync (see warmUp); actions on app orders taken
         // offline reach the dashboard with it (see replayBoard).
         if (dashboardView && dashboardSignedIn) warmUp(dashboardView.webContents);

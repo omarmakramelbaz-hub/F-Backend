@@ -1731,6 +1731,44 @@ test('a Toscanini receipt shows the Toscanini logo offline; the other branches k
   assert.ok(require('node:fs').statSync(path.join(__dirname, '..', 'src', 'main', 'offline', 'files', 'toscanini-logo-print.png')).size > 1000);
 });
 
+test('another restaurant\'s receipts carry its own name and logo offline, never Fasakhansta\'s', async () => {
+  const { cases } = require(path.join(__dirname, 'fixtures', 'receipts.json'));
+  const { renderKitchen, renderBatch } = require('../src/main/offline/receipt.cjs');
+  const { DashboardOffline } = require('../src/main/offline/interceptor.cjs');
+  const { PageCache } = require('../src/main/offline/cache.cjs');
+  const origin = 'https://faskhansta.com';
+  const restaurant = { name: 'مطعم الشرقاوي', logo: '/storage/restaurants/r1/branding/logo-ab12.png' };
+  const { receipt } = cases.find((c) => c.receipt && !c.receipt.logo_url);
+  const branch = { value: 'f:364', name: 'فرع الدقي' };
+  const items = [{ name: 'كفتة', quantity: '1.500', quantity_mode: 'weight', unit_price: '100.00', total: '150.00' }];
+  const pages = [renderReceipt({ ...receipt, items, branch }, { origin, restaurant }),
+    renderKitchen({ id: 1, revision: 1, created_at: '2026-12-29T10:00:00Z', ticket: { ...receipt, items, branch } }, { origin, restaurant }),
+    renderBatch({ id: 1, created_at: '2026-12-29T10:00:00Z', branch, total: '1.00', payment_method: 'cash', items: [] }, { origin, restaurant })];
+  for (const html of pages) {
+    assert.ok(html.includes('src="' + origin + restaurant.logo + '" alt="مطعم الشرقاوي"'));
+    assert.match(html, /<p[^>]*>مطعم الشرقاوي<\/p>\n\s*<p[^>]*>فرع الدقي<\/p>/);
+    assert.doesNotMatch(html, /فسخانستا|fasakhansta|toscanini/i);
+  }
+  assert.match(pages[0], /class="ft-unit"/, 'A branch of the same number is not the barber shop');
+  // A branch called like the restaurant prints the name once.
+  assert.equal(renderReceipt({ ...receipt, branch: { value: 'f:1', name: restaurant.name } }, { origin, restaurant }).split('مطعم الشرقاوي</p>').length, 2);
+  // The logo: GO's until the device has its copy, then its own, fetched once.
+  const offline = new DashboardOffline({ origin, cache: new PageCache(':memory:', { now: () => new Date() }), pages: [], user: () => null });
+  const go = require('node:fs').readFileSync(path.join(__dirname, '..', 'src', 'main', 'offline', 'files', 'go-erp-icon.png'));
+  assert.deepEqual(offline.printCopyOf(origin + restaurant.logo).body, go);
+  assert.equal(offline.printCopyOf('https://elsewhere.example' + restaurant.logo), null);
+  let fetched = 0;
+  const answer = (ok) => async () => { fetched++; return { ok, headers: new Headers({ 'content-type': 'image/png' }), arrayBuffer: async () => Uint8Array.from([1, 2, 3]).buffer }; };
+  await offline.keepLogo(restaurant, async () => { throw new Error('no line'); });
+  await offline.keepLogo(restaurant, answer(false));
+  assert.deepEqual(offline.copyOf(origin + restaurant.logo).body, go);
+  await offline.keepLogo(restaurant, answer(true));
+  await offline.keepLogo(restaurant, answer(true));
+  await offline.keepLogo(null, answer(true));
+  assert.equal(fetched, 2);
+  assert.deepEqual([...offline.printCopyOf(origin + restaurant.logo).body], [1, 2, 3]);
+});
+
 test('a Toscanini receipt counts its services: no kilo or piece offline; the other branches keep their unit', () => {
   const { cases } = require(path.join(__dirname, 'fixtures', 'receipts.json'));
   const sample = cases.find((c) => c.receipt && !c.receipt.logo_url);

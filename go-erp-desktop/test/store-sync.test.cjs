@@ -135,6 +135,26 @@ test('without internet the sale stays queued and is sent on a later sync; retry 
   assert.equal(store.outboxStats().pending, 0);
 });
 
+test('a sync names the restaurant whose name and logo the receipts carry, and setting the device up again forgets it', async () => {
+  const { store } = fixture();
+  let restaurant = { name: 'مطعم الشرقاوي', logo: '/storage/restaurants/r1/branding/logo-ab.png' };
+  const api = { sync: async () => ({ results: [], ...(restaurant === undefined ? {} : { restaurant }) }) };
+  const engine = new SyncEngine({ store, api, token: () => 'token', intervalMs: 60000 });
+  await engine.run();
+  assert.deepEqual(store.get('restaurant'), restaurant);
+  restaurant = undefined; // an answer that does not say keeps what is known
+  await engine.run();
+  assert.equal(store.get('restaurant').name, 'مطعم الشرقاوي');
+  restaurant = { name: 'مطعم', logo: 'https://elsewhere.example/x.png' };
+  await engine.run();
+  assert.equal(store.get('restaurant').logo, '/dashboard/branding/go-erp-icon.png');
+  store.forgetDevice();
+  assert.equal(store.get('restaurant'), null);
+  store.setRestaurant(null);
+  engine.stop();
+  assert.equal(store.get('restaurant'), null, 'Fasakhansta\'s own devices');
+});
+
 test('the open shift\'s figures are asked for every two minutes, and kept with when they arrived', async () => {
   const { store } = fixture();
   let clock = Date.parse('2026-10-30T09:00:00Z');
