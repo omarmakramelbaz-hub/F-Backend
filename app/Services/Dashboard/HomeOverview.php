@@ -366,6 +366,10 @@ class HomeOverview
     /** Current platform totals for the primary owner only; independent of branch/date filters. */
     private function platformCounts(): array
     {
+        // Another restaurant has no GO apps: the same row counts what its owner adds.
+        if(!\App\Support\Client::isHome())return ['restaurant'=>['branches'=>DB::table('resturants')->count(),
+            'items'=>DB::table('products')->count(),'employees'=>DB::table('branch_employees')->where('active',true)->count(),
+            'customers'=>$this->has('crm_customers',['id'])?DB::table('crm_customers')->count():null]];
         $out=['go_partners'=>null,'go_stores'=>null,'go_users'=>null,'fasakhansta_users'=>null,
             'fasakhansta_stores'=>DB::table('resturants')->count(),'pending_stores'=>null,'pending_partners'=>null,'pending_total'=>null];
         if($this->has('users',['account_type','app_scope'])){

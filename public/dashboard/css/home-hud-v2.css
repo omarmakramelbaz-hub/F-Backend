@@ -379,3 +379,5 @@ body>.select2-container--open,body>.select2-container--open .select2-dropdown{z-
 /* Branch cards: a long branch name takes two lines instead of being cut, and Toscanini's logo is never cropped. */
 #go-hud.hud-v2 .hv3-store strong{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;line-height:1.2}
 #go-hud.hud-v2 .hv3-store.is-toscanini img{object-fit:contain;background:#4a0d1c}
+
+#go-hud .hv3-first-branch{display:block;margin:0 0 6px;padding:6px 10px;border-radius:10px;background:#f59e0b;color:#111827;font-weight:700;text-align:center;text-decoration:none}

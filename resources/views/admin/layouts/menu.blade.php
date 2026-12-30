@@ -42,7 +42,9 @@
                         </p>
                     </a>
                 </li>
-                @if((config('desktop_dashboard.enabled') || config('desktop_dashboard.local')) && app(\App\Services\Dashboard\TakeawayAccess::class)->canAccess(auth('admin')->user()))
+                {{-- A new restaurant's owner sees the whole menu before the first branch; its pages lead to adding one (App\Exceptions\Handler). --}}
+                @php($newRestaurant = \App\Services\Clients\RestaurantSetup::waiting(auth('admin')->user()))
+                @if((config('desktop_dashboard.enabled') || config('desktop_dashboard.local')) && ($newRestaurant || app(\App\Services\Dashboard\TakeawayAccess::class)->canAccess(auth('admin')->user())))
                 <li class="nav-item"><a href="{{ route('desktop-dashboard.index') }}" data-spa-off class="nav-link {{ request()->is('admin/desktop-dashboard*') ? 'active' : '' }}"><i class="nav-icon fas fa-desktop" aria-hidden="true"></i><p>{{ app()->getLocale() === 'ar' ? 'برنامج الكمبيوتر' : 'Desktop app' }}</p></a></li>
                 @endif
                 @if(\App\Support\Client::isHome() && app(\App\Services\Dashboard\OrderBoardService::class)->canAccess(auth('admin')->user()))
@@ -54,7 +56,7 @@
                     </li>
                 @endif
                 {{-- @if(session()->get('menu') == 'application') --}}
-                @if(app(\App\Services\Dashboard\TakeawayService::class)->canAccess(auth('admin')->user()))
+                @if($newRestaurant || app(\App\Services\Dashboard\TakeawayService::class)->canAccess(auth('admin')->user()))
                     <li class="nav-item">
                         <a href="{{ route('takeaway.index') }}" class="nav-link {{ request()->is('admin/takeaway*') ? 'active' : '' }}">
                             <i class="nav-icon fas fa-shopping-bag"></i>
@@ -79,20 +81,20 @@
                             <span class="badge dashboard-expense-badge" data-expense-pending-count data-count-url="{{ route('branch-expenses.pendingCount') }}" data-count-label="{{ app()->getLocale() === 'ar' ? 'مصروفات تنتظر الاعتماد' : 'Expenses awaiting approval' }}" aria-live="polite" aria-atomic="true" aria-label="{{ $pendingExpenses }} {{ app()->getLocale() === 'ar' ? 'مصروفات تنتظر الاعتماد' : 'Expenses awaiting approval' }}" @if(!$pendingExpenses) hidden @endif>{{ $pendingExpenses }}</span>
                         @endif
                     </p></a></li>
-                    @if(count(app(\App\Services\Dashboard\BranchStock::class)->branches(auth('admin')->user())))
+                    @if($newRestaurant || count(app(\App\Services\Dashboard\BranchStock::class)->branches(auth('admin')->user())))
                     <li class="nav-item"><a href="{{ route('branch-stock.index') }}" class="nav-link {{ request()->is('admin/branch-stock*') ? 'active' : '' }}"><i class="nav-icon fas fa-boxes"></i><p>{{ app()->getLocale() === 'ar' ? 'إضافة بضاعة' : 'Add stock' }}</p></a></li>
                     @endif
-                    @if(count(app(\App\Services\Dashboard\BranchShiftClosing::class)->branches(auth('admin')->user())))
+                    @if($newRestaurant || count(app(\App\Services\Dashboard\BranchShiftClosing::class)->branches(auth('admin')->user())))
                     <li class="nav-item"><a href="{{ route('branch-shifts.index') }}" class="nav-link {{ request()->is('admin/branch-shifts*') ? 'active' : '' }}"><i class="nav-icon fas fa-cash-register"></i><p>{{ app()->getLocale() === 'ar' ? 'تقفيل الوردية' : 'Shift closing' }}</p></a></li>
                     @endif
                     @if(in_array(auth('admin')->user()->account_type,['admin','vendor','resturant_owner']))
                     <li class="nav-item"><a href="{{ route('employees.index') }}" class="nav-link {{ request()->is('admin/employees*')?'active':'' }}"><i class="nav-icon fas fa-user-clock"></i><p>{{ app()->getLocale() === 'ar' ? 'الموظفون والرواتب' : 'Employees & payroll' }}</p></a></li>
                     @endif
                     @if(!\App\Support\Client::isHome() && !config('desktop_dashboard.local') && \App\Services\Dashboard\DashboardAccountRole::isOwner(auth('admin')->user()))
-                    <li class="nav-item"><a href="{{ route('setup.index') }}" class="nav-link {{ request()->is('admin/setup*')?'active':'' }}"><i class="nav-icon fas fa-list-check"></i><p>{{ app()->getLocale() === 'ar' ? 'جهّز مطعمك' : 'Set up your restaurant' }}</p></a></li>
+                    <li class="nav-item"><a href="{{ route('setup.index') }}" class="nav-link {{ request()->is('admin/setup*')?'active':'' }}"><i class="nav-icon fas fa-tasks"></i><p>{{ app()->getLocale() === 'ar' ? 'جهّز مطعمك' : 'Set up your restaurant' }}</p></a></li>
                     <li class="nav-item"><a href="{{ route('channels.index') }}" class="nav-link {{ request()->is('admin/channels*')?'active':'' }}"><i class="nav-icon fas fa-link"></i><p>{{ app()->getLocale() === 'ar' ? 'ربط الواتساب والسوشيال' : 'Connect WhatsApp and social' }}</p></a></li>
                     <li class="nav-item"><a href="{{ route('client-site.index') }}" class="nav-link {{ request()->is('admin/site*')?'active':'' }}"><i class="nav-icon fas fa-store"></i><p>{{ app()->getLocale() === 'ar' ? 'موقع العملاء' : 'Customer website' }}</p></a></li>
-                    <li class="nav-item"><a href="{{ route('client-assistant.index') }}" class="nav-link {{ request()->is('admin/assistant*')?'active':'' }}"><i class="nav-icon fas fa-wand-magic-sparkles"></i><p>{{ app()->getLocale() === 'ar' ? 'الذكاء الاصطناعي' : 'AI order reading' }}</p></a></li>
+                    <li class="nav-item"><a href="{{ route('client-assistant.index') }}" class="nav-link {{ request()->is('admin/assistant*')?'active':'' }}"><i class="nav-icon fas fa-magic"></i><p>{{ app()->getLocale() === 'ar' ? 'الذكاء الاصطناعي' : 'AI order reading' }}</p></a></li>
                     @endif
                     @if(\App\Services\Clients\ClientRegistry::enabled() && \App\Services\Dashboard\DashboardAccountRole::isOwner(auth('admin')->user()))
                     <li class="nav-item"><a href="{{ route('erp-clients.index') }}" class="nav-link {{ request()->is('admin/erp-clients*')?'active':'' }}"><i class="nav-icon fas fa-building"></i><p>{{ app()->getLocale() === 'ar' ? 'ملاك ERP' : 'ERP owners' }}</p></a></li>

@@ -51,6 +51,17 @@ final class Client
         return (string) config('client.logo', 'dashboard/branding/fasakhansta-logo-transparent.png');
     }
 
+    /** The shop fronts on the owner's home, each with the restaurant's own name on its sign. */
+    public static function storeSigns(): array
+    {
+        $files = array_map(fn ($n) => 'dashboard/branding/go-store-'.$n.'-20261127.svg', [1, 2, 3, 4]);
+        if (self::isHome()) return array_map('asset', $files);
+        $name = mb_strimwidth(trim(self::name('ar')), 0, 22, '…');
+        $size = max(9, min(22, (int) floor(170 / max(1, mb_strlen($name)))));
+        return array_map(fn ($file) => 'data:image/svg+xml;base64,'.base64_encode(str_replace(['font-size="22"', 'فسخانستا'],
+            ['font-size="'.$size.'"', htmlspecialchars($name, ENT_QUOTES | ENT_XML1, 'UTF-8')], (string) file_get_contents(public_path($file)))), $files);
+    }
+
     /** A text written for Fasakhansta, with this restaurant's name in it. */
     public static function text(string $text): string
     {

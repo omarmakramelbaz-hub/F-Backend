@@ -56,6 +56,12 @@ class Handler extends ExceptionHandler
 
     public function register()
     {
+        // A working page needs a branch. The owner of a new restaurant, who has none yet, is taken to adding it.
+        $this->renderable(function (\Symfony\Component\HttpKernel\Exception\HttpException $error, $request) {
+            if ($error->getStatusCode() !== 403 || !$request->isMethod('GET') || !$request->is('admin/*') || $request->is('admin/setup*')
+                || $request->expectsJson() || !\App\Services\Clients\RestaurantSetup::waiting(auth('admin')->user())) return null;
+            return redirect()->route('setup.index')->with('error', 'الصفحة دي محتاجة فرع. ضيف أول فرع هنا، وهتفتح على طول.');
+        });
         $this->renderable(function (\Illuminate\Database\QueryException $error,$request) {
             if(config('desktop_dashboard.local')&&(int)($error->errorInfo[1]??0)===1792){
                 $message='هذه الصفحة طلبت تعديلًا لم تُجهّز مزامنته؛ لم تُنفّذ العملية.';

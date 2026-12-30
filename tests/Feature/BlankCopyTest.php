@@ -72,8 +72,10 @@ class BlankCopyTest extends TestCase
     public function test_a_first_branch_sells_its_first_order(): void
     {
         $owner = fn () => $this->actingAs($this->owner(), 'admin');
-        // The owner starts at the setup page, and one form makes the branch with its account.
-        $owner()->get('/admin/dashboard')->assertRedirect(route('setup.index'));
+        // The owner starts at the same home as any restaurant's; a page that needs a branch leads to adding one.
+        $home = $this->keep('home-new', $owner()->get('/admin/dashboard'))->assertOk()->assertSee('data-setup-first', false)->getContent();
+        $this->assertDoesNotMatchRegularExpression('/فسخانستا/u', base64_decode(explode('|', explode('base64,', $home)[1])[0]));
+        $owner()->get('/admin/takeaway')->assertRedirect(route('setup.index'));
         $this->keep('setup-new', $owner()->get('/admin/setup'))->assertOk();
         $branchForm = ['name' => 'فرع الدقي', 'mobile' => '٠١٠٠٠٠٠٠٠٠١', 'password' => 'branch-test-1', 'address' => 'الدقي'];
         $owner()->post('/admin/setup/branch', ['mobile' => '123'] + $branchForm)->assertSessionHasErrors('mobile');

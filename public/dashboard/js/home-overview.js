@@ -144,10 +144,13 @@
     }
     function renderOwner(){
         var p=data.owner_platform,n=$('platform');n.replaceChildren();
-        [['go_partners','handshake','blue','activated_accounts'],['go_stores','store','purple','activated_stores'],['go_users','users','blue','registered'],['fasakhansta_users','user-friends','orange','registered'],['fasakhansta_stores','store-alt','green','registered_stores']].forEach(function(a){
+        if(p.restaurant)[['branches','store-alt','green'],['items','utensils','orange'],['employees','users','purple'],['customers','address-book','blue']].forEach(function(a){
+            var tile=card(text['restaurant_'+a[0]],fmt(p.restaurant[a[0]]),'',p.restaurant[a[0]]===null?text.unavailable:text.restaurant_note,a[1],a[2]);tile.dataset.hoMetric='restaurant_'+a[0];n.appendChild(tile);
+        });
+        else [['go_partners','handshake','blue','activated_accounts'],['go_stores','store','purple','activated_stores'],['go_users','users','blue','registered'],['fasakhansta_users','user-friends','orange','registered'],['fasakhansta_stores','store-alt','green','registered_stores']].forEach(function(a){
             var tile=card(text[a[0]],fmt(p[a[0]]),'',p[a[0]]===null?text.unavailable:text[a[3]],a[1],a[2]);tile.dataset.hoMetric=a[0];n.appendChild(tile);
         });
-        var pending=card(text.pending_join,fmt(p.pending_total),'',p.pending_total===null?text.unavailable:text.pending_stores+': '+fmt(p.pending_stores)+' · '+text.pending_people+': '+fmt(p.pending_partners),'user-clock','orange');pending.dataset.hoMetric='pending_total';n.appendChild(pending);
+        if(!p.restaurant){var pending=card(text.pending_join,fmt(p.pending_total),'',p.pending_total===null?text.unavailable:text.pending_stores+': '+fmt(p.pending_stores)+' · '+text.pending_people+': '+fmt(p.pending_partners),'user-clock','orange');pending.dataset.hoMetric='pending_total';n.appendChild(pending);}
         var salesReady=data.modules.pos&&data.modules.app,financial=data.can_view_financials;
         var expenses=$('branch-expenses'),rows=$('branch-sales');renderOwnerDrawers();
         $('expenses-total').textContent=amount(data.expenses_cents,data.modules.expenses);

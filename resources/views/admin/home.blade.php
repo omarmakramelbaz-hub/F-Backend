@@ -19,6 +19,7 @@
         <div class="ho-dates" data-ho-dates hidden><label>{{ __('home_overview.from') }}<input type="date" data-fp-omit name="from" required></label><label>{{ __('home_overview.to') }}<input type="date" data-fp-omit name="to" required></label><button class="ho-primary" type="submit">{{ __('home_overview.apply') }}</button></div>
         <span class="ho-range" data-ho-range></span>
     </form>
+    @if(\App\Services\Clients\RestaurantSetup::waiting(auth('admin')->user()))<a class="ho-notice" data-setup-first href="{{ route('setup.index') }}">{{ app()->getLocale()==='ar' ? 'ابدأ شغلك: ضيف أول فرع، وبعده المنيو والموظفين' : 'Start here: add your first branch, then the menu and employees' }}</a>@endif
     <div class="ho-notice" role="status" data-ho-notice hidden></div>
     <p class="ho-notice" data-ho-empty hidden>{{ __('home_overview.no_branches') }}</p>
     <div data-ho-content>

@@ -19,6 +19,7 @@ return [
  'fasakhansta_stores'=>'عدد متاجر فسخانستا',
  'activated_accounts'=>'حسابات مفعّلة · مندوبون ومقدمو خدمات',
  'activated_stores'=>'متاجر بحسابات مفعّلة',
+ 'restaurant_note'=>'المسجل لحد دلوقتي','restaurant_branches'=>'عدد الفروع','restaurant_items'=>'أصناف المنيو','restaurant_employees'=>'الموظفين','restaurant_customers'=>'العملاء',
  'registered_stores'=>'جميع الفروع المسجلة',
  'pending_join'=>'طلبات الانضمام المنتظرة',
  'pending_stores'=>'متاجر',
