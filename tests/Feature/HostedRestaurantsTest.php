@@ -516,7 +516,7 @@ class HostedRestaurantsTest extends TestCase
             $this->assertStringContainsString('جهّز مطعمك', $page);
         }
         // Before the first branch: the same home and menu as a working restaurant, and a working page leads to adding a branch.
-        $new = $this->browser($this->signIn(new CookieJar(), '01050099889', self::PASSWORD, $home));
+        $owner = $this->browser($this->signIn(new CookieJar(), '01050099889', self::PASSWORD, $home));
         $working = (string) $this->browser($this->signIn(new CookieJar(), 'sharkawy@owner.test', self::PASSWORD))->get('/admin/dashboard')->getBody();
         $menu = function (string $page) {
             preg_match('~<aside id="dashboard-sidebar".*?</aside>~s', $page, $found);
@@ -531,11 +531,11 @@ class HostedRestaurantsTest extends TestCase
             $this->assertStringNotContainsString('go-store-1-20261127.svg', $page);
         }
         foreach (['takeaway', 'branch-stock', 'branch-shifts', 'branch-orders', 'employees', 'customers', 'print-settings'] as $page) {
-            $answer = $new->get('/admin/'.$page);
+            $answer = $owner->get('/admin/'.$page);
             $this->assertSame(200, $answer->getStatusCode(), $page);
             $this->assertStringNotContainsString(self::MARK, (string) $answer->getBody());
         }
-        $this->assertStringContainsString('الصفحة دي محتاجة فرع', (string) $new->get('/admin/takeaway')->getBody());
+        $this->assertStringContainsString('الصفحة دي محتاجة فرع', (string) $owner->get('/admin/takeaway')->getBody());
         // Correcting the number on the page changes what he signs in with; leaving him with nothing is refused.
         $update = fn (string $phone) => $this->submit('main', "/admin/erp-clients/{$row->id}/update",
             ['owner_phone' => $phone] + array_diff_key($this->form('مطعم الموبايل', ''), ['owner_email' => 1, 'password' => 1]), '/admin/erp-clients');
