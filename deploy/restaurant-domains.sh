@@ -59,7 +59,7 @@ write_site() {
         echo "  </Directory>"
         echo "  RewriteEngine On"
         echo "  RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/"
-        if [ "$secure" = 1 ]; then echo "  RewriteRule ^ https://$host%{REQUEST_URI} [R=301,L,NE]"; else echo "  RewriteRule ^ - [R=404,L]"; fi
+        if [ "$secure" = 1 ]; then echo "  RewriteRule ^ https://$host%{REQUEST_URI} [R=301,L]"; else echo "  RewriteRule ^ - [R=404,L]"; fi
         echo "</VirtualHost>"
         if [ "$secure" = 1 ]; then
             echo "<VirtualHost $LISTEN:443>"
@@ -71,7 +71,7 @@ write_site() {
             echo "  SetEnvIf Request_URI ^ GO_RESTAURANT_DOMAIN=1"
             echo "  RewriteEngine On"
             echo "  RewriteCond %{HTTP_HOST} ^www\. [NC]"
-            echo "  RewriteRule ^ https://$host%{REQUEST_URI} [R=301,L,NE]"
+            echo "  RewriteRule ^ https://$host%{REQUEST_URI} [R=301,L]"
             echo "  <FilesMatch \"\.(phtml|php[0-9]*)\$\">"
             echo "    SetHandler $handler"
             echo "  </FilesMatch>"
