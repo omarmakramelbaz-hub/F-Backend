@@ -26,6 +26,8 @@ class DesktopSyncController extends Controller
             $values['device_name'] ?? '', $values['branches'] ?? null);
         try {
             $result = $enroll($devices);
+            // Set up through the restaurant's own domain: the same key works on the main address too.
+            if (HostedRestaurant::active() && isset($result['token'])) $result['token'] = HostedRestaurant::code().'.'.$result['token'];
         } catch (HttpException $error) {
             // Not an account of ours: one of a restaurant whose dashboard opens from this same site.
             $account = $error->getStatusCode() === 401 ? app(HostedRestaurants::class)->find($values['login'], $values['password']) : null;

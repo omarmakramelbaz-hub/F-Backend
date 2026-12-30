@@ -125,10 +125,9 @@ class ClientChannels
         $pages = array_values(array_filter($saved['found']['pages'], fn ($page) => in_array($page['id'], $pageIds, true)));
         if (($phoneKey !== null && $phone === null) || count($pages) !== count(array_unique($pageIds))) throw new ChannelsFailure('الاختيار مش من القايمة. حدّث الصفحة وجرّب تاني.');
         if ($phone === null && !$pages) throw new ChannelsFailure('اختار رقم واتساب أو صفحة واحدة على الأقل.');
-        $site = rtrim((string) config('app.url'), '/');
-        if (!str_starts_with($site, 'https://')) throw new ChannelsFailure('عنوان البرنامج لازم يبدأ بـ https علشان ميتا تبعت الرسايل.');
+        if (!str_starts_with(HostedRestaurant::channelAddress('/'), 'https://')) throw new ChannelsFailure('عنوان البرنامج لازم يبدأ بـ https علشان ميتا تبعت الرسايل.');
 
-        $address = fn (string $path) => $site.HostedRestaurant::outsidePath($path);
+        $address = fn (string $path) => HostedRestaurant::channelAddress($path);
         if ($phone !== null) {
             $this->listen($saved, 'whatsapp_business_account', $address('/api/whatsapp/webhook'), 'messages,smb_message_echoes');
             $this->graph('POST', $phone['waba'].'/subscribed_apps', [], $saved['token'], $saved['app_secret'], 'ميتا رفضت ربط حساب الواتساب بالتطبيق.');

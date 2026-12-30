@@ -97,6 +97,28 @@ class ClientRegistry
         $this->record($id, $actor, 'logo');
     }
 
+    /** The restaurant's own domain, or none again. The server's job connects it within a minute or so of its DNS being right. */
+    public function domain(int $id, ?string $domain, int $actor): void
+    {
+        $row = $this->hosted($id);
+        abort_unless($row->hosted_ready_at !== null, 409, 'المطعم ده لسه ما اتجهزش.');
+        if ($row->site_domain === $domain) return;
+        $this->change($id, $actor, 'domain', $domain ?? 'removed', fn ($row) => ['site_domain' => $domain, 'site_domain_ready_at' => null, 'site_domain_error' => null]);
+        abort_unless($this->deliver($id), 500, 'الدومين اتسجل بس ما اتطبقش. احفظه تاني.');
+    }
+
+    /** What the server's job found: ready, or why not yet. */
+    public function domainState(string $domain, string $state): bool
+    {
+        $row = DB::table('erp_clients')->where('site_domain', $domain)->where('hosted', true)->first();
+        if (!$row) return false;
+        DB::table('erp_clients')->where('id', $row->id)->update($state === 'ready'
+            ? ['site_domain_ready_at' => $row->site_domain_ready_at ?? now('UTC'), 'site_domain_error' => null]
+            : ['site_domain_ready_at' => null, 'site_domain_error' => $state]);
+        app(HostedRestaurants::class)->refresh(DB::table('erp_clients')->where('id', $row->id)->first());
+        return true;
+    }
+
     private function hosted(int $id): object
     {
         $row = DB::table('erp_clients')->where('id', $id)->first();

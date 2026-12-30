@@ -19,6 +19,7 @@
 @endpush
 @section('content')
 @php
+  $domainText = ['dns'=>'لسه مش موجّه للسيرفر. كمّل الخطوات في «دومين المطعم».', 'ipv6'=>'فيه سجل AAAA بيودّي لسيرفر تاني. امسحه من إعدادات الدومين.', 'certificate'=>'شهادة الأمان لسه ما طلعتش. هنجرب تاني لوحدنا كل ربع ساعة.', 'server'=>'حصلت مشكلة على السيرفر، والدومين ما اشتغلش.'];
   $errorsText = ['not_linked'=>'نسخة العميل لسه مش مربوطة بالكود', 'unreachable'=>'سيرفر العميل مش بيرد', 'wrong_server'=>'العنوان بيرد من سيرفر تاني'];
 @endphp
 <div class="content-wrapper erp-clients" dir="rtl">
@@ -43,6 +44,7 @@
           <div class="client-meta">
             @if($client->hosted)بيدخل من هنا بـ: <bdi dir="ltr">{{ implode(' · ', array_filter([$client->owner_email, $client->owner_phone])) }}</bdi>
             @else<a href="https://{{ $client->domain }}" target="_blank" rel="noopener noreferrer" dir="ltr">{{ $client->domain }}</a> · الكود: <bdi dir="ltr">{{ $client->code }}</bdi>@endif
+            @if($client->site_domain ?? null)<br>الدومين: @if($client->site_domain_ready_at)<a href="https://{{ $client->site_domain }}" target="_blank" rel="noopener noreferrer" dir="ltr">{{ $client->site_domain }}</a> شغال@else<bdi dir="ltr">{{ $client->site_domain }}</bdi> · {{ $domainText[$client->site_domain_error] ?? 'بنوصّله دلوقتي. حدّث الصفحة بعد دقيقتين.' }}@endif @endif
             @if($client->owner_name || $client->owner_phone)<br>الأونر: {{ $client->owner_name }} <bdi dir="ltr">{{ $client->owner_phone }}</bdi>@endif
             <br>الاشتراك: {{ number_format($client->yearly_fee) }} جنيه في السنة · مدفوع لحد <bdi dir="ltr">{{ $client->paid_until }}</bdi>
             ({{ $client->days_left >= 0 ? 'فاضل '.$client->days_left.' يوم' : 'متأخر '.abs($client->days_left).' يوم' }}) · سماح {{ $client->grace_days }} يوم
@@ -79,6 +81,23 @@
                 <div class="align-self-end"><button class="btn btn-success btn-sm">احفظ اللوجو</button></div>
               </form>
               @if($client->logo)<form method="POST" action="{{ route('erp-clients.logo', $client->id) }}" class="mt-2" data-spa-off onsubmit="return confirm('نشيل اللوجو ونرجّع لوجو GO على فواتير المطعم؟')">@csrf<input type="hidden" name="remove" value="1"><button class="btn btn-outline-secondary btn-sm">شيل اللوجو</button></form>@endif
+            </details>
+            <details class="mt-3" @if($errors->has('site_domain') || (($client->site_domain ?? null) && !$client->site_domain_ready_at)) open @endif><summary>دومين المطعم</summary>
+              <p class="text-muted mt-2 mb-0">لو صاحب المطعم عنده دومين، موقعه للعملاء والداشبورد بتاعته يفتحوا منه، من غير سيرفر.</p>
+              <form method="POST" action="{{ route('erp-clients.domain', $client->id) }}" class="fields" autocomplete="off" data-spa-off>@csrf
+                <div><label for="domain-{{ $client->id }}">الدومين</label><input id="domain-{{ $client->id }}" class="form-control" dir="ltr" name="site_domain" value="{{ $client->site_domain ?? '' }}" maxlength="190" placeholder="sharkawy.com" spellcheck="false"></div>
+                <div class="align-self-end"><button class="btn btn-success btn-sm">احفظ الدومين</button></div>
+              </form>
+              @if($client->site_domain ?? null)
+                <ol class="mt-3 mb-2">
+                  <li>افتح إعدادات الدومين (DNS) من الشركة اللي اشتراه منها.</li>
+                  <li>ضيف سجل نوعه <bdi dir="ltr">A</bdi>، الاسم <bdi dir="ltr">@</bdi> (أو اسم الدومين الفرعي)، والقيمة <bdi dir="ltr"><strong>{{ config('client.server_ip') }}</strong></bdi>. لو فيه سجل <bdi dir="ltr">A</bdi> أو <bdi dir="ltr">AAAA</bdi> قديم بنفس الاسم، امسحه.</li>
+                  <li>ضيف سجل <bdi dir="ltr">A</bdi> تاني اسمه <bdi dir="ltr">www</bdi> بنفس القيمة.</li>
+                  <li>استنى. الدومين بيشتغل لوحده بشهادة أمان، غالبًا خلال ساعة من التعديل. الداشبورد من <bdi dir="ltr">https://{{ $client->site_domain }}/admin/login</bdi>.</li>
+                </ol>
+                <p class="text-muted mb-0">سجلات الإيميل (<bdi dir="ltr">MX</bdi>) ما تتغيرش. ولو الدومين على Cloudflare، خلّي السجل «DNS only».</p>
+                <form method="POST" action="{{ route('erp-clients.domain', $client->id) }}" class="mt-2" data-spa-off onsubmit="return confirm('نشيل الدومين؟ المطعم هيفضل شغال من عنوانه الأساسي.')">@csrf<input type="hidden" name="site_domain" value=""><button class="btn btn-outline-secondary btn-sm">شيل الدومين</button></form>
+              @endif
             </details>
             <details class="mt-3"><summary>كلمة سر جديدة للأونر</summary>
               <form method="POST" action="{{ route('erp-clients.password', $client->id) }}" class="fields" autocomplete="off" data-spa-off>@csrf

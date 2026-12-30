@@ -14,6 +14,11 @@ return [
     'hosted' => null,
     // Set for a request that came through that restaurant's public address, /r/<code>.
     'visited' => false,
+    // The restaurant's own domain, when the request came to it, and then this site's address.
+    'domain' => null,
+    'home_url' => null,
+    // Where a restaurant's domain must point.
+    'server_ip' => env('CLIENTS_SERVER_IP', '187.127.92.124'),
     // Their databases' names start with this; the site's database user needs its rights on them.
     'database_prefix' => env('CLIENTS_DATABASE_PREFIX', 'goerp_'),
     // The «GO ERP clients» page: only on the main owner's own dashboard.

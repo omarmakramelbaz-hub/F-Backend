@@ -7,6 +7,7 @@ use App\Services\Clients\ClientRegistry;
 use App\Services\Clients\HostedRestaurants;
 use App\Services\Dashboard\DashboardAccountRole;
 use App\Services\Dashboard\DashboardLoginIdentity;
+use App\Support\HostedRestaurant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -91,6 +92,22 @@ class ErpClientsController extends Controller
         $file = $request->boolean('remove') ? null : $request->file('logo');
         $this->clients->logo($client, $file ? (string) $file->get() : null, $this->actor());
         return $this->back($file ? 'اللوجو اتحفظ، وهيظهر على فواتير المطعم.' : 'فواتير المطعم رجعت بلوجو GO.');
+    }
+
+    /** The restaurant's own domain (its website and its dashboard open there); empty takes it off. */
+    public function domain(Request $request, int $client)
+    {
+        $value = preg_replace(['~\Ahttps?://~', '~/.*\z~', '~\Awww\.~'], '', strtolower(trim((string) $request->input('site_domain'))));
+        $request->merge(['site_domain' => $value === '' ? null : $value]);
+        $home = strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST));
+        $request->validate(['site_domain' => ['nullable', 'max:190', Rule::unique('erp_clients', 'site_domain')->ignore($client), Rule::unique('erp_clients', 'domain'),
+            function ($name, $value, $fail) use ($home) {
+                if (!HostedRestaurant::validDomain($value)) return $fail('اكتب الدومين بحروف إنجليزي، زي sharkawy.com.');
+                foreach ([$home, 'faskhansta.com', 'fasakhaninja.com', 'hstgr.cloud'] as $ours)
+                    if ($ours !== '' && ($value === $ours || str_ends_with($value, '.'.$ours))) return $fail('ده دومين الموقع الأساسي. اكتب دومين المطعم نفسه.');
+            }]], ['site_domain.unique' => 'الدومين ده متسجل لمطعم تاني.']);
+        $this->clients->domain($client, $request->input('site_domain'), $this->actor());
+        return $this->back($value === '' ? 'الدومين اتشال. المطعم شغال من عنوانه الأساسي.' : 'الدومين اتسجل. وجّهه للسيرفر بالخطوات اللي تحت اسمه، وهيشتغل لوحده.');
     }
 
     private function prepared(bool $ready)

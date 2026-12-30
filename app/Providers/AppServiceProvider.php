@@ -97,6 +97,11 @@ class AppServiceProvider extends ServiceProvider
             if (!in_array(strtolower((string) request()->getHost()), ['fasakhaninja.com', 'www.fasakhaninja.com'], true)) \Illuminate\Support\Facades\URL::forceRootUrl('https://faskhansta.com'); // the old domain keeps its own links (branch desktop program)
             \Illuminate\Support\Facades\URL::forceScheme('https');
         }
+        // A restaurant's own domain keeps its own links.
+        if (config('client.domain')) {
+            \Illuminate\Support\Facades\URL::forceRootUrl(config('app.url'));
+            \Illuminate\Support\Facades\URL::forceScheme((string) parse_url((string) config('app.url'), PHP_URL_SCHEME));
+        }
         // A hosted restaurant's photos, website, chat menus and webhooks have their own address on this site.
         if (\App\Support\HostedRestaurant::active())
             \Illuminate\Support\Facades\URL::formatPathUsing(fn ($path, $route = null) => \App\Support\HostedRestaurant::outsidePath($path, $route));

@@ -27,6 +27,8 @@ final class HostedRestaurant
     public const CODE = '[a-z][a-z0-9-]{1,38}[a-z0-9]';
     /** Its public address on this site is /r/<code>: the website, the chat menus, and Meta's messages for it. */
     public const ADDRESS = 'r';
+    /** One small file for each restaurant's own domain; the server's own job reads their names (deploy/restaurant-domains.sh). */
+    private const DOMAINS = '_domains';
     /** What opens there. Everything else under /r/ is no page at all. */
     private const PUBLIC_PATHS = '(?:shop(?:/.*)?|m/.+|privacy-policy\.html|api/whatsapp/webhook|api/meta/messaging/.+)';
 
@@ -62,9 +64,62 @@ final class HostedRestaurant
         if ($code === null) return $path;
         if (strncmp($path, '/storage/', 9) === 0)
             return strncmp($path, '/storage/restaurants/', 21) === 0 ? $path : '/storage/restaurants/'.$code.substr($path, 8);
+        // On its own domain every page has its plain address.
+        if (config('client.domain')) return $path;
         // The dashboard's scripts build addresses on url('/'), so there only the route named «home» means the website.
         $home = $path === '/' && (self::visited() || ($route instanceof \Illuminate\Routing\Route && $route->getName() === 'home'));
         return $home || preg_match('~\A/'.self::PUBLIC_PATHS.'\z~', $path) ? rtrim('/'.self::ADDRESS.'/'.$code.$path, '/') : $path;
+    }
+
+    /** Where Meta sends its messages: always this site, so they keep coming whatever happens to the restaurant's domain. */
+    public static function channelAddress(string $path): string
+    {
+        $site = rtrim((string) (config('client.home_url') ?: config('app.url')), '/');
+        return self::active() ? $site.'/'.self::ADDRESS.'/'.self::code().$path : $site.$path;
+    }
+
+    /** The restaurant's website as customers know it. */
+    public static function website(): string
+    {
+        $profile = self::active() && !config('client.domain') ? self::profile(self::code()) : null;
+        return ($profile['domain_live'] ?? false) && isset($profile['domain']) ? self::onDomain((string) config('app.url'), $profile['domain']) : route('home');
+    }
+
+    /** The restaurant whose own domain this request came to, with the domain: every page there is that restaurant's. */
+    public static function fromDomain($request): ?array
+    {
+        $host = strtolower((string) $request->headers->get('Host'));
+        $host = preg_replace('/:\d+\z/', '', $host);
+        if (!self::validDomain($host)) return null;
+        $kept = @file_get_contents(self::homeStorage().'/restaurants/'.self::DOMAINS.'/'.$host);
+        $code = is_string($kept) ? strtok($kept, ' ') : null;
+        if (!is_string($code) || (self::profile($code)['domain'] ?? null) !== $host) return null;
+        // A desktop program's key names its restaurant (see fromRequest).
+        if (preg_match('/\ABearer '.preg_quote($code, '/').'\.([a-f0-9]{64})\z/', (string) $request->headers->get('Authorization'), $match))
+            $request->headers->set('Authorization', 'Bearer '.$match[1]);
+        return [$code, $host];
+    }
+
+    public static function validDomain(?string $host): bool
+    {
+        return is_string($host) && strlen($host) <= 190 && preg_match('/\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}\z/', $host) === 1;
+    }
+
+    /** After select(): the restaurant answers as a site of its own, on its own domain. */
+    public static function useDomain(Application $app, string $host): void
+    {
+        $config = $app['config'];
+        $home = rtrim((string) $config->get('app.url'), '/');
+        $own = self::onDomain($home, $host);
+        foreach ($config->get('filesystems.disks', []) as $name => $disk)
+            if (isset($disk['url']) && strncmp($disk['url'], $home.'/', strlen($home) + 1) === 0) $config->set('filesystems.disks.'.$name.'.url', $own.substr($disk['url'], strlen($home)));
+        $config->set(['client.domain' => $host, 'client.home_url' => $home, 'app.url' => $own, 'session.domain' => null]);
+    }
+
+    private static function onDomain(string $home, string $host): string
+    {
+        $parts = parse_url($home);
+        return ($parts['scheme'] ?? 'https').'://'.$host.(isset($parts['port']) ? ':'.$parts['port'] : '');
     }
 
     public static function valid(?string $code): bool
@@ -100,10 +155,25 @@ final class HostedRestaurant
         if (!is_dir($public) && !mkdir($public, 0755, true) && !is_dir($public)) throw new \RuntimeException('The photos folder could not be made.');
         $link = $public.'/'.$profile['code'];
         if (!is_link($link) && !symlink($directory.'/app/public', $link)) throw new \RuntimeException('The photos folder could not be linked.');
+        self::keepDomain($profile);
         $temporary = $directory.'/profile.json.'.bin2hex(random_bytes(6));
         $content = json_encode($profile, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         if (file_put_contents($temporary, $content) !== strlen($content) || !chmod($temporary, 0640) || !rename($temporary, $directory.'/profile.json'))
             throw new \RuntimeException('The restaurant\'s profile could not be kept.');
+    }
+
+    /** The domain's file changes only with the domain, so the server's job sees one that was taken off and put back. */
+    private static function keepDomain(array $profile): void
+    {
+        $folder = self::homeStorage().'/restaurants/'.self::DOMAINS;
+        $old = self::profile($profile['code'])['domain'] ?? null;
+        $new = $profile['domain'] ?? null;
+        $mine = fn (?string $host) => $host !== null && strtok((string) @file_get_contents($folder.'/'.$host), ' ') === $profile['code'];
+        if ($old !== null && $old !== $new && $mine($old)) unlink($folder.'/'.$old);
+        if ($new === null || $mine($new)) return;
+        if (!self::validDomain($new)) throw new \InvalidArgumentException('Not a domain.');
+        if (!is_dir($folder) && !mkdir($folder, 0755, true) && !is_dir($folder)) throw new \RuntimeException('The domains folder could not be made.');
+        if (file_put_contents($folder.'/'.$new, $profile['code'].' '.bin2hex(random_bytes(8))."\n", LOCK_EX) === false) throw new \RuntimeException('The domain could not be kept.');
     }
 
     /**

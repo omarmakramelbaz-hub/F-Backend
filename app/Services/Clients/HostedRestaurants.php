@@ -118,7 +118,8 @@ class HostedRestaurants
 
     private function profile(object $row): array
     {
-        return ['code' => $row->code, 'name' => $row->name, 'database' => self::database($row->code)];
+        return ['code' => $row->code, 'name' => $row->name, 'database' => self::database($row->code),
+            'domain' => $row->site_domain ?? null, 'domain_live' => isset($row->site_domain) && ($row->site_domain_ready_at ?? null) !== null];
     }
 
     /** A new password for the owner; a device that remembered the old sign-in asks for it again. */
