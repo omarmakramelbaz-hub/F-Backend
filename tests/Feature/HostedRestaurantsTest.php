@@ -495,4 +495,34 @@ class HostedRestaurantsTest extends TestCase
         $this->signIn(new CookieJar(), 'half@owner.test', self::PASSWORD, $half);
         $this->assertStringContainsString('جهّز مطعمك', $half);
     }
+
+    public function test_an_owner_added_with_a_mobile_alone_signs_in_with_it(): void
+    {
+        $clients = DB::table('erp_clients')->count();
+        $open = fn (array $more) => $this->submit('main', '/admin/erp-clients/open', $more + $this->form('مطعم الموبايل', ''), '/admin/erp-clients');
+        // Neither, a number with a digit too many, and a branch's number of the main site: refused, and nothing is made.
+        DB::table('users')->insert(['name' => 'Taken', 'mobile' => '1011111111', 'account_type' => 'vendor', 'status' => 'accepted', 'password' => 'x', 'app_scope' => 'fasakhansta']);
+        $this->assertStringContainsString('اكتب إيميل الأونر أو موبايله', $open([]));
+        $this->assertStringContainsString('رقم الموبايل مش صحيح', $open(['owner_phone' => '010500998899']));
+        $this->assertStringContainsString('بيدخل بيه حساب تاني', $open(['owner_phone' => '+20 101 111 1111']));
+        $this->assertSame($clients, DB::table('erp_clients')->count());
+
+        $this->assertStringContainsString('المطعم جاهز', $open(['owner_phone' => '٠١٠٥٠٠٩٩٨٨٩']));
+        $row = DB::table('erp_clients')->orderByDesc('id')->first();
+        $this->assertSame(['01050099889', null], [$row->owner_phone, $row->owner_email]);
+        $this->assertStringContainsString('بيدخل بيه حساب تاني', $open(['owner_phone' => '01050099889']));
+        foreach (['01050099889', '+201050099889'] as $login) {
+            $this->signIn(new CookieJar(), $login, self::PASSWORD, $page);
+            $this->assertStringContainsString('جهّز مطعمك', $page);
+        }
+        // Correcting the number on the page changes what he signs in with; leaving him with nothing is refused.
+        $update = fn (string $phone) => $this->submit('main', "/admin/erp-clients/{$row->id}/update",
+            ['owner_phone' => $phone] + array_diff_key($this->form('مطعم الموبايل', ''), ['owner_email' => 1, 'password' => 1]), '/admin/erp-clients');
+        $this->assertStringContainsString('مينفعش يتساب فاضي', $update(''));
+        $update('01050099880');
+        $this->signIn(new CookieJar(), '01050099889', self::PASSWORD, $old);
+        $this->assertStringContainsString('data-dashboard-login', $old);
+        $this->signIn(new CookieJar(), '01050099880', self::PASSWORD, $new);
+        $this->assertStringContainsString('جهّز مطعمك', $new);
+    }
 }

@@ -41,7 +41,7 @@
             <span class="badge-state {{ $client->stopped || $client->preparing ? 'state-off' : 'state-on' }}">{{ $client->preparing ? 'التجهيز ما كملش' : ($client->stopped ? ($client->status === 'suspended' ? 'متوقف' : 'انتهى الاشتراك') : 'شغال') }}</span>
           </div>
           <div class="client-meta">
-            @if($client->hosted)بيدخل من هنا بالإيميل: <bdi dir="ltr">{{ $client->owner_email }}</bdi>
+            @if($client->hosted)بيدخل من هنا بـ: <bdi dir="ltr">{{ implode(' · ', array_filter([$client->owner_email, $client->owner_phone])) }}</bdi>
             @else<a href="https://{{ $client->domain }}" target="_blank" rel="noopener noreferrer" dir="ltr">{{ $client->domain }}</a> · الكود: <bdi dir="ltr">{{ $client->code }}</bdi>@endif
             @if($client->owner_name || $client->owner_phone)<br>الأونر: {{ $client->owner_name }} <bdi dir="ltr">{{ $client->owner_phone }}</bdi>@endif
             <br>الاشتراك: {{ number_format($client->yearly_fee) }} جنيه في السنة · مدفوع لحد <bdi dir="ltr">{{ $client->paid_until }}</bdi>
@@ -94,11 +94,11 @@
 
       @if($canHost)
         <div class="client-card"><details @if(!$clients || $errors->any() && !$errors->has('code') && !$errors->has('domain')) open @endif><summary>إضافة أونر جديد</summary>
-          <p class="text-muted mt-2 mb-0">بيتفتحله داشبورد فاضية باسم مطعمه، ويدخل بالإيميل وكلمة السر دي من نفس صفحة الدخول. التجهيز بياخد أقل من دقيقة.</p>
-          <form method="POST" action="{{ route('erp-clients.open') }}" autocomplete="off" data-spa-off onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='بنجهّز الداشبورد…'">@csrf
+          <p class="text-muted mt-2 mb-0">بيتفتحله داشبورد فاضية باسم مطعمه، ويدخل بالإيميل أو الموبايل وكلمة السر دي من نفس صفحة الدخول. اكتب واحد منهم على الأقل. التجهيز بياخد أقل من دقيقة.</p>
+          <form method="POST" action="{{ route('erp-clients.open') }}" autocomplete="off" data-spa-off onsubmit="if(!this.owner_email.value.trim()&&!this.owner_phone.value.trim()){this.owner_email.setCustomValidity('اكتب إيميل الأونر أو موبايله، علشان يدخل بيه');this.owner_email.reportValidity();return false}var b=this.querySelector('button');b.disabled=true;b.textContent='بنجهّز الداشبورد…'" oninput="this.owner_email.setCustomValidity('')">@csrf
             @include('admin.erp_clients.fields', ['client'=>null, 'hosted'=>true, 'prefix'=>'open'])
             <div class="fields">
-              <div><label for="erp-open-email">إيميل الأونر (بيدخل بيه)</label><input id="erp-open-email" class="form-control" dir="ltr" type="email" name="owner_email" value="{{ old('owner_email') }}" maxlength="190" autocomplete="off" required></div>
+              <div><label for="erp-open-email">إيميل الأونر (بيدخل بيه)</label><input id="erp-open-email" class="form-control" dir="ltr" type="email" name="owner_email" value="{{ old('owner_email') }}" maxlength="190" autocomplete="off"></div>
               <div><label for="erp-open-password">كلمة سر مؤقتة</label><input id="erp-open-password" class="form-control" dir="ltr" type="text" name="password" minlength="8" maxlength="72" autocomplete="off" spellcheck="false" required></div>
             </div>
             <button class="btn btn-success btn-sm mt-3">ضيف الأونر</button>

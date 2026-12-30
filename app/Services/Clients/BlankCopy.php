@@ -36,8 +36,10 @@ class BlankCopy
         return null;
     }
 
-    public function install(string $ownerName, string $email, string $password): User
+    /** The owner signs in with the email, the mobile (10xxxxxxxx), or either. */
+    public function install(string $ownerName, ?string $email, string $password, ?string $mobile = null): User
     {
+        if (!$email && !$mobile) throw new \RuntimeException('الأونر محتاج إيميل أو موبايل يدخل بيه.');
         $refusal = $this->refusal();
         if ($refusal !== null) throw new \RuntimeException($refusal);
         $this->tables();
@@ -45,14 +47,15 @@ class BlankCopy
         // The web server reads this file: Fasakhansta's own pages and pictures in public/ stop opening (public/.htaccess).
         // A restaurant hosted on the main site shares public/ with it, so nothing is written there.
         if (!\App\Support\HostedRestaurant::active()) file_put_contents(public_path(Client::MARKER), "GO ERP\n");
-        return DB::transaction(function () use ($ownerName, $email, $password) {
-            $this->settings($email);
+        return DB::transaction(function () use ($ownerName, $email, $password, $mobile) {
+            $this->settings((string) $email);
             $this->starters();
             $role = $this->permissions();
             // The first account is the owner everywhere in the dashboard (DashboardAccountRole).
             $owner = new User();
-            $owner->forceFill(['id' => 1, 'name' => $ownerName, 'email' => $email, 'account_type' => 'admin',
-                'status' => 'accepted', 'app_scope' => Client::HOME, 'email_verified_at' => now()]);
+            $owner->forceFill(['id' => 1, 'name' => $ownerName, 'email' => $email ?: null, 'account_type' => 'admin',
+                'status' => 'accepted', 'app_scope' => Client::HOME, 'email_verified_at' => $email ? now() : null]
+                + ($mobile ? ['mobile' => $mobile, 'country_code' => '20'] : []));
             $owner->password = $password;
             $owner->save();
             $owner->assignRole($role);
