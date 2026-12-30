@@ -1,2 +1,1 @@
-@if($row->voided_at)<br><small>اتلغت {{ $when($row->voided_at) }}</small>
-@elseif(!$viewer)<form method="POST" action="{{ route('trader.cancel', $row->id) }}" data-confirm="نلغي العملية دي؟ هتفضل ظاهرة ومشطوبة، والأرصدة هتتحسب من غيرها.">@csrf<button class="link">إلغاء العملية</button></form>@endif
+@if(!$row->voided_at && !$viewer)<form method="POST" action="{{ route('trader.cancel', $row->id) }}" data-confirm="هتلغي العملية دي؟ هتفضل ظاهرة ومشطوبة، والأرصدة هتتحسب من غيرها.">@csrf<button class="x" aria-label="إلغاء العملية" title="إلغاء العملية">@include('trader.icon', ['icon' => 'cancel', 'size' => 20])</button></form>@endif

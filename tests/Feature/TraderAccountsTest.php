@@ -71,10 +71,13 @@ class TraderAccountsTest extends TestCase
         $this->assertSame([-95000, 49950], [$books->parties('customer')[0]->balance, $books->parties('supplier')[0]->balance]);
         $overview = (new TraderBooks($trader->id))->overview();
         $this->assertSame([95000, 49950, 5000], [$overview['customers'], $overview['suppliers'], $overview['expenses']]);
-        // 1450 sold, 40.5 × 30 their cost, 50 spent. Neither the old balance nor the payments are a profit.
-        $this->assertSame(145000 - 121500 - 5000, $overview['profit']['total']['net']);
+        // 1450 sold, 40.5 × 30 their cost, 50 spent. The old 500 counts too, as the owner chose; payments do not.
+        $this->assertSame(145000 - 121500 - 5000 + 50000, $overview['profit']['total']['net']);
         $this->assertSame([['name' => 'أرز', 'left' => 59500, 'value' => 178500]], $overview['profit']['stock']);
-        $this->as($trader)->get('/trader')->assertOk()->assertSee('950')->assertSee('499.50')->assertSee('185');
+        $this->assertSame(['expense', 'pay', 'collect', 'sale', 'purchase', 'open_owes'], array_column($overview['recent'], 'kind'));
+        $this->assertSame(['شركة الدلتا', 'محل أحمد', 'أرز'], [$overview['recent'][1]->name, $overview['recent'][2]->name, $overview['recent'][3]->product]);
+        $this->as($trader)->get('/trader')->assertOk()->assertSee('950')->assertSee('499.50')->assertSee('685');
+        $this->as($trader)->get('/trader/profit')->assertOk()->assertSee('أرصدة سابقة');
         $this->as($trader)->get('/trader/people/customers')->assertOk()->assertSee('−950', false);
         $this->as($trader)->get('/trader/person/'.$customer->id)->assertOk()->assertSee('رصيد سابق')->assertSee('40.5 × 36')->assertSee('10/12/2026 · 10:00 ص');
         foreach (['people/suppliers', 'expenses', 'expenses?month=2026-11', 'profit', 'partners', 'account'] as $page) $this->as($trader)->get('/trader/'.$page)->assertOk();
@@ -123,6 +126,20 @@ class TraderAccountsTest extends TestCase
         $books->goods('supplier', $supplier, 'أرز', 2000, 1400, 0, $this->key());
         $books->goods('customer', $customer, 'أرز', 4000, 2000, 0, $this->key());
         $this->assertSame([3800 + 8000 - 5200, []], [$books->profit()['total']['net'], $books->profit()['stock']]);
+    }
+
+    public function test_a_previous_balance_is_shared_among_the_partners_from_its_day(): void
+    {
+        $trader = $this->trader(); $books = fn () => new TraderBooks($trader->id);
+        $books()->savePartner('أحمد', null, 5000, '2026-12-10');
+        $customer = $books()->saveParty('customer', 'ع', null); $supplier = $books()->saveParty('supplier', 'ت', null);
+        $books()->opening($customer, 'owes', 100000, $this->key());
+        $this->assertSame([100000, 50000], [$books()->profit()['total']['net'], $books()->partners()[0]->share]);
+        $books()->opening($supplier, 'has', 30000, $this->key());
+        $this->assertSame([70000, 70000, 35000], [$books()->profit()['total']['net'], $books()->profit()['total']['opening'], $books()->partners()[0]->share]);
+        // Cancelled, it leaves the profit as well.
+        $books()->void((int) DB::table('trader_movements')->where('kind', 'open_owes')->value('id'));
+        $this->assertSame([-30000, -15000], [$books()->profit()['total']['net'], $books()->partners()[0]->share]);
     }
 
     public function test_a_partners_new_percentage_counts_from_its_day_only(): void

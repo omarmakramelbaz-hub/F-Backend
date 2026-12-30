@@ -1,1 +1,1 @@
-<div class="head"><a class="back" href="{{ $back }}" aria-label="رجوع">→</a><h1>{{ $title }}</h1></div>
+<div class="head">@isset($back)<a class="back" href="{{ $back }}" aria-label="رجوع">@include('trader.icon', ['icon' => 'back'])</a>@endisset<div><h1>{{ $title }}</h1>@isset($sub)<p>{{ $sub }}</p>@endisset</div></div>

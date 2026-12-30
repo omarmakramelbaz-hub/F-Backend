@@ -170,20 +170,22 @@ class TraderBooks
 
     /**
      * Month by month: what was sold, less what those goods cost (their average purchase price), less the expenses.
+     * A previous balance counts on the day it was written (the owner's choice): what they owed the trader is a gain, what he owed them a loss.
      * Goods still in stock are not a loss, and money paid between the trader and the others changes nothing here.
      */
     public function profit(): array
     {
         if ($this->profit !== null) return $this->profit;
         $months = []; $days = []; $stock = [];
-        foreach ($this->movements()->whereIn('kind', ['sale', 'purchase', 'expense'])->orderBy('id')
+        foreach ($this->movements()->whereIn('kind', ['sale', 'purchase', 'expense', 'open_owes', 'open_has'])->orderBy('id')
             ->get(['kind', 'product_id', 'quantity_millis', 'total_cents', 'created_at']) as $row) {
             $month = substr((string) $row->created_at, 0, 7);
-            $months[$month] ??= ['sales' => 0, 'cost' => 0.0, 'expenses' => 0];
+            $months[$month] ??= ['sales' => 0, 'cost' => 0.0, 'expenses' => 0, 'opening' => 0];
             $day = substr((string) $row->created_at, 0, 10);
             $days[$day] ??= 0.0;
             $total = (int) $row->total_cents;
             if ($row->kind === 'expense') { $months[$month]['expenses'] += $total; $days[$day] -= $total; continue; }
+            if (in_array($row->kind, self::OPENING, true)) { $before = -self::signed($row->kind, $total); $months[$month]['opening'] += $before; $days[$day] += $before; continue; }
             $item = &$stock[$row->product_id];
             $item ??= ['left' => 0, 'value' => 0.0, 'unit' => 0.0, 'known' => false];
             $quantity = (int) $row->quantity_millis;
@@ -210,10 +212,10 @@ class TraderBooks
             unset($item);
         }
         ksort($months);
-        $sum = ['sales' => 0, 'cost' => 0, 'expenses' => 0, 'net' => 0];
+        $sum = ['sales' => 0, 'cost' => 0, 'expenses' => 0, 'opening' => 0, 'net' => 0];
         foreach ($months as $key => $month) {
             $month['cost'] = (int) round($month['cost']);
-            $month['net'] = $month['sales'] - $month['cost'] - $month['expenses'];
+            $month['net'] = $month['sales'] - $month['cost'] - $month['expenses'] + $month['opening'];
             foreach ($sum as $name => $value) $sum[$name] += $month[$name];
             $months[$key] = $month;
         }
@@ -318,10 +320,23 @@ class TraderBooks
         });
     }
 
+    /** The latest operations of every kind, with the name each one is about. */
+    public function recent(int $count = 6): array
+    {
+        $rows = $this->table('movements')->whereNull('voided_at')->orderByDesc('id')->limit($count)->get();
+        $names = fn (string $table, string $column) => $this->table($table)->whereIn('id', $rows->pluck($column)->filter()->unique())->pluck('name', 'id');
+        [$parties, $partners, $products] = [$names('parties', 'party_id'), $names('partners', 'partner_id'), $names('products', 'product_id')];
+        foreach ($rows as $row) {
+            $row->name = $parties[$row->party_id] ?? $partners[$row->partner_id] ?? null;
+            $row->product = $products[$row->product_id] ?? null;
+        }
+        return $rows->all();
+    }
+
     public function overview(): array
     {
         return ['customers' => -array_sum(array_column($this->parties(self::CUSTOMER), 'balance')),
             'suppliers' => array_sum(array_column($this->parties(self::SUPPLIER), 'balance')),
-            'expenses' => $this->expenses(now())['total'], 'profit' => $this->profit(), 'partners' => $this->partners()];
+            'expenses' => $this->expenses(now())['total'], 'profit' => $this->profit(), 'partners' => $this->partners(), 'recent' => $this->recent()];
     }
 }

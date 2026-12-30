@@ -1,19 +1,22 @@
 @extends('trader.layout')
 @section('title', 'المصروفات')
 @section('page')
-@include('trader.head', ['title' => 'المصروفات', 'back' => $to('home')])
+@include('trader.head', ['title' => 'المصروفات'])
 @unless($viewer)
 <form class="form" method="POST" action="{{ route('trader.expense.add') }}">@csrf<input type="hidden" name="request_id" value="{{ \Illuminate\Support\Str::uuid() }}">
   <label>البيان<input name="note" value="{{ old('note') }}" maxlength="190" placeholder="مثلًا: إيجار المخزن" required></label>
-  <label>المبلغ<input name="amount" value="{{ old('amount') }}" inputmode="decimal" autocomplete="off" required></label>
-  <button class="btn main">حفظ</button>
+  <label>المبلغ<input name="amount" value="{{ old('amount') }}" inputmode="decimal" autocomplete="off" placeholder="0" required></label>
+  <button class="btn main">حفظ المصروف</button>
 </form>
 @endunless
-<nav class="months" aria-label="الشهر"><a class="btn" href="{{ $to('expenses', ['month' => $month->copy()->subMonth()->format('Y-m')]) }}">الشهر اللي قبله</a>@if($month->copy()->addMonth()->lte(now()))<a class="btn" href="{{ $to('expenses', ['month' => $month->copy()->addMonth()->format('Y-m')]) }}">الشهر اللي بعده</a>@endif</nav>
-<div class="sum"><span>مصروفات {{ $monthName($month->format('Y-m')) }}</span><strong>{{ $money($total) }} ج</strong></div>
-<div class="list">
-  @forelse($rows as $row)
-  <div class="row {{ $row->voided_at ? 'off' : '' }}"><span><b>{{ $row->note }}</b><br><small>{{ $when($row->created_at) }}</small>@include('trader.cancel')</span><span class="r">{{ $money($row->total_cents) }} ج</span></div>
+<div class="month">
+  <a class="back" href="{{ $to('expenses', ['month' => $month->copy()->subMonth()->format('Y-m')]) }}" aria-label="الشهر اللي قبله">@include('trader.icon', ['icon' => 'back'])</a>
+  <div><small>مصروفات {{ $monthName($month->format('Y-m')) }}</small><strong>{{ $money($total) }} ج</strong></div>
+  @if($month->copy()->addMonth()->lte(now()))<a class="back" href="{{ $to('expenses', ['month' => $month->copy()->addMonth()->format('Y-m')]) }}" aria-label="الشهر اللي بعده">@include('trader.icon', ['icon' => 'next'])</a>@else<span class="back none"></span>@endif
+</div>
+<div class="list ops">
+  @if(count($rows))<div class="cols" aria-hidden="true"><span>البيان</span><span>التاريخ والوقت</span><span>المبلغ</span></div>@endif
+  @forelse($rows as $row)@include('trader.op', ['icon' => 'bill', 'tone' => 'purple', 'title' => $row->note, 'detail' => '', 'amount' => $money($row->total_cents).' ج'])
   @empty<div class="empty">مفيش مصروفات في الشهر ده.</div>@endforelse
 </div>
 @endsection
