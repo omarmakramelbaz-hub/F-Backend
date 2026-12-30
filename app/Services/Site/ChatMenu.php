@@ -39,7 +39,8 @@ class ChatMenu extends WebStorefront
         $url = route('chat-menu.show', $token);
         // The customer sees a button, not a raw link; it opens the menu over the chat.
         $title = 'منيو فسخانستا 🐟'; $subtitle = 'اختار الأصناف والكميات وأكّد بياناتك، والأوردر هيوصلك خلال 60 : 90 دقيقة.';
-        $text = $title."\n\n🛒 اختار الأصناف والكميات وأكّد بياناتك\n⏱️ الأوردر هيوصلك خلال 60 : 90 دقيقة"
+        $prices = app(ChatMenuPrices::class)->text();
+        $text = $title.($prices === '' ? '' : "\n\n".$prices)."\n\n🛒 اختار الأصناف والكميات وأكّد بياناتك\n⏱️ الأوردر هيوصلك خلال 60 : 90 دقيقة"
             ."\n\n🕙 مواعيد العمل: من 10 ص حتى 1 ليلًا\n🛵 مواعيد التوصيل: من 12 ظهرًا حتى 12:30 ليلًا";
         // Another restaurant promises no hours or delivery time that it did not set itself.
         if (!Client::isHome()) {

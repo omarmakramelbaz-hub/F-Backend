@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'app/Services/Dashboard/WhatsApp*'
+      - 'app/Services/Site/ChatMenu*'
+      - 'config/chat_menu.php'
       - 'app/Support/WhatsApp*'
       - 'database/migrations/*whatsapp*'
       - 'tests/Feature/WhatsApp*'
@@ -30,4 +32,4 @@ jobs:
           cp .env.example .env
           php artisan key:generate
           php artisan jwt:secret --force
-      - run: vendor/bin/phpunit --filter 'WhatsAppAnsweredChats|WhatsAppHalfKilo|WhatsAppConnectionHealth'
+      - run: vendor/bin/phpunit --filter 'ChatMenuPrices|WhatsAppAnsweredChats|WhatsAppHalfKilo|WhatsAppConnectionHealth'
