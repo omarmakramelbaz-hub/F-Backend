@@ -11,7 +11,7 @@ echo 'SetHandler "proxy:unix:/nonexistent.sock|fcgi://x"' > "$T/main.conf"
 cat > "$T/dig" <<S
 #!/bin/bash
 [ -e "$T/dns/down" ] && exit 9
-cat "$T/dns/\$4.\$5" 2>/dev/null; exit 0
+cat "$T/dns/\$5.\$4" 2>/dev/null; exit 0
 S
 cat > "$T/certbot" <<S
 #!/bin/bash
