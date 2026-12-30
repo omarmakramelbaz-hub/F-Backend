@@ -515,14 +515,27 @@ class HostedRestaurantsTest extends TestCase
             $this->signIn(new CookieJar(), $login, self::PASSWORD, $page);
             $this->assertStringContainsString('جهّز مطعمك', $page);
         }
-        // Before the first branch any page still leads to adding it; afterwards the working pages are in the menu.
-        $settings = fn (int $n) => (string) $this->browser($this->signIn(new CookieJar(), $n ? 'sharkawy@owner.test' : '01050099889', self::PASSWORD))->get('/admin/settings')->getBody();
-        $empty = $settings(0); $working = $settings(1);
-        foreach ([$empty, $working] as $menu) $this->assertSame(1, substr_count($menu, 'fa-list-check'));
-        $this->assertStringContainsString('data-setup-first', $empty);
-        $this->assertStringNotContainsString('/admin/takeaway"', $empty);
-        $this->assertStringNotContainsString('data-setup-first', $working);
-        $this->assertStringContainsString('/admin/takeaway"', $working);
+        // Before the first branch: the same home and menu as a working restaurant, and a working page leads to adding a branch.
+        $new = $this->browser($this->signIn(new CookieJar(), '01050099889', self::PASSWORD, $home));
+        $working = (string) $this->browser($this->signIn(new CookieJar(), 'sharkawy@owner.test', self::PASSWORD))->get('/admin/dashboard')->getBody();
+        $menu = function (string $page) {
+            preg_match('~<aside id="dashboard-sidebar".*?</aside>~s', $page, $found);
+            preg_match_all('~href="([^"#]+)"~', $found[0] ?? '', $links);
+            return array_values(array_unique($links[1]));
+        };
+        $this->assertGreaterThan(25, count($menu($home)));
+        $this->assertSame($menu($working), $menu($home));
+        foreach ([[$home, true], [$working, false]] as [$page, $first]) {
+            $this->assertStringContainsString('id="go-hud"', $page);
+            $this->assertSame($first, str_contains($page, 'data-setup-first'));
+            $this->assertStringNotContainsString('go-store-1-20261127.svg', $page);
+        }
+        foreach (['takeaway', 'branch-stock', 'branch-shifts', 'branch-orders', 'employees', 'customers', 'print-settings'] as $page) {
+            $answer = $new->get('/admin/'.$page);
+            $this->assertSame(200, $answer->getStatusCode(), $page);
+            $this->assertStringNotContainsString(self::MARK, (string) $answer->getBody());
+        }
+        $this->assertStringContainsString('الصفحة دي محتاجة فرع', (string) $new->get('/admin/takeaway')->getBody());
         // Correcting the number on the page changes what he signs in with; leaving him with nothing is refused.
         $update = fn (string $phone) => $this->submit('main', "/admin/erp-clients/{$row->id}/update",
             ['owner_phone' => $phone] + array_diff_key($this->form('مطعم الموبايل', ''), ['owner_email' => 1, 'password' => 1]), '/admin/erp-clients');

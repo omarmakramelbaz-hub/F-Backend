@@ -19,6 +19,7 @@ return [
  'fasakhansta_stores'=>'Fasakhansta stores',
  'activated_accounts'=>'Activated couriers and service providers',
  'activated_stores'=>'Stores with activated accounts',
+ 'restaurant_branches'=>'Branches','restaurant_items'=>'Menu items','restaurant_employees'=>'Employees','restaurant_customers'=>'Customers',
  'registered_stores'=>'All registered branches',
  'pending_join'=>'Pending join requests',
  'pending_stores'=>'Stores',

@@ -19,13 +19,15 @@ class HomeHudLinks
             foreach ($keys as $key) $links[$key] = route($route, $parameters);
         };
         if (\App\Support\Client::isHome() && app(OrderBoardService::class)->canAccess($user)) $add(['ch-app'], 'orders.applies');
-        if (app(TakeawayService::class)->canAccess($user)) {
+        // Before a new restaurant's first branch these lead to adding it (App\Exceptions\Handler).
+        $new = \App\Services\Clients\RestaurantSetup::waiting($user);
+        if ($new || app(TakeawayService::class)->canAccess($user)) {
             $add(['ch-takeaway'], 'takeaway.index');
             $add(['ch-phone'], 'phone-orders.index');
             $add(['ch-dine'], 'dining.index');
             $add(['expenses', 'expenses-today'], 'branch-expenses.index');
-            if (count(app(BranchStock::class)->branches($user))) $add(['stock'], 'branch-stock.index');
-            if (count(app(BranchShiftClosing::class)->branches($user))) $add(['drawer'], 'branch-shifts.index');
+            if ($new || count(app(BranchStock::class)->branches($user))) $add(['stock'], 'branch-stock.index');
+            if ($new || count(app(BranchShiftClosing::class)->branches($user))) $add(['drawer'], 'branch-shifts.index');
             $add(['sales', 'active', 'branches', 'cancelled'], 'branch-orders.index');
             $add(['customers'], 'customers.index');
             if (in_array($user->account_type ?? null, ['admin', 'vendor', 'resturant_owner'], true)) $add(['employees'], 'employees.index');
