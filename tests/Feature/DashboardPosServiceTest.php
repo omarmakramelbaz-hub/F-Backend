@@ -695,7 +695,10 @@ class DashboardPosServiceTest extends TestCase
         $totals=$s->listing(['branch'=>'f:100','day'=>'2026-10-03','month'=>'2026-10'],$owner);$this->assertSame(1,$totals['summary']['employees']);$this->assertSame(1,$totals['month_summary']['employees']);$this->assertSame('3000.00',$totals['month_summary']['salary']);$this->assertSame(2,$totals['pagination']['total']);
         $this->assertSame('6000.00',$s->listing(['branch'=>'f:100','day'=>'2026-09-30','month'=>'2026-09'],$owner)['month_summary']['salary']);
         $row=DB::table('branch_employees')->where('id',$e['id'])->first();$this->assertSame('2026-10-01',substr($row->left_on,0,10));$this->assertFalse((bool)$row->active);
-        $this->assertNotNull(collect($s->listing(['branch'=>'f:100','day'=>'2026-11-20'],$owner)['items'])->firstWhere('id',$e['id']));
+        // The daily list drops him from the next month on, until asked for; choosing his last month's dues lists him again.
+        $daily=fn(array $more)=>$s->listing($more+['branch'=>'f:100'],$owner);$has=fn(array $list)=>collect($list['items'])->contains('id',$e['id']);
+        $this->assertTrue($has($daily(['day'=>'2026-10-31'])));$next=$daily(['day'=>'2026-11-20']);$this->assertFalse($has($next));$this->assertSame(1,$next['left_hidden']);
+        $this->assertTrue($has($daily(['day'=>'2026-11-20','show_left'=>1])));$this->assertTrue($has($daily(['day'=>'2026-11-20','month'=>'2026-10'])));
         $this->assertSame(1,$s->statement(array_replace($q,['month'=>'2026-10']),$this->actor())['statement']['eligible_days']);
         $this->denied(fn()=>$s->employeeRemove(['branch'=>'f:100','employee_id'=>$e['id'],'idempotency_key'=>$this->key(877)],$owner),422);
         $this->denied(fn()=>$s->suspend(['branch'=>'f:100','employee_id'=>$e['id'],'starts_on'=>'2026-10-02','idempotency_key'=>$this->key(878)],$owner),422);
@@ -722,6 +725,7 @@ class DashboardPosServiceTest extends TestCase
         $this->assertSame('2000.00',$s->statement($q,$this->actor())['statement']['earned_salary']);
         // One stopped the old way has no day, so his salary still counts; «إيقاف» gives him one.
         $old=$s->employeeSave(array_replace($payload,['name'=>'سعيد','idempotency_key'=>$this->key(895)]),$owner)['employee'];DB::table('branch_employees')->where('id',$old['id'])->update(['active'=>false]);
+        foreach(['day','month'] as $view)$this->assertTrue(collect($s->listing(['branch'=>'f:100','day'=>'2026-11-20','month'=>'2026-11','view'=>$view],$owner)['items'])->contains('id',$old['id']));
         $s->suspend(['branch'=>'f:100','employee_id'=>$old['id'],'starts_on'=>'2026-09-16','idempotency_key'=>$this->key(896)],$owner);
         $this->assertSame('1500.00',$s->statement(array_replace($q,['employee_id'=>$old['id']]),$this->actor())['statement']['earned_salary']);
         $this->assertTrue((bool)DB::table('branch_employees')->where('id',$old['id'])->value('active'));
