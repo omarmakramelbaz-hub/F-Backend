@@ -9,7 +9,7 @@
   <link rel="icon" type="image/png" href="{{ asset('dashboard/branding/go-erp-icon.png') }}">
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{{ asset('trader/trader.css') }}?v={{ filemtime(public_path('trader/trader.css')) }}">
+  <link rel="stylesheet" href="{{ asset('trader-files/trader.css') }}?v={{ filemtime(public_path('trader-files/trader.css')) }}">
 </head>
 <body>
 <header class="top"><div>
@@ -24,6 +24,6 @@
   @if($errors->any() && !old('_form'))<div class="say bad" role="alert">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
   @yield('page')
 </main>
-@unless($viewer)<script src="{{ asset('trader/trader.js') }}?v={{ filemtime(public_path('trader/trader.js')) }}" defer></script>@endunless
+@unless($viewer)<script src="{{ asset('trader-files/trader.js') }}?v={{ filemtime(public_path('trader-files/trader.js')) }}" defer></script>@endunless
 </body>
 </html>

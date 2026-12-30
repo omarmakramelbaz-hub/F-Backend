@@ -197,7 +197,7 @@ class TraderAccountsTest extends TestCase
         foreach (['', '/people/customers', '/people/suppliers', '/person/'.$id, '/expenses', '/profit', '/partners', '/partners/'.$partner] as $page) {
             $html = $this->owner()->get('/admin/traders/'.$trader->id.'/books'.$page)->assertOk()->assertSee('مؤسسة الأمل')->getContent();
             $this->assertStringNotContainsString('<form', $html, $page);
-            $this->assertDoesNotMatchRegularExpression('~href="'.preg_quote(url('trader'), '~').'(?!/trader\.css)~', $html, $page);
+            $this->assertDoesNotMatchRegularExpression('~href="'.preg_quote(url('trader'), '~').'(?![a-z-])~', $html, $page);
             $this->owner(2)->get('/admin/traders/'.$trader->id.'/books'.$page)->assertNotFound();
         }
         // The password changed, or the account stopped: the trader is out at his next press.
@@ -209,6 +209,13 @@ class TraderAccountsTest extends TestCase
         config(['client.code' => 'another']);
         $this->owner()->get('/admin/traders')->assertNotFound();
         $this->as($trader)->get('/trader')->assertNotFound();
+    }
+
+    /** A folder named like a page would answer in its place on the server. */
+    public function test_no_public_folder_hides_the_traders_pages(): void
+    {
+        $this->assertDirectoryDoesNotExist(base_path('public/trader'));
+        $this->assertFileExists(base_path('public/trader-files/trader.css'));
     }
 
     public function test_the_shared_sign_in_page_opens_the_traders_books(): void
