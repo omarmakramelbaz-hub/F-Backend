@@ -45,6 +45,12 @@ return [
             'provider' => 'admins',
         ],
 
+        // Traders who keep their books here (App\Models\TraderAccount): no dashboard page accepts them.
+        'trader' => [
+            'driver' => 'session',
+            'provider' => 'traders',
+        ],
+
         'api' => [
             'driver' => 'jwt',
             'provider' => 'users',
@@ -77,6 +83,11 @@ return [
         'admins' => [
             'driver' => 'eloquent',
             'model' => App\Models\User::class,
+        ],
+
+        'traders' => [
+            'driver' => 'eloquent',
+            'model' => App\Models\TraderAccount::class,
         ],
 
         // 'users' => [

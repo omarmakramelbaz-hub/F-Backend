@@ -154,6 +154,10 @@ class HomeController extends Controller
         $restaurants = app(\App\Services\Clients\HostedRestaurants::class);
         $account = $restaurants->find($identity, (string) $request->input('password'));
         if ($account) return $restaurants->enter($request, $account[0], $account[1], $request->boolean('remember'));
+        // Not a dashboard account at all: a trader who keeps his books here, by his mobile only.
+        $trader = \App\Services\Trader\TraderSignIn::find($identity, (string) $request->input('password'));
+        if ($trader && !$trader->active) return redirect()->back()->with('error', 'الحساب ده متوقف. كلّم إدارة GO ERP.');
+        if ($trader) return \App\Services\Trader\TraderSignIn::enter($request, $trader, $request->boolean('remember'));
         return redirect()->back()->withInput($request->only('email', 'remember'))
             ->with('error', trans('main.invalid data'));
     }

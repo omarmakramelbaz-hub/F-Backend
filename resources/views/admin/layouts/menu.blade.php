@@ -99,6 +99,9 @@
                     @if(\App\Services\Clients\ClientRegistry::enabled() && \App\Services\Dashboard\DashboardAccountRole::isOwner(auth('admin')->user()))
                     <li class="nav-item"><a href="{{ route('erp-clients.index') }}" class="nav-link {{ request()->is('admin/erp-clients*')?'active':'' }}"><i class="nav-icon fas fa-building"></i><p>{{ app()->getLocale() === 'ar' ? 'ملاك ERP' : 'ERP owners' }}</p></a></li>
                     @endif
+                    @if(\App\Http\Controllers\Dashboard\TraderAccountsController::shown(auth('admin')->user()))
+                    <li class="nav-item"><a href="{{ route('traders.index') }}" class="nav-link {{ request()->is('admin/traders*')?'active':'' }}"><i class="nav-icon fas fa-handshake"></i><p>{{ app()->getLocale() === 'ar' ? 'حسابات التجار' : 'Traders' }}</p></a></li>
+                    @endif
                     @if(\App\Services\Dashboard\DashboardAccountRole::isOwner(auth('admin')->user()) && app(\App\Services\Dashboard\DashboardDeviceGate::class)->ready())
                     @php($pendingDevices = app(\App\Services\Dashboard\DashboardDeviceGate::class)->pendingCount())
                     <li class="nav-item"><a href="{{ route('dashboard-devices.index') }}" class="nav-link {{ request()->is('admin/dashboard-devices*')?'active':'' }}"><i class="nav-icon fas fa-mobile-alt"></i><p>{{ app()->getLocale() === 'ar' ? 'أجهزة الدخول' : 'Login devices' }} @if($pendingDevices)<span class="badge badge-warning">{{ $pendingDevices }}</span>@endif</p></a></li>

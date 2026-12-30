@@ -10,7 +10,7 @@ class DashboardSessionCookies
     {
         // Keep ordinary dashboard sessions in this browser session. Only the
         // explicit "remember me" authentication cookie survives a browser close.
-        if ($request->is('admin') || $request->is('admin/*')) {
+        if ($request->is('admin') || $request->is('admin/*') || $request->is('trader') || $request->is('trader/*')) {
             config([
                 'session.expire_on_close' => true,
                 'session.http_only' => true,
