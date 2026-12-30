@@ -554,12 +554,13 @@ class BranchPayroll
         if(!empty($v['search']))$q->where('name','like','%'.trim($v['search']).'%');foreach(['job_title','shift'] as $key)if(!empty($v[$key]))$q->where($key,$v[$key]);
         // The month's salary sheet (and its export) lists only employees hired by the end of that month.
         if($export||$v['view']==='month')$q->where('hired_on','<=',Carbon::createFromFormat('!Y-m',$v['month'],'Africa/Cairo')->endOfMonth()->toDateString());
-        // The daily list keeps an employee whose service ended, with «انتهت الخدمة» in his attendance cell. The month's
-        // salary sheet lists him through the month his pay closes and while it has movements; after that only when asked for.
+        // An employee whose service ended stays listed through the month it ended in («انتهت الخدمة» in his attendance cell) and
+        // in months where he has movements; after that only when asked for. The daily list covers its day and the dues month.
         $leftHidden=0;
-        if(empty($v['show_left'])&&($export||$v['view']==='month')){
-            $from=($v['month']??substr($v['day'],0,7)).'-01';$to=Carbon::parse($from)->endOfMonth()->toDateString();
-            $listed=function($q)use($from,$to){$q->where('active',true)->orWhere('left_on','>=',$from)
+        if(empty($v['show_left'])){
+            $months=$export||$v['view']==='month'?[$v['month']]:[$v['month'],substr($v['day'],0,7)];
+            $from=min($months).'-01';$to=Carbon::parse(max($months).'-01')->endOfMonth()->toDateString();
+            $listed=function($q)use($from,$to){$q->where('active',true)->orWhereNull('left_on')->orWhere('left_on','>=',$from)
                 ->orWhereExists(fn($d)=>$d->selectRaw('1')->from('branch_employee_days')->whereColumn('branch_employee_days.employee_id','branch_employees.id')->whereBetween('day',[$from,$to]))
                 ->orWhereExists(fn($e)=>$e->selectRaw('1')->from('branch_employee_entries')->whereColumn('branch_employee_entries.employee_id','branch_employees.id')->whereBetween('day',[$from,$to])->whereNull('voided_at'));};
             $leftHidden=(clone $q)->count()-(clone $q)->where($listed)->count();$q->where($listed);
