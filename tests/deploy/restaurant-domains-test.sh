@@ -2,7 +2,9 @@
 # deploy/restaurant-domains.sh against a real Apache, with DNS, the certificate company and the site's answers played here.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/../.." && pwd)
-T=$(mktemp -d); chmod 755 "$T"
+# Not in /tmp: Apache has one of its own.
+T=$(mktemp -d /srv/domains.XXXXXX); chmod 755 "$T"
+trap 'echo "stopped at line $LINENO"; apache2ctl -t; journalctl -u apache2 -n 15 --no-pager; cat "$T"/report.log "$T"/certbot.log 2>/dev/null' ERR
 mkdir -p "$T"/{site/public/dashboard,site/storage/restaurants/_domains,acme/.well-known/acme-challenge,certs,dns,state,sites}
 cp "$here/.htaccess" "$T/site/"; cp "$here/public/.htaccess" "$T/site/public/"
 echo '<?php echo 1;' > "$T/site/public/index.php"
@@ -46,7 +48,7 @@ Require all granted
 IncludeOptional $T/sites/*.conf
 S
 printf '#!/bin/bash\nexec apache2ctl "$@"\n' > "$T/httpd"; chmod +x "$T/httpd"
-service apache2 restart
+service apache2 stop; sleep 1; service apache2 start
 export SITE=$T/site IP=192.0.2.10 LISTEN='*' SITES=$T/sites MAIN=$T/main.conf ACME=$T/acme CERTS=$T/certs STATE=$T/state \
     HTTPD=$T/httpd CERTBOT=$T/certbot DIG=$T/dig REPORT=$T/report SETTLE=1
 run() { bash "$here/deploy/restaurant-domains.sh"; sleep 1; }
