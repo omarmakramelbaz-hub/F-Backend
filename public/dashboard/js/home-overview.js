@@ -145,7 +145,7 @@
     function renderOwner(){
         var p=data.owner_platform,n=$('platform');n.replaceChildren();
         if(p.restaurant)[['branches','store-alt','green'],['items','utensils','orange'],['employees','users','purple'],['customers','address-book','blue']].forEach(function(a){
-            var tile=card(text['restaurant_'+a[0]],fmt(p.restaurant[a[0]]),'',p.restaurant[a[0]]===null?text.unavailable:text.registered,a[1],a[2]);tile.dataset.hoMetric='restaurant_'+a[0];n.appendChild(tile);
+            var tile=card(text['restaurant_'+a[0]],fmt(p.restaurant[a[0]]),'',p.restaurant[a[0]]===null?text.unavailable:text.restaurant_note,a[1],a[2]);tile.dataset.hoMetric='restaurant_'+a[0];n.appendChild(tile);
         });
         else [['go_partners','handshake','blue','activated_accounts'],['go_stores','store','purple','activated_stores'],['go_users','users','blue','registered'],['fasakhansta_users','user-friends','orange','registered'],['fasakhansta_stores','store-alt','green','registered_stores']].forEach(function(a){
             var tile=card(text[a[0]],fmt(p[a[0]]),'',p[a[0]]===null?text.unavailable:text[a[3]],a[1],a[2]);tile.dataset.hoMetric=a[0];n.appendChild(tile);

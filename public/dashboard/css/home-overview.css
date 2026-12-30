@@ -120,3 +120,4 @@
 #home-overview a.ho-notice[data-setup-first]{display:block;font-weight:700;color:#92400e;text-decoration:underline}
 #home-overview .ho-platform-grid:has([data-ho-metric=restaurant_branches]){grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:700px){#home-overview .ho-platform-grid:has([data-ho-metric=restaurant_branches]){grid-template-columns:repeat(2,minmax(0,1fr))}}
+#home-overview a[data-setup-first]~[data-ho-empty]{display:none}
