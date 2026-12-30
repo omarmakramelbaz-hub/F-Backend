@@ -34,6 +34,8 @@ class GuestAdmin
         }else{
             // Already inside a hosted restaurant: its own dashboard answers, or sends back here once its session ended.
             if ($request->isMethod('GET') && \App\Support\HostedRestaurant::fromCookie($request) !== null) return redirect('admin/dashboard');
+            // A trader who is already in opens his books; a new sign-in from this page still works.
+            if ($request->isMethod('GET') && \App\Support\Client::isHome() && Auth::guard('trader')->check() && Auth::guard('trader')->user()->active) return redirect('trader');
             return $next($request);
         }
     }

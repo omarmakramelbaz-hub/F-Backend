@@ -1,0 +1,2 @@
+@if(count($people) === 1)<input type="hidden" name="person" value="{{ $people[0]->id }}"><p class="for">{{ $people[0]->name }}</p>
+@else<label>{{ $kind === 'customer' ? 'العميل' : 'التاجر' }}<select name="person" required><option value="">{{ $people ? 'اختار الاسم' : 'ضيف الاسم الأول' }}</option>@foreach($people as $person)<option value="{{ $person->id }}" @if((string) old('person') === (string) $person->id) selected @endif>{{ $person->name }}</option>@endforeach</select></label>@endif

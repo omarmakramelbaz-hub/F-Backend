@@ -19,7 +19,7 @@ class ClientGate
     private const ALWAYS = [ClientSubscription::PATH, 'api/*/webhook', 'api/*/paymob/notify', 'api/*/paymob/return', 'api/*pament/callback'];
 
     private const HOME_PAGES = ['products', 'products/*', 'sitemap.xml', 'downloadApp', 'term-conditions',
-        'about-us', 'contact-us', 'store-contact', 'screens', 'features', 'subscriber-store', 'test-test', 'send_order_email', 'linkstoragse'];
+        'about-us', 'contact-us', 'store-contact', 'screens', 'features', 'subscriber-store', 'test-test', 'send_order_email', 'linkstoragse', 'trader', 'trader/*'];
 
     /** Dashboard pages of the GO apps and their marketplace. */
     public const PLATFORM_PAGES = ['go-stores', 'applies-orders', 'orders', 'pending_vendors', 'contracts', 'app-update', 'wallet', 'wallets',
