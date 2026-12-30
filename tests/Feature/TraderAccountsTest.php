@@ -74,6 +74,8 @@ class TraderAccountsTest extends TestCase
         // 1450 sold, 40.5 × 30 their cost, 50 spent. Neither the old balance nor the payments are a profit.
         $this->assertSame(145000 - 121500 - 5000, $overview['profit']['total']['net']);
         $this->assertSame([['name' => 'أرز', 'left' => 59500, 'value' => 178500]], $overview['profit']['stock']);
+        $this->assertSame(['expense', 'pay', 'collect', 'sale', 'purchase', 'open_owes'], array_column($overview['recent'], 'kind'));
+        $this->assertSame(['شركة الدلتا', 'محل أحمد', 'أرز'], [$overview['recent'][1]->name, $overview['recent'][2]->name, $overview['recent'][3]->product]);
         $this->as($trader)->get('/trader')->assertOk()->assertSee('950')->assertSee('499.50')->assertSee('185');
         $this->as($trader)->get('/trader/people/customers')->assertOk()->assertSee('−950', false);
         $this->as($trader)->get('/trader/person/'.$customer->id)->assertOk()->assertSee('رصيد سابق')->assertSee('40.5 × 36')->assertSee('10/12/2026 · 10:00 ص');

@@ -318,10 +318,23 @@ class TraderBooks
         });
     }
 
+    /** The latest operations of every kind, with the name each one is about. */
+    public function recent(int $count = 6): array
+    {
+        $rows = $this->table('movements')->whereNull('voided_at')->orderByDesc('id')->limit($count)->get();
+        $names = fn (string $table, string $column) => $this->table($table)->whereIn('id', $rows->pluck($column)->filter()->unique())->pluck('name', 'id');
+        [$parties, $partners, $products] = [$names('parties', 'party_id'), $names('partners', 'partner_id'), $names('products', 'product_id')];
+        foreach ($rows as $row) {
+            $row->name = $parties[$row->party_id] ?? $partners[$row->partner_id] ?? null;
+            $row->product = $products[$row->product_id] ?? null;
+        }
+        return $rows->all();
+    }
+
     public function overview(): array
     {
         return ['customers' => -array_sum(array_column($this->parties(self::CUSTOMER), 'balance')),
             'suppliers' => array_sum(array_column($this->parties(self::SUPPLIER), 'balance')),
-            'expenses' => $this->expenses(now())['total'], 'profit' => $this->profit(), 'partners' => $this->partners()];
+            'expenses' => $this->expenses(now())['total'], 'profit' => $this->profit(), 'partners' => $this->partners(), 'recent' => $this->recent()];
     }
 }

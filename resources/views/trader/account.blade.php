@@ -1,7 +1,7 @@
 @extends('trader.layout')
 @section('title', 'حسابي')
 @section('page')
-@include('trader.head', ['title' => 'حسابي', 'back' => $to('home')])
+@include('trader.head', ['title' => 'حسابي'])
 <form class="form narrow" method="POST" action="{{ route('trader.password') }}">@csrf
   <h2>تغيير كلمة السر</h2>
   <label>كلمة السر الحالية<input type="password" name="current" autocomplete="current-password" required></label>

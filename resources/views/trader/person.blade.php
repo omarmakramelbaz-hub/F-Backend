@@ -1,12 +1,19 @@
 @extends('trader.layout')
 @php($customer = $kind === 'customer')
-@php($words = ['sale' => 'بضاعة', 'purchase' => 'بضاعة', 'collect' => 'دفعة منه', 'pay' => 'دفعة ليه', 'open_owes' => 'رصيد سابق', 'open_has' => 'رصيد سابق'])
 @section('title', $person->name)
 @section('page')
-@include('trader.head', ['title' => $person->name, 'back' => $to('people', ['kind' => $slug])])
-<div class="sum"><span>الرصيد · {{ $side($balance) }}</span><strong>{!! $signed($balance) !!}</strong></div>
+@php($words = ['sale' => 'بضاعة', 'purchase' => 'بضاعة', 'collect' => 'دفعة منه', 'pay' => 'دفعة ليه', 'open_owes' => 'رصيد سابق', 'open_has' => 'رصيد سابق'])
+@php($live = collect($rows)->whereNull('voided_at'))
+@php($opening = $live->whereIn('kind', ['open_owes', 'open_has'])->sum('signed'))
+@include('trader.head', ['title' => $person->name, 'sub' => $person->phone, 'back' => $to('people', ['kind' => $slug])])
+<div class="stats">
+  <div class="big"><small>الرصيد · {{ $side($balance) }}</small><strong>{!! $signed($balance) !!}</strong></div>
+  <div><small>إجمالي البضاعة</small><strong>{{ $money($live->whereIn('kind', ['sale', 'purchase'])->sum('total_cents')) }}</strong></div>
+  <div><small>إجمالي الدفعات</small><strong>{{ $money($live->whereIn('kind', ['collect', 'pay'])->sum('total_cents')) }}</strong></div>
+  @if($opening)<div><small>رصيد سابق</small><strong>{!! $signed($opening) !!}</strong></div>@endif
+</div>
 @unless($viewer)
-<div class="acts"><button class="btn main" data-dialog="goods">تسجيل بضاعة</button><button class="btn" data-dialog="money">{{ $customer ? 'تحصيل دفعة' : 'دفع للتاجر' }}</button><button class="btn" data-dialog="edit">تعديل البيانات</button></div>
+<div class="acts"><button class="btn main" data-dialog="goods">@include('trader.icon', ['icon' => 'box', 'size' => 20])تسجيل بضاعة</button><button class="btn" data-dialog="money">@include('trader.icon', ['icon' => 'cash', 'size' => 20]){{ $customer ? 'تحصيل دفعة' : 'دفع للتاجر' }}</button><button class="btn" data-dialog="edit">@include('trader.icon', ['icon' => 'edit', 'size' => 20])تعديل البيانات</button></div>
 <dialog id="edit"><form method="POST" action="{{ route('trader.person.save', $person->id) }}">@csrf
   <h2>تعديل البيانات</h2>
   @include('trader.once', ['form' => 'edit'])
@@ -17,11 +24,14 @@
 </form></dialog>
 @include('trader.forms')
 @endunless
-<div class="list">
+<h2>كل العمليات</h2>
+<div class="list ops with-balance">
+  @if(count($rows))<div class="cols" aria-hidden="true"><span>العملية</span><span>التاريخ والوقت</span><span>المبلغ</span><span>الرصيد بعدها</span></div>@endif
   @forelse($rows as $row)
-  <div class="row {{ $row->voided_at ? 'off' : '' }}"><span><b>{{ $words[$row->kind] }}</b>@if($row->product) · {{ $row->product }}<br><small>{{ $quantity($row->quantity_millis) }} × {{ $money($row->unit_price_cents) }}@if($row->discount_cents) − خصم {{ $money($row->discount_cents) }}@endif</small>@endif
-    @if($row->note)<br><small>{{ $row->note }}</small>@endif<br><small>{{ $when($row->created_at) }}</small>@include('trader.cancel')</span>
-    <span class="r">{!! $signed($row->signed) !!}@unless($row->voided_at)<small>الرصيد {!! $signed($row->after) !!}</small>@endunless</span></div>
+  @php($isGoods = in_array($row->kind, ['sale', 'purchase'], true))
+  @php($isMoney = in_array($row->kind, ['collect', 'pay'], true))
+  @include('trader.op', ['icon' => $isGoods ? 'box' : ($isMoney ? 'cash' : 'clock'), 'tone' => $isGoods ? 'blue' : ($isMoney ? 'green' : 'grey'), 'title' => $words[$row->kind].($row->product ? ' · '.$row->product : ''),
+    'detail' => trim(($isGoods ? $quantity($row->quantity_millis).' × '.$money($row->unit_price_cents).($row->discount_cents ? ' − خصم '.$money($row->discount_cents) : '') : '').' '.$row->note), 'amount' => $signed($row->signed), 'after' => $signed($row->after)])
   @empty<div class="empty">لسه مفيش عمليات.</div>@endforelse
 </div>
 @endsection

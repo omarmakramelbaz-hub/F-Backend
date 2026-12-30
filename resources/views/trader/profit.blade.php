@@ -1,23 +1,22 @@
 @extends('trader.layout')
 @section('title', 'الأرباح والخسائر')
 @section('page')
-@include('trader.head', ['title' => 'الأرباح والخسائر', 'back' => $to('home')])
 @php($all = $profit['total'])
+@include('trader.head', ['title' => 'الأرباح والخسائر'])
 @if($profit['oversold'])<p class="say bad">فيه بضاعة اتباعت أكتر من اللي اتسجل شراه: {{ implode('، ', $profit['oversold']) }}. سجّل شراها علشان الربح يطلع مظبوط.</p>@endif
-<div class="list">
-  <div class="row"><span>مبيعات للعملاء</span><span class="r">{{ $money($all['sales']) }} ج</span></div>
-  <div class="row"><span>تكلفة البضاعة اللي اتباعت</span><span class="r">− {{ $money($all['cost']) }} ج</span></div>
-  <div class="row"><span>المصروفات</span><span class="r">− {{ $money($all['expenses']) }} ج</span></div>
-  <div class="row"><b>{{ $all['net'] < 0 ? 'صافي الخسارة' : 'صافي الربح' }}</b><span class="r {{ $all['net'] < 0 ? 'neg' : 'pos' }}">{{ $money($all['net']) }} ج</span></div>
+<div class="list sheet">
+  <div class="line"><span>مبيعات للعملاء</span><b>{{ $money($all['sales']) }}</b></div>
+  <div class="line"><span>تكلفة البضاعة اللي اتباعت</span><b><bdi dir="ltr">− {{ $money($all['cost']) }}</bdi></b></div>
+  <div class="line"><span>المصروفات</span><b><bdi dir="ltr">− {{ $money($all['expenses']) }}</bdi></b></div>
+  <div class="line net {{ $all['net'] < 0 ? 'neg' : 'pos' }}"><span>{{ $all['net'] < 0 ? 'صافي الخسارة' : 'صافي الربح' }}</span><b>{{ $money($all['net']) }} ج</b></div>
 </div>
 @if($profit['months'])
 <h2>كل شهر لوحده</h2>
-<div class="list">@foreach($profit['months'] as $key => $row)<div class="row"><span><b>{{ $monthName($key) }}</b><br><small>مبيعات {{ $money($row['sales']) }} · مصروفات {{ $money($row['expenses']) }}</small></span><span class="r {{ $row['net'] < 0 ? 'neg' : 'pos' }}">{{ $money($row['net']) }} ج<small>{{ $row['net'] < 0 ? 'خسارة' : 'ربح' }}</small></span></div>@endforeach</div>
+<div class="list wide"><table><thead><tr><th>الشهر</th><th>مبيعات</th><th>مصروفات</th><th>الصافي</th></tr></thead><tbody>@foreach($profit['months'] as $key => $row)<tr><td>{{ $monthName($key) }}</td><td>{{ $money($row['sales']) }}</td><td>{{ $money($row['expenses']) }}</td><td>{!! $signed($row['net']) !!}</td></tr>@endforeach</tbody></table></div>
 @endif
 @if($profit['stock'])
 <h2>البضاعة اللي لسه عندك</h2>
-<div class="list">@foreach($profit['stock'] as $row)<div class="row"><span>{{ $row['name'] }}<br><small>الكمية <bdi dir="ltr">{{ $quantity($row['left']) }}</bdi></small></span><span class="r">{{ $money($row['value']) }} ج</span></div>@endforeach
-  <div class="row"><b>قيمتها بسعر الشرا</b><span class="r">{{ $money($profit['stock_value']) }} ج</span></div></div>
+<div class="list wide"><table><thead><tr><th>المنتج</th><th>الكمية</th><th>قيمتها بسعر الشرا</th></tr></thead><tbody>@foreach($profit['stock'] as $row)<tr><td>{{ $row['name'] }}</td><td><bdi dir="ltr">{{ $quantity($row['left']) }}</bdi></td><td>{{ $money($row['value']) }}</td></tr>@endforeach</tbody><tfoot><tr><td colspan="2">الإجمالي</td><td>{{ $money($profit['stock_value']) }} ج</td></tr></tfoot></table></div>
 @endif
 <p class="note">البضاعة اللي لسه ما اتباعتش مش محسوبة خسارة. والدفعات والأرصدة السابقة مش بتغيّر الربح.</p>
 @endsection
