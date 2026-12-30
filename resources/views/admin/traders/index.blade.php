@@ -5,6 +5,7 @@
   .traders .trader-card.stopped{border-color:#dc2626;background:#fef2f2}
   .traders .trader-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
   .traders .trader-name{font-weight:700;font-size:17px}.traders .trader-meta{color:#52667f;font-size:14px;line-height:1.9}
+  .traders a.trader-open,.traders a.trader-open:hover{background:#182b43!important;border-color:#182b43!important;color:#fff!important}
   .traders .trader-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
   .traders .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:12px;align-items:end}
   .traders .fields label{font-size:13px;margin-bottom:4px}.traders summary{cursor:pointer;font-weight:700}
@@ -29,7 +30,7 @@
     <div class="trader-head"><div class="trader-name">{{ $trader->name }}</div><span class="badge {{ $trader->active ? 'badge-success' : 'badge-danger' }}">{{ $trader->active ? 'شغال' : 'متوقف' }}</span></div>
     <div class="trader-meta">بيدخل بـ <bdi dir="ltr">0{{ $trader->mobile }}</bdi><br>{{ isset($last[$trader->id]) ? 'آخر عملية '.\Illuminate\Support\Carbon::parse($last[$trader->id])->format('d/m/Y') : 'لسه ما سجّلش عمليات' }}</div>
     <div class="trader-actions">
-      <a class="btn btn-primary btn-sm" href="{{ route('traders.books.home', $trader->id) }}" data-spa-off>افتح حسابه</a>
+      <a class="btn btn-sm trader-open" href="{{ route('traders.books.home', $trader->id) }}" data-spa-off>افتح حسابه</a>
       <form method="POST" action="{{ route('traders.active', $trader->id) }}" data-spa-off @if($trader->active) onsubmit="return confirm('نوقف حساب التاجر ده؟ مش هيقدر يدخل، وبياناته هتفضل محفوظة.')" @endif>@csrf<input type="hidden" name="active" value="{{ $trader->active ? 0 : 1 }}"><button class="btn btn-sm {{ $trader->active ? 'btn-outline-danger' : 'btn-success' }}">{{ $trader->active ? 'إيقاف' : 'تشغيل' }}</button></form>
     </div>
     <details class="mt-3"><summary>تعديل البيانات</summary><form method="POST" action="{{ route('traders.update', $trader->id) }}" class="fields" data-spa-off>@csrf
