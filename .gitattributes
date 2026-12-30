@@ -3,3 +3,5 @@
 *.scss linguist-vendored
 *.js linguist-vendored
 CHANGELOG.md export-ignore
+deploy/*.sh text eol=lf
+tests/deploy/*.sh text eol=lf

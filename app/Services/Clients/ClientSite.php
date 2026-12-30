@@ -95,7 +95,8 @@ class ClientSite
     /** Dishes with their own photo, for the top of the website. Prices differ between branches, so none is shown. */
     public function showcase(): array
     {
-        return Cache::remember('client-site.showcase', 600, function () {
+        $site = rtrim((string) config('app.url'), '/');
+        $kept = Cache::remember('client-site.showcase', 600, function () use ($site) {
             $dishes = [];
             foreach ($this->branches() as $branch) {
                 try { $menu = app(ChatMenu::class)->menu((int) $branch->id); }
@@ -104,7 +105,9 @@ class ClientSite
                     if (!empty($product['image_url'])) $dishes[$product['name']] ??= ['name' => $product['name'], 'image' => $product['image_url']];
                 if (count($dishes) >= 6) break;
             }
-            return array_slice(array_values($dishes), 0, 6);
+            return ['site' => $site, 'dishes' => array_slice(array_values($dishes), 0, 6)];
         });
+        // Kept from a visit to the other address: each address shows its own links.
+        return array_map(fn ($dish) => ['image' => str_starts_with($dish['image'], $kept['site'].'/') ? $site.substr($dish['image'], strlen($kept['site'])) : $dish['image']] + $dish, $kept['dishes']);
     }
 }

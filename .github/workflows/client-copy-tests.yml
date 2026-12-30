@@ -8,6 +8,8 @@ on:
       - 'app/**'
       - 'resources/views/**'
       - 'public/.htaccess'
+      - 'deploy/restaurant-domains.sh'
+      - 'tests/deploy/**'
       - 'public/storefront/**'
       - 'tests/Feature/BlankCopyTest.php'
       - 'tests/Feature/ErpClientsTest.php'
@@ -85,6 +87,9 @@ jobs:
           echo "GO ERP" > another-restaurant.txt
           for file in $own another-restaurant.txt; do check "$file" FRONT; done
           for file in $shared; do check "$file" FILE; done
+      - name: Restaurants' own domains on a real web server
+        if: always()
+        run: sudo bash tests/deploy/restaurant-domains-test.sh
       - name: Keep the pages for a look
         if: always()
         uses: actions/upload-artifact@v4

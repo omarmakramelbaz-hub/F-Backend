@@ -20,7 +20,9 @@
 
     # Another restaurant's copy (erp:install writes the file another-restaurant.txt beside this one): Fasakhansta's own
     # pages, pictures and scripts do not open there; GO ERP answers instead. Fasakhansta's site has no such file.
+    # A restaurant's own domain on the main site is marked by the web server (deploy/restaurant-domains.sh).
     RewriteCond %{REQUEST_FILENAME} ^(.*?/public/)
+    RewriteCond %{ENV:GO_RESTAURANT_DOMAIN} =1 [OR]
     RewriteCond %1another-restaurant.txt -f
     RewriteRule ^(?:(?:links|toscanini|delete-account|wa-relink|f-admin-webview|google[0-9a-f]+|privacy-policy(?:-stores|-delegate)?)\.html|robots\.txt|another-restaurant\.txt|f-admin-(?:dashboard-icon|webview-opening)\..+|(?:firebase-messaging|notify)-sw.*|js/firebase-init\.js|toscanini/.*|storefront/(?:hero|motion-logo|fasakhansta).*|dashboard/branding/(?:fasakhansta|toscanini).*|dashboard/start-branch-pos-printing\.cmd)$ index.php [L]
 

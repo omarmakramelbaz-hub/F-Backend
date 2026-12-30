@@ -467,6 +467,64 @@ class HostedRestaurantsTest extends TestCase
         $this->assertSame(2, DB::table('erp_clients')->count());
     }
 
+    /** Two domains beside the main address: whatever opens there is that restaurant's, and nothing of the main site. */
+    public function test_a_restaurant_works_from_its_own_domain(): void
+    {
+        $id = DB::table('erp_clients')->where('code', self::$code[0])->value('id');
+        $save = fn (string $domain, ?int $to = null) => $this->submit('main', '/admin/erp-clients/'.($to ?? $id).'/domain', ['site_domain' => $domain], '/admin/erp-clients');
+        foreach (['sharkawy', 'faskhansta.com', 'x.fasakhaninja.com', '10.0.0.1'] as $wrong) $save($wrong);
+        $this->assertNull(DB::table('erp_clients')->where('id', $id)->value('site_domain'));
+        $this->assertStringContainsString('الدومين اتسجل', $save('https://www.Sharkawy-test.com/'));
+        $this->assertStringContainsString('متسجل لمطعم تاني', $save('sharkawy-test.com', (int) DB::table('erp_clients')->where('code', self::$code[1])->value('id')));
+        $folder = storage_path('restaurants/_domains');
+        $this->assertStringStartsWith(self::$code[0].' ', file_get_contents($folder.'/sharkawy-test.com'));
+
+        $port = parse_url(getenv('HOSTED_TEST_URL'), PHP_URL_PORT);
+        $base = 'http://sharkawy-test.com:'.$port;
+        $open = fn (CookieJar $jar) => new Browser(['base_uri' => $base, 'cookies' => $jar, 'http_errors' => false, 'timeout' => 170,
+            'curl' => [CURLOPT_RESOLVE => ['sharkawy-test.com:'.$port.':127.0.0.1']]]);
+        $page = (string) $open(new CookieJar())->get('/')->getBody();
+        $this->assertStringContainsString('مطعم الشرقاوي', $page);
+        $this->assertStringNotContainsString(self::MARK, $page);
+        $this->assertStringContainsString($base.'/shop/quote', str_replace('\\/', '/', $page));
+        $this->assertStringNotContainsString('/r/'.self::$code[0], $page);
+        $this->assertStringNotContainsString(getenv('HOSTED_TEST_URL'), $page);
+        foreach (['/products', '/r/'.self::$code[1], '/r/'.self::$code[0]] as $none) $this->assertSame(404, $open(new CookieJar())->get($none)->getStatusCode(), $none);
+
+        // The owner signs in there, the other accounts do not, and the main owner's page is not there at all.
+        $signIn = function (string $login, string $password) use ($open) {
+            $browser = $open(new CookieJar());
+            return [$browser, (string) $browser->post('/admin/signin', ['form_params' => ['_token' => $this->token($browser, '/admin/login'), 'email' => $login, 'password' => $password]])->getBody()];
+        };
+        [$owner, $inside] = $signIn('sharkawy@owner.test', self::PASSWORD);
+        $this->assertStringContainsString('مطعم الشرقاوي', $inside);
+        $this->assertStringNotContainsString('data-dashboard-login', $inside);
+        $this->assertSame(200, $owner->get('/admin/setup')->getStatusCode());
+        $this->assertSame(404, $owner->get('/admin/erp-clients')->getStatusCode());
+        foreach ([['main@home.test', 'main-owner-pass'], ['bahr@owner.test', self::PASSWORD]] as [$login, $password])
+            $this->assertStringContainsString('data-dashboard-login', $signIn($login, $password)[1]);
+
+        // Only what the server's own job reports makes it the address customers are given; Meta keeps the main one.
+        $this->assertStringContainsString($this->address(0).'"', (string) $this->page('a', '/admin/site')->getBody());
+        $this->artisan('restaurants:domain', ['domain' => 'sharkawy-test.com', 'state' => 'dns'])->assertExitCode(0);
+        $this->assertStringContainsString('لسه مش موجّه', (string) $this->page('main', '/admin/erp-clients')->getBody());
+        $this->artisan('restaurants:domain', ['domain' => 'sharkawy-test.com', 'state' => 'ready'])->assertExitCode(0);
+        $this->artisan('restaurants:domain', ['domain' => 'nobody.com', 'state' => 'ready'])->assertExitCode(1);
+        $this->assertStringContainsString($base.'"', (string) $this->page('a', '/admin/site')->getBody());
+        HostedRestaurant::within(self::$code[0], function () {
+            HostedRestaurant::useDomain(app(), 'sharkawy-test.com');
+            $this->assertStringEndsWith('/r/'.self::$code[0].'/api/whatsapp/webhook', HostedRestaurant::channelAddress('/api/whatsapp/webhook'));
+            $this->assertStringStartsWith(getenv('HOSTED_TEST_URL'), HostedRestaurant::channelAddress('/'));
+        });
+
+        // The main address is as it was, and without the domain the restaurant is still there.
+        $this->assertStringContainsString('ملاك ERP', (string) $this->page('main', '/admin/erp-clients')->getBody());
+        $this->assertStringContainsString('الدومين اتشال', $save(''));
+        $this->assertFileDoesNotExist($folder.'/sharkawy-test.com');
+        $this->assertStringNotContainsString('مطعم الشرقاوي', (string) $open(new CookieJar())->get('/')->getBody());
+        $this->assertSame(200, $this->browser(new CookieJar())->get($this->address(0))->getStatusCode());
+    }
+
     public function test_signing_out_returns_to_the_page_that_serves_everyone(): void
     {
         $jar = $this->signIn(new CookieJar(), 'sharkawy@owner.test', self::PASSWORD, $page, ['remember' => 1]);
