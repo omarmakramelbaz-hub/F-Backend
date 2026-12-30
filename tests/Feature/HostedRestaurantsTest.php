@@ -515,6 +515,14 @@ class HostedRestaurantsTest extends TestCase
             $this->signIn(new CookieJar(), $login, self::PASSWORD, $page);
             $this->assertStringContainsString('جهّز مطعمك', $page);
         }
+        // Before the first branch any page still leads to adding it; afterwards the working pages are in the menu.
+        $settings = fn (int $n) => (string) $this->browser($this->signIn(new CookieJar(), $n ? 'sharkawy@owner.test' : '01050099889', self::PASSWORD))->get('/admin/settings')->getBody();
+        $empty = $settings(0); $working = $settings(1);
+        foreach ([$empty, $working] as $menu) $this->assertSame(1, substr_count($menu, 'fa-list-check'));
+        $this->assertStringContainsString('data-setup-first', $empty);
+        $this->assertStringNotContainsString('/admin/takeaway"', $empty);
+        $this->assertStringNotContainsString('data-setup-first', $working);
+        $this->assertStringContainsString('/admin/takeaway"', $working);
         // Correcting the number on the page changes what he signs in with; leaving him with nothing is refused.
         $update = fn (string $phone) => $this->submit('main', "/admin/erp-clients/{$row->id}/update",
             ['owner_phone' => $phone] + array_diff_key($this->form('مطعم الموبايل', ''), ['owner_email' => 1, 'password' => 1]), '/admin/erp-clients');

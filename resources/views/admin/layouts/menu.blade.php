@@ -54,6 +54,14 @@
                     </li>
                 @endif
                 {{-- @if(session()->get('menu') == 'application') --}}
+                {{-- Another restaurant's owner has these before the first branch; the working pages below need one. --}}
+                @if(!\App\Support\Client::isHome() && !config('desktop_dashboard.local') && \App\Services\Dashboard\DashboardAccountRole::isOwner(auth('admin')->user()))
+                <li class="nav-item"><a href="{{ route('setup.index') }}" class="nav-link {{ request()->is('admin/setup*')?'active':'' }}"><i class="nav-icon fas fa-list-check"></i><p>{{ app()->getLocale() === 'ar' ? 'جهّز مطعمك' : 'Set up your restaurant' }}</p></a>
+                @if(\App\Services\Clients\RestaurantSetup::waiting(auth('admin')->user()))<div class="alert alert-info m-2 p-2" style="white-space:normal" role="status" data-setup-first>{{ app()->getLocale() === 'ar' ? 'ضيف أول فرع من «جهّز مطعمك»، وباقي الداشبورد هيظهر: الكاشير والمخزون والموظفين والتقارير.' : 'Add your first branch in “Set up your restaurant” and the rest appears: the till, stock, employees and reports.' }}</div>@endif</li>
+                <li class="nav-item"><a href="{{ route('channels.index') }}" class="nav-link {{ request()->is('admin/channels*')?'active':'' }}"><i class="nav-icon fas fa-link"></i><p>{{ app()->getLocale() === 'ar' ? 'ربط الواتساب والسوشيال' : 'Connect WhatsApp and social' }}</p></a></li>
+                <li class="nav-item"><a href="{{ route('client-site.index') }}" class="nav-link {{ request()->is('admin/site*')?'active':'' }}"><i class="nav-icon fas fa-store"></i><p>{{ app()->getLocale() === 'ar' ? 'موقع العملاء' : 'Customer website' }}</p></a></li>
+                <li class="nav-item"><a href="{{ route('client-assistant.index') }}" class="nav-link {{ request()->is('admin/assistant*')?'active':'' }}"><i class="nav-icon fas fa-wand-magic-sparkles"></i><p>{{ app()->getLocale() === 'ar' ? 'الذكاء الاصطناعي' : 'AI order reading' }}</p></a></li>
+                @endif
                 @if(app(\App\Services\Dashboard\TakeawayService::class)->canAccess(auth('admin')->user()))
                     <li class="nav-item">
                         <a href="{{ route('takeaway.index') }}" class="nav-link {{ request()->is('admin/takeaway*') ? 'active' : '' }}">
@@ -87,12 +95,6 @@
                     @endif
                     @if(in_array(auth('admin')->user()->account_type,['admin','vendor','resturant_owner']))
                     <li class="nav-item"><a href="{{ route('employees.index') }}" class="nav-link {{ request()->is('admin/employees*')?'active':'' }}"><i class="nav-icon fas fa-user-clock"></i><p>{{ app()->getLocale() === 'ar' ? 'الموظفون والرواتب' : 'Employees & payroll' }}</p></a></li>
-                    @endif
-                    @if(!\App\Support\Client::isHome() && !config('desktop_dashboard.local') && \App\Services\Dashboard\DashboardAccountRole::isOwner(auth('admin')->user()))
-                    <li class="nav-item"><a href="{{ route('setup.index') }}" class="nav-link {{ request()->is('admin/setup*')?'active':'' }}"><i class="nav-icon fas fa-list-check"></i><p>{{ app()->getLocale() === 'ar' ? 'جهّز مطعمك' : 'Set up your restaurant' }}</p></a></li>
-                    <li class="nav-item"><a href="{{ route('channels.index') }}" class="nav-link {{ request()->is('admin/channels*')?'active':'' }}"><i class="nav-icon fas fa-link"></i><p>{{ app()->getLocale() === 'ar' ? 'ربط الواتساب والسوشيال' : 'Connect WhatsApp and social' }}</p></a></li>
-                    <li class="nav-item"><a href="{{ route('client-site.index') }}" class="nav-link {{ request()->is('admin/site*')?'active':'' }}"><i class="nav-icon fas fa-store"></i><p>{{ app()->getLocale() === 'ar' ? 'موقع العملاء' : 'Customer website' }}</p></a></li>
-                    <li class="nav-item"><a href="{{ route('client-assistant.index') }}" class="nav-link {{ request()->is('admin/assistant*')?'active':'' }}"><i class="nav-icon fas fa-wand-magic-sparkles"></i><p>{{ app()->getLocale() === 'ar' ? 'الذكاء الاصطناعي' : 'AI order reading' }}</p></a></li>
                     @endif
                     @if(\App\Services\Clients\ClientRegistry::enabled() && \App\Services\Dashboard\DashboardAccountRole::isOwner(auth('admin')->user()))
                     <li class="nav-item"><a href="{{ route('erp-clients.index') }}" class="nav-link {{ request()->is('admin/erp-clients*')?'active':'' }}"><i class="nav-icon fas fa-building"></i><p>{{ app()->getLocale() === 'ar' ? 'ملاك ERP' : 'ERP owners' }}</p></a></li>
