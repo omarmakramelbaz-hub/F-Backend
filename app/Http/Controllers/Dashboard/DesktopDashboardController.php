@@ -101,7 +101,7 @@ class DesktopDashboardController extends Controller
     }
     private function programAccess(TakeawayAccess $access): void
     {
-        abort_unless(config('desktop_dashboard.enabled')===true||config('desktop_dashboard.local')===true,404);
+        abort_unless(config('desktop_dashboard.enabled')===true||config('desktop_dashboard.local')===true||config('desktop_dashboard.downloads')===true,404);
         if(config('desktop_dashboard.workspace_enabled')===true){
             $actor=auth('admin')->user();abort_unless($actor,403);
             $local=app(\App\Services\Dashboard\DesktopDashboardWorkspaceLocalAuthority::class);

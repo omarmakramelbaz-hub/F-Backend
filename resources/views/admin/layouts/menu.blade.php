@@ -44,7 +44,7 @@
                 </li>
                 {{-- A new restaurant's owner sees the whole menu before the first branch; its pages lead to adding one (App\Exceptions\Handler). --}}
                 @php($newRestaurant = \App\Services\Clients\RestaurantSetup::waiting(auth('admin')->user()))
-                @if((config('desktop_dashboard.enabled') || config('desktop_dashboard.local')) && ($newRestaurant || app(\App\Services\Dashboard\TakeawayAccess::class)->canAccess(auth('admin')->user())))
+                @if((config('desktop_dashboard.enabled') || config('desktop_dashboard.local') || config('desktop_dashboard.downloads')) && ($newRestaurant || app(\App\Services\Dashboard\TakeawayAccess::class)->canAccess(auth('admin')->user())))
                 <li class="nav-item"><a href="{{ route('desktop-dashboard.index') }}" data-spa-off class="nav-link {{ request()->is('admin/desktop-dashboard*') ? 'active' : '' }}"><i class="nav-icon fas fa-desktop" aria-hidden="true"></i><p>{{ app()->getLocale() === 'ar' ? 'برنامج الكمبيوتر' : 'Desktop app' }}</p></a></li>
                 @endif
                 @if(\App\Support\Client::isHome() && app(\App\Services\Dashboard\OrderBoardService::class)->canAccess(auth('admin')->user()))

@@ -125,8 +125,20 @@ jobs:
           cp .env.example .env
           php artisan key:generate
           php artisan jwt:secret --force
+      - name: Publish a small desktop installer as the server does
+        run: |
+          root=/var/lib/go-erp-manual-updates/shared
+          sudo install -d -m 755 /var/lib/go-erp-manual-updates
+          sudo install -d -m 750 -g "$(id -gn)" $root $root/installers
+          printf 'INSTALLER' > /tmp/setup.exe
+          sha=$(sha256sum /tmp/setup.exe | cut -d' ' -f1)
+          one=$(printf '1%.0s' {1..40}); two=$(printf '2%.0s' {1..64})
+          printf '{"format":1,"kind":"go-erp-published-downloads","current":{"version":"1.2.3","sequence":1,"source_revision":"%s","source":{"format":1,"files":1,"sha256":"%s","framework":"%s"},"installer":{"sha256":"%s","bytes":9,"path":"/api/desktop-dashboard/update/installer/%s"},"gui":{}},"previous":null}' "$one" "$two" 8.0.0 "$sha" "$sha" > /tmp/downloads.json
+          sudo install -m 640 -g "$(id -gn)" /tmp/downloads.json $root/downloads.json
+          sudo install -m 640 -g "$(id -gn)" /tmp/setup.exe $root/installers/$sha.exe
       - name: Restaurants added from the main dashboard, through a real web server
         env:
+          DESKTOP_DASHBOARD_ENABLED: 'true'
           HOSTED_TEST: '1'
           HOSTED_TEST_URL: http://127.0.0.1:8123
           CLIENTS_REGISTRY: 'true'
