@@ -34,7 +34,7 @@
     placeShortcut('setup', 'dashboard');
     function section(node) {
         const routes = paths(node).join(' ');
-        if (/\/admin\/(users|roles|pending_vendors|erp-clients)/.test(routes)) return 'people';
+        if (/\/admin\/(users|roles|pending_vendors|erp-clients|traders)/.test(routes)) return 'people';
         if (/\/admin\/(orders|resturant-reports|reports)/.test(routes)) return 'orders';
         if (/\/admin\/(resturants|categorys|products)/.test(routes)) return 'catalog';
         if (/\/admin\/(fcm_notifications|bulk-notifications|coupon_wheels|chat|banners|slidears|advertisings|services|question_answers|contacts|features)/.test(routes)) return 'communication';
