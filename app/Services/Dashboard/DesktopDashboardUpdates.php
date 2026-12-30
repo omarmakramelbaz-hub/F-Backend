@@ -14,6 +14,12 @@ class DesktopDashboardUpdates
         abort_unless(config('desktop_dashboard.enabled')===true&&config('desktop_dashboard.local')!==true,503,self::ERROR);
     }
 
+    /** The published installers are the same file for the restaurants hosted here, whose other desktop services stay off. */
+    private function requireDownloads(): void
+    {
+        if(config('desktop_dashboard.downloads')!==true)$this->requireServer();
+    }
+
     private function exact($value,array $keys): bool
     {
         return is_array($value)&&count($value)===count($keys)&&array_diff(array_keys($value),$keys)===[];
@@ -254,7 +260,7 @@ class DesktopDashboardUpdates
     /** Explicit downloads retain the last two successful publications during a new build. */
     public function publishedDownloads(): array
     {
-        $this->requireServer();$result=$this->publishedRecords();
+        $this->requireDownloads();$result=$this->publishedRecords();
         foreach($result as &$release){if($release!==null)unset($release['gui']);}unset($release);
         return $result;
     }
@@ -262,7 +268,7 @@ class DesktopDashboardUpdates
     /** A SHA-pinned historical download never substitutes a newer version mid-click. */
     public function publishedInstaller(string $sha): array
     {
-        $this->requireServer();abort_unless(preg_match('/^[a-f0-9]{64}$/D',$sha),404);
+        $this->requireDownloads();abort_unless(preg_match('/^[a-f0-9]{64}$/D',$sha),404);
         $matches=array_values(array_filter($this->publishedRecords(),fn($release)=>$release!==null
             &&hash_equals($release['installer']['sha256'],$sha)));
         abort_unless(count($matches)===1,404);$release=$matches[0];

@@ -367,6 +367,28 @@ class HostedRestaurantsTest extends TestCase
         $this->assertSame(200, $this->page('a', '/admin/channels')->getStatusCode());
     }
 
+    /** The workflow publishes a small installer where the server keeps the real one. */
+    public function test_the_desktop_program_is_downloaded_from_the_restaurants_dashboard(): void
+    {
+        $page = (string) $this->page('a', '/admin/desktop-dashboard')->getBody();
+        if (!is_dir(storage_path('pages'))) mkdir(storage_path('pages'), 0755, true);
+        file_put_contents(storage_path('pages/desktop-page.html'), $page);
+        $this->assertStringContainsString('تحميل التطبيق', $page);
+        $this->assertStringNotContainsString(self::MARK, $page);
+        $this->assertDoesNotMatchRegularExpression('/فسخانستا/u', preg_replace('~<(script|style)\b.*?</\1>~is', '', $page));
+        $this->assertStringContainsString('/admin/desktop-dashboard"', (string) $this->page('a', '/admin/dashboard')->getBody());
+        $this->assertSame(1, preg_match('~/admin/desktop-dashboard/published/([a-f0-9]{64})"~', $page, $found));
+        $file = $this->page('a', '/admin/desktop-dashboard/published/'.$found[1]);
+        $this->assertSame([200, $found[1]], [$file->getStatusCode(), hash('sha256', (string) $file->getBody())]);
+        $this->assertStringContainsString('GO-ERP-1.2.3-Setup.exe', $file->getHeaderLine('Content-Disposition'));
+        // Nobody downloads it without signing in, and the older program's own services stay closed there.
+        $this->assertStringNotContainsString('INSTALLER', (string) $this->browser(new CookieJar())->get('/admin/desktop-dashboard/published/'.$found[1])->getBody());
+        $this->assertSame(404, $this->page('a', '/admin/desktop-dashboard/release/status')->getStatusCode());
+        $inside = HostedRestaurant::within(self::$code[0], fn () => config('desktop_dashboard'));
+        $this->assertSame([false, false, true], [$inside['enabled'], $inside['workspace_enabled'], $inside['downloads']]);
+        $this->assertFalse(config('desktop_dashboard.downloads'));
+    }
+
     public function test_the_desktop_program_is_set_up_with_the_restaurants_account(): void
     {
         $send = fn (string $path, array $body, array $headers = []) => $this->browser(new CookieJar())->post('/api/desktop-sync/v1/'.$path, ['json' => $body, 'headers' => ['Accept' => 'application/json'] + $headers]);

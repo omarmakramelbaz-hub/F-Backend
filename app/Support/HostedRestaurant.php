@@ -254,6 +254,7 @@ final class HostedRestaurant
         $key = self::homeKey();
         $directory = self::directory($code);
         $app->useStoragePath($directory);
+        $program = $config->get('desktop_dashboard.enabled') === true;
 
         foreach (self::emptyConfiguration($app) as $name => $values) $config->set($name, $values);
         foreach ($config->get('filesystems.disks', []) as $name => $disk) {
@@ -268,6 +269,8 @@ final class HostedRestaurant
             'client.code' => $code,
             'client.hosted' => $code,
             'client.registry' => false,
+            // The same Windows program works for every restaurant; it is downloaded from the restaurant's own dashboard too.
+            'desktop_dashboard.downloads' => $program,
             'client.name_ar' => $profile['name'],
             'client.name_en' => $profile['name_en'] ?? $profile['name'],
             'client.logo' => $profile['logo'] ?? 'dashboard/branding/go-erp-icon.png',
