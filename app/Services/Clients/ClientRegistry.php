@@ -58,7 +58,7 @@ class ClientRegistry
      * A restaurant whose dashboard opens from this site: an empty one of its own, ready as soon as this returns. One
      * that could not be prepared stays on the page, to be started again.
      */
-    public function open(array $data, string $ownerEmail, string $password, int $actor): bool
+    public function open(array $data, ?string $ownerEmail, string $password, int $actor): bool
     {
         $code = app(HostedRestaurants::class)->newCode();
         $this->create($data + ['code' => $code, 'domain' => $code.HostedRestaurants::NO_DOMAIN, 'hosted' => true, 'owner_email' => $ownerEmail], $actor);
@@ -83,6 +83,12 @@ class ClientRegistry
     {
         app(HostedRestaurants::class)->resetOwner($this->hosted($id), $password);
         $this->record($id, $actor, 'owner_password');
+    }
+
+    /** The mobile the owner signs in with, in the restaurant's own account; the page's row is saved after it. */
+    public function ownerPhone(int $id, ?string $phone): void
+    {
+        app(HostedRestaurants::class)->ownerPhone($this->hosted($id), $phone);
     }
 
     public function logo(int $id, ?string $picture, int $actor): void

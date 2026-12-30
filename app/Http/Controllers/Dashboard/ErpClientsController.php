@@ -9,7 +9,9 @@ use App\Services\Dashboard\DashboardAccountRole;
 use App\Services\Dashboard\DashboardLoginIdentity;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /** The main owner's page of the restaurants that use GO ERP: their yearly subscription, and stopping or resuming it. */
 class ErpClientsController extends Controller
@@ -40,15 +42,31 @@ class ErpClientsController extends Controller
     public function open(Request $request)
     {
         abort_unless(HostedRestaurants::ready(), 503, 'إضافة الأونر تحتاج تحديث قاعدة البيانات.');
-        $request->merge(['owner_email' => strtolower(trim((string) $request->input('owner_email')))]);
+        $request->merge(['owner_email' => strtolower(trim((string) $request->input('owner_email'))) ?: null]);
+        $this->loginPhone($request, null);
         $owner = $request->validate(['owner_name' => 'required|string|max:120', 'password' => self::PASSWORD,
-            'owner_email' => ['required', 'email', 'max:190', Rule::unique('erp_clients', 'owner_email'),
+            'owner_email' => ['nullable', 'required_without:owner_phone', 'email', 'max:190', Rule::unique('erp_clients', 'owner_email'),
                 // The same page signs both in, so one email must mean one dashboard.
                 Rule::unique('users', 'email')->where(fn ($query) => $query->whereIn('account_type', DashboardLoginIdentity::ACCOUNT_TYPES))]],
             self::PASSWORD_TEXT + ['owner_name.*' => 'اكتب اسم الأونر.', 'owner_email.unique' => 'الإيميل ده بيدخل بيه حساب تاني. اكتب إيميل الأونر نفسه.',
-                'owner_email.*' => 'اكتب إيميل صحيح للأونر.']);
-        $ready = $this->clients->open($this->details($request, null, true), $owner['owner_email'], $owner['password'], $this->actor());
+                'owner_email.required_without' => 'اكتب إيميل الأونر أو موبايله، علشان يدخل بيه.', 'owner_email.*' => 'اكتب إيميل صحيح للأونر.']);
+        $ready = $this->clients->open($this->details($request, null, true), $owner['owner_email'] ?? null, $owner['password'], $this->actor());
         return $this->prepared($ready);
+    }
+
+    /** The mobile an owner signs in with, as 01xxxxxxxxx: a real Egyptian one that opens no other dashboard. */
+    private function loginPhone(Request $request, ?object $client): void
+    {
+        $value = trim((string) $request->input('owner_phone'));
+        $request->merge(['owner_phone' => $value === '' ? null : $value]);
+        if ($value === '') return;
+        $mobile = DashboardLoginIdentity::mobile($value);
+        if ($mobile === null) throw ValidationException::withMessages(['owner_phone' => 'رقم الموبايل مش صحيح. اكتبه 11 رقم، زي 01012345678.']);
+        $variants = DashboardLoginIdentity::mobileVariants($mobile);
+        if (DB::table('users')->whereIn('mobile', $variants)->whereIn('account_type', DashboardLoginIdentity::ACCOUNT_TYPES)->exists()
+            || DB::table('erp_clients')->where('hosted', true)->whereIn('owner_phone', $variants)->where('id', '<>', $client->id ?? 0)->exists())
+            throw ValidationException::withMessages(['owner_phone' => 'رقم الموبايل ده بيدخل بيه حساب تاني. اكتب رقم الأونر نفسه.']);
+        $request->merge(['owner_phone' => '0'.$mobile]);
     }
 
     /** One that stopped half way starts again from nothing. */
@@ -77,7 +95,7 @@ class ErpClientsController extends Controller
 
     private function prepared(bool $ready)
     {
-        return $ready ? $this->back('المطعم جاهز. الأونر يقدر يدخل دلوقتي من نفس صفحة الدخول بتاعتك بالإيميل وكلمة السر اللي كتبتهم.')
+        return $ready ? $this->back('المطعم جاهز. الأونر يقدر يدخل دلوقتي من نفس صفحة الدخول بتاعتك بالإيميل أو الموبايل وكلمة السر اللي كتبتهم.')
             : redirect()->route('erp-clients.index')->with('error', 'المطعم اتسجل بس تجهيزه ما كملش. اضغط «كمّل التجهيز» عند اسمه.');
     }
 
@@ -92,8 +110,15 @@ class ErpClientsController extends Controller
 
     public function update(Request $request, int $client)
     {
-        $hosted = HostedRestaurants::ready() && \Illuminate\Support\Facades\DB::table('erp_clients')->where('id', $client)->value('hosted');
-        $this->clients->update($client, $this->details($request, $client, (bool) $hosted), $this->actor());
+        $row = DB::table('erp_clients')->where('id', $client)->first();
+        $hosted = HostedRestaurants::ready() && $row && $row->hosted;
+        if ($hosted) {
+            $same = trim((string) $request->input('owner_phone')) === (string) $row->owner_phone;
+            if (!$same) $this->loginPhone($request, $row);
+            $details = $this->details($request, $client, true);
+            if (!$same) $this->clients->ownerPhone($client, $details['owner_phone'] ?? null);
+        } else $details = $this->details($request, $client);
+        $this->clients->update($client, $details, $this->actor());
         return $this->sent($this->clients->deliver($client), 'البيانات اتحفظت');
     }
 

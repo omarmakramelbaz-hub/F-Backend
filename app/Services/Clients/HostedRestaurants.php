@@ -62,7 +62,7 @@ class HostedRestaurants
             DB::statement('CREATE DATABASE `'.$database.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
             HostedRestaurant::save($this->profile($current));
             HostedRestaurant::within($row->code, fn () => app(BlankCopy::class)
-                ->install((string) $current->owner_name, (string) $current->owner_email, $password));
+                ->install((string) $current->owner_name, $current->owner_email, $password, DashboardLoginIdentity::mobile((string) $current->owner_phone)));
             DB::table('erp_clients')->where('id', $row->id)->update(['hosted_ready_at' => now('UTC')]);
         } finally {
             $lock->release();
@@ -128,6 +128,24 @@ class HostedRestaurants
         $changed = DB::table(DB::raw('`'.self::database($row->code).'`.`users`'))->where('id', 1)->where('account_type', 'admin')
             ->update(['password' => Hash::make($password), 'remember_token' => null]);
         abort_unless($changed === 1, 409, 'حساب الأونر مش موجود.');
+    }
+
+    /** The owner's sign-in mobile. One not prepared yet takes it from its row when it is. */
+    public function ownerPhone(object $row, ?string $phone): void
+    {
+        if ($row->hosted_ready_at === null) {
+            if ($phone === null && !$row->owner_email) throw \Illuminate\Validation\ValidationException::withMessages(['owner_phone' => 'الأونر بيدخل برقم الموبايل، ومينفعش يتساب فاضي.']);
+            return;
+        }
+        $users = DB::raw('`'.self::database($row->code).'`.`users`');
+        $owner = DB::table($users)->where('id', 1)->where('account_type', 'admin')->first(['email']);
+        abort_unless($owner, 409, 'حساب الأونر مش موجود.');
+        $mobile = $phone === null ? null : DashboardLoginIdentity::mobile($phone);
+        $refuse = fn (string $why) => throw \Illuminate\Validation\ValidationException::withMessages(['owner_phone' => $why]);
+        if ($mobile === null && !$owner->email) $refuse('الأونر بيدخل برقم الموبايل، ومينفعش يتساب فاضي.');
+        if ($mobile !== null && DB::table($users)->where('id', '<>', 1)->whereIn('mobile', DashboardLoginIdentity::mobileVariants($mobile))
+            ->whereIn('account_type', DashboardLoginIdentity::ACCOUNT_TYPES)->exists()) $refuse('رقم الموبايل ده بيدخل بيه فرع في نفس المطعم.');
+        DB::table($users)->where('id', 1)->update(['mobile' => $mobile, 'country_code' => '20', 'updated_at' => now()]);
     }
 
     /** Every restaurant that can be opened, stopped ones too: they get the page that says so. */
