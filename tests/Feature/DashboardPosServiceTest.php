@@ -865,6 +865,41 @@ class DashboardPosServiceTest extends TestCase
         $paid=$board->finish($v,$this->actor());$this->assertSame('cash',$paid['batch']['payment_method']);$this->assertTrue($board->finish($v,$this->actor())['replayed']);
     }
 
+    public function test_a_courier_order_already_billed_can_only_be_reduced_at_its_saved_prices_until_collected(): void
+    {
+        $company=app(\App\Services\Dashboard\DeliveryCompanies::class)->save(['branch'=>'f:100','idempotency_key'=>$this->key(2000),'name'=>'شركة التوصيل','phone'=>'01012345678','active'=>true],$this->actor())['company']['id'];
+        DB::table('resturant_products')->insert(['id'=>9,'resturant_id'=>100,'product_name'=>'Salad','product_price'=>'30.00','price'=>'{}','status'=>'show']);
+        $v=$this->savePayload('phone',2001);$v['items']=[['product_id'=>1,'quantity'=>'3.000','quantity_mode'=>'piece'],['product_id'=>9,'quantity'=>'1.500','quantity_mode'=>'weight']];
+        $v['quote_hash']=$this->tickets()->quote('phone',$v,$this->actor())['quote_hash'];$ticket=$this->tickets()->save('phone',$v,$this->actor())['ticket'];$this->assertSame('365.00',$ticket['total']);
+        app(\App\Services\Dashboard\PhoneDeliveryBoard::class)->dispatch(['branch'=>'f:100','ticket_id'=>$ticket['id'],'company_id'=>$company,'expected_revision'=>1,'idempotency_key'=>$this->key(2002)],$this->actor());
+        $billed=$this->tickets()->action('phone',$ticket['id'],['branch'=>'f:100','expected_revision'=>2,'idempotency_key'=>$this->key(2003),'action'=>'request_bill'],$this->actor())['ticket'];$this->assertTrue($billed['bill_locked']);
+        DB::table('resturant_products')->where('id',1)->update(['product_price'=>'900.00']); // today's menu price does not reach a printed bill
+        $lines=fn(string $fish,string $salad)=>array_map(fn($line)=>['product_id'=>$line['product_id'],'quantity'=>$line['product_id']===1?$fish:$salad],$billed['items']);
+        $reduce=fn(array $lines,int $key,array $more=[])=>array_replace(['branch'=>'f:100','expected_revision'=>3,'idempotency_key'=>$this->key($key),'action'=>'reduce','reason'=>'العميل رجّع جزء','lines'=>$lines],$more);
+        $run=fn(array $command,int $actor=10,string $channel='phone')=>$this->tickets()->action($channel,$ticket['id'],$command,$this->actor($actor));
+        foreach([$lines('4','1.5'),$lines('3','1.500'),$lines('0','0'),$lines('1.5','1.5')] as $n=>$bad)$this->denied(fn()=>$run($reduce($bad,2010+$n)),422);
+        $this->denied(fn()=>$run($reduce(array_reverse($lines('1','1')),2020)));$this->denied(fn()=>$run($reduce($lines('1','1'),2021,['expected_revision'=>2])));
+        $this->denied(fn()=>$run($reduce($lines('1','1'),2022),11),404);$this->invalid(fn()=>$run($reduce($lines('1','1'),2023,['reason'=>' '])));$this->invalid(fn()=>$run($reduce($lines('1','1'),2024),10,'dine'));
+        $this->assertSame(3,$this->tickets()->show('phone',$ticket['id'],$this->actor())['ticket']['revision']);
+        $command=$reduce($lines('2','0.750'),2030);$result=$run($command);$after=$result['ticket'];
+        $this->assertSame('242.50',$after['total']);$this->assertSame('222.50',$after['subtotal']);$this->assertSame('20.00',$after['delivery']);$this->assertSame('out_for_delivery',$after['status']);$this->assertTrue($after['bill_locked']);
+        $this->assertTrue($run($command)['replayed']);$this->assertSame(4,(int)DB::table('pos_service_tickets')->where('id',$ticket['id'])->value('revision'));
+        $last=$run($reduce($lines('2','0'),2031,['expected_revision'=>4]))['ticket'];$this->assertCount(1,$last['items']);$this->assertSame('220.00',$last['total']);
+        $history=$this->tickets()->show('phone',$ticket['id'],$this->actor())['ticket']['reductions'];$this->assertCount(2,$history);$this->assertSame(['365.00','242.50','Actor 10'],[$history[0]['before'],$history[0]['after'],$history[0]['by']]);
+        $this->denied(fn()=>$this->tickets()->settle('phone',$ticket['id'],$this->settlePayload(array_replace($last,['quote_hash'=>$billed['quote_hash']]),2040),$this->actor()));
+        $paid=$this->tickets()->settle('phone',$ticket['id'],$this->settlePayload($last,2041),$this->actor());$this->assertSame('220.00',$paid['receipt']['total']);$this->assertSame(22000,(int)DB::table('takeaway_tills')->value('balance_cents'));
+        $this->denied(fn()=>$run($reduce([['product_id'=>1,'quantity'=>'1']],2050,['expected_revision'=>6])));
+    }
+    public function test_a_reduction_keeps_the_discount_within_the_items_and_the_batch_collects_the_new_amount(): void
+    {
+        $v=$this->savePayload('phone',2100);$v['items'][0]['quantity']='2.000';$v['discount']='150.00';$v['discount_reason']='Owner';$v['quote_hash']=$this->tickets()->quote('phone',$v,$this->actor(12))['quote_hash'];
+        $ticket=$this->tickets()->save('phone',$v,$this->actor(12))['ticket'];$this->assertSame('70.00',$ticket['total']);
+        $after=$this->tickets()->action('phone',$ticket['id'],['branch'=>'f:100','expected_revision'=>1,'idempotency_key'=>$this->key(2101),'action'=>'reduce','reason'=>'x','lines'=>[['product_id'=>1,'quantity'=>'1']]],$this->actor())['ticket'];
+        $this->assertSame(['100.00','20.00'],[$after['discount'],$after['total']]);
+        $this->assertSame('20.00',$this->tickets()->settle('phone',$ticket['id'],$this->settlePayload($after,2102),$this->actor())['receipt']['total']);
+        $order=$this->dispatchPhone(2110);$line=[['product_id'=>1,'quantity'=>'1']];
+        $this->denied(fn()=>$this->tickets()->action('phone',$order['id'],['branch'=>'f:100','expected_revision'=>$order['revision'],'idempotency_key'=>$this->key(2120),'action'=>'reduce','reason'=>'x','lines'=>$line],$this->actor()),422);
+    }
     public function test_batch_rejects_mixed_companies_unconfirmed_cash_stale_quotes_and_branch_mismatch(): void
     {
         $a=$this->dispatchPhone();$b=$this->dispatchPhone(1010);$board=app(\App\Services\Dashboard\PhoneDeliveryBoard::class);$v=$this->batchPayload([$a,$b]);
