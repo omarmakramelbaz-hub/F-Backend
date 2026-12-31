@@ -63,7 +63,7 @@ class PosServiceTicket
         $this->tables->requireReady();$row=DB::table('pos_service_tickets')->where('id',$id)->where('channel',$channel)->first();abort_unless($row,404);$this->access->branch($row->branch,$actor);
         // A store's order is worked from Shubra's board (FasakhanstaStoreFulfillment::served).
         return ['success'=>true,'ticket'=>$this->present($row,true,$actor)+['fulfillment_branch'=>FasakhanstaStoreFulfillment::branch((string)$row->branch),
-            'kitchen_outdated'=>$this->kitchenOutdated($row),'service_consent'=>$this->serviceConsent($row)]];
+            'kitchen_outdated'=>$this->kitchenOutdated($row),'service_consent'=>$this->serviceConsent($row),'reductions'=>$this->reductions($row)]];
     }
     public function save(string $channel,array $values,$actor,bool $requireServiceConsent=false): array
     {
@@ -137,17 +137,22 @@ class PosServiceTicket
     }
     public function action(string $channel,int $id,array $values,$actor,bool $requireServiceConsent=false): array
     {
-        $allowed=$channel==='dine'?'send_kitchen,request_bill,cancel':'send_kitchen,request_bill,prepare,dispatch,finish,cancel';
+        $allowed=$channel==='dine'?'send_kitchen,request_bill,cancel':'send_kitchen,request_bill,prepare,dispatch,finish,cancel,reduce';
         $rules=$this->commandRules()+['expected_revision'=>'required|integer|min:1','action'=>'required|in:'.$allowed,'reason'=>'nullable|string|max:500'];
         if($requireServiceConsent&&$channel==='phone'&&($values['action']??'')==='send_kitchen')$rules+=['service_consent'=>'nullable|boolean','marketing_consent'=>'nullable|boolean'];
         $v=Validator::make($values,$rules)->validate();
+        if($v['action']==='reduce')$v+=Validator::make($values,['lines'=>'required|array|min:1|max:100','lines.*.product_id'=>'required|integer|min:1',
+            'lines.*.quantity'=>['required','string','regex:/^[0-9]{1,4}(?:\.[0-9]{1,3})?$/D']])->validate();
+        if($v['action']==='reduce'&&trim($v['reason']??'')==='')throw ValidationException::withMessages(['reason'=>'اكتب سبب إنقاص الكمية.']);
         if($v['action']==='cancel'&&trim($v['reason']??'')==='')throw ValidationException::withMessages(['reason'=>'اكتب سبب الإلغاء.']);
         $hash=self::fingerprint([$channel,$id,'action',$v]);$this->tables->requireReady();
         return DB::transaction(function()use($channel,$id,$v,$actor,$hash,$requireServiceConsent){
             $actor=$this->access->actor($actor);$this->access->branch($v['branch'],$actor,true);abort_unless($this->access->permissions($actor)['can_checkout'],403);
             if($old=$this->command($v['branch'],$actor->id,$v['idempotency_key']))return $this->replay($old,$hash,$actor);
             if($requireServiceConsent&&$channel==='phone'&&$v['action']==='send_kitchen')$this->requirePhoneServiceConsent($v);
-            $row=$this->locked($channel,$id,$v['branch']);$this->mutable($row);abort_unless((int)$v['expected_revision']===(int)$row->revision,409,'تغيرت الفاتورة.');
+            $row=$this->locked($channel,$id,$v['branch']);
+            if($v['action']==='reduce')return $this->reduce($row,$v,$actor,$hash);
+            $this->mutable($row);abort_unless((int)$v['expected_revision']===(int)$row->revision,409,'تغيرت الفاتورة.');
             if($channel==='dine'&&$v['action']==='send_kitchen'){
                 // Sent again only after the items or notes changed, so the kitchen never gets the same order twice.
                 abort_unless(!$row->last_kitchen_id||$this->kitchenOutdated($row),409,'تم إرسال الأوردر للمطبخ بالفعل ولا يوجد تعديل جديد.');
@@ -184,6 +189,55 @@ class PosServiceTicket
             if($status==='cancelled')$this->release($row,$when);
             $op=$this->record($v,$actor,$hash,'action',$id,$revision,$meta);return $this->result($op,$actor,false);
         },3);
+    }
+    /**
+     * A delivery order the customer kept only part of, before its money is collected: quantities go down (or an item
+     * goes away), never up, at the prices already on the bill. It works with the courier and after the bill is printed,
+     * where every other edit stays locked, and it records who did it, why, and the bill before and after. The stock is
+     * taken when the money is collected, so what came back is never taken from it.
+     */
+    private function reduce(object $row,array $v,$actor,string $hash): array
+    {
+        $this->collectible($row);abort_unless((int)$v['expected_revision']===(int)$row->revision,409,'تغيرت الفاتورة.');
+        $q=json_decode($row->quote_snapshot,true);$cart=json_decode($row->cart_snapshot,true);$old=$q['items']??[];
+        abort_unless($old&&count($v['lines'])===count($old),409,'تغيرت الفاتورة.');
+        $lines=[];$changes=[];$subtotal=0;
+        foreach($old as $index=>$line){
+            $wanted=$v['lines'][$index]??null;abort_unless($wanted&&(int)$wanted['product_id']===(int)$line['product_id'],409,'تغيرت الفاتورة.');
+            $parts=explode('.',$wanted['quantity']);$millis=(int)$parts[0]*1000+(int)str_pad($parts[1]??'',3,'0');$was=(int)$line['quantity_millis'];
+            abort_unless($millis<=$was,422,'المتاح هنا إنقاص الكمية فقط: '.$line['name']);
+            if($line['quantity_mode']==='piece'||($line['inventory']['unit']??'')==='piece')abort_unless($millis%1000===0,422,'هذا الصنف بالقطعة؛ أدخل عددًا صحيحًا: '.$line['name']);
+            if($millis!==$was)$changes[]=['product_id'=>(int)$line['product_id'],'name'=>$line['name'],'option_label'=>$line['option_label']??'','quantity_mode'=>$line['quantity_mode'],'from'=>$line['quantity'],
+                'to'=>intdiv($millis,1000).'.'.str_pad((string)($millis%1000),3,'0',STR_PAD_LEFT)];
+            if($millis===0)continue;
+            if($millis!==$was){
+                $total=intdiv((int)$line['unit_price_cents']*$millis+500,1000);
+                $line=array_replace($line,['quantity_millis'=>$millis,'quantity'=>$changes[count($changes)-1]['to'],'total_cents'=>$total,'total'=>Money::decimal($total)]);
+            }
+            $lines[]=$line;$subtotal+=$line['total_cents'];
+        }
+        abort_unless($changes,422,'قلّل كمية صنف واحد على الأقل.');
+        abort_unless($lines,422,'لازم يفضل صنف واحد على الأقل في الفاتورة.');
+        $discount=min((int)$q['discount_cents'],$subtotal);$net=$subtotal-$discount;$delivery=(int)$q['delivery_cents'];
+        $service=Money::commission($net,(int)$q['service_bps']);$tax=Money::commission($net+$service+$delivery,Money::rate($q['tax_rate']));$total=$net+$service+$delivery+$tax;
+        $before=$q['total'];$q['items']=$lines;
+        foreach(['subtotal'=>$subtotal,'discount'=>$discount,'service'=>$service,'tax'=>$tax,'total'=>$total] as $key=>$cents){$q[$key.'_cents']=$cents;$q[$key]=Money::decimal($cents);}
+        $revision=(int)$row->revision+1;$q['quote_hash']=self::fingerprint(['reduce',(int)$row->id,$revision,$lines,$discount,$delivery,$total]);
+        $cart['items']=array_map(fn($line)=>['product_id'=>$line['product_id'],'quantity'=>$line['quantity'],'quantity_mode'=>$line['quantity_mode'],'option_id'=>$line['option_id']],$lines);
+        $cart['discount']=$q['discount'];
+        DB::table('pos_service_tickets')->where('id',$row->id)->update(['cart_snapshot'=>json_encode($cart,JSON_UNESCAPED_UNICODE),'quote_snapshot'=>json_encode($q,JSON_UNESCAPED_UNICODE),'revision'=>$revision,'updated_at'=>now('UTC')]);
+        $op=$this->record($v,$actor,$hash,'action',(int)$row->id,$revision,['reduced'=>['reason'=>trim($v['reason']),'lines'=>$changes,'before'=>$before,'after'=>$q['total']]]);
+        return $this->result($op,$actor,false);
+    }
+    /** What was taken off a delivery order after it was sent, for its details: when, who, why and the bill before and after. */
+    private function reductions(object $row): array
+    {
+        if($row->channel!=='phone')return [];
+        $operations=DB::table('pos_service_commands')->where('ticket_id',$row->id)->where('kind','action')->where('metadata','like','%"reduced"%')->orderBy('id')->get();
+        $names=DB::table('users')->whereIn('id',$operations->pluck('actor_id')->unique()->all())->pluck('name','id');$out=[];
+        foreach($operations as $operation)if($reduced=json_decode($operation->metadata,true)['reduced']??null)
+            $out[]=$reduced+['at'=>$this->iso($operation->created_at),'by'=>(string)($names[$operation->actor_id]??'')];
+        return $out;
     }
     public function settle(string $channel,int $id,array $values,$actor,bool $requireServiceConsent=false): array
     {

@@ -241,3 +241,18 @@ img.tp-product-image { object-fit: contain; background-color: #fff; }
     .tp-weight { padding: 8px; gap: 8px; }.tp-keypad { gap: 5px; }.tp-keypad button { padding: 0; font-size: 24px; }.tp-keypad .tp-key-confirm { font-size: 10px; padding: 3px; }
     .tp-weight-display output { font-size: 38px; }
 }
+
+/* The menu's category tabs: bold names in clear rectangles. They wrap, so no category hides off the side. */
+.tp-categories.tp-categories { flex-wrap: wrap; gap: 5px; overflow: visible; padding: 1px 0 3px; }
+.tp-categories.tp-categories button { flex: 1 0 auto; max-width: 230px; min-height: 42px; padding: 8px 4px; border: 2px solid #aab6c6; border-radius: 7px; background: #fff; color: #14202f; font-size: 13px; font-weight: 800; line-height: 1.3; box-shadow: 0 1px 2px #172c421a; }
+.tp-categories.tp-categories button:hover { border-color: #ff9d54; }
+.tp-categories.tp-categories button.is-active { outline: 2px solid #e26500; outline-offset: -2px; }
+@media (max-height: 800px) and (min-width: 1000px), (min-width: 1000px) and (max-width: 1400px) {
+    .tp-categories.tp-categories button { min-height: 35px; padding: 5px 9px; font-size: 12.5px; }
+    .tp-categories.tp-categories { gap: 6px; }
+}
+/* A phone keeps one row that slides sideways, so the products stay in sight. */
+@media (max-width: 767px) {
+    .tp-categories.tp-categories { flex-wrap: nowrap; overflow-x: auto; }
+    .tp-categories.tp-categories button { flex: none; min-height: 42px; padding-inline: 13px; }
+}
