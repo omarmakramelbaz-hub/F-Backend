@@ -51,7 +51,7 @@ class ChatMenuPrices
             if (count(array_unique($found)) === 1) $lines[] = '• '.$label.': *'.preg_replace('/\.00\z/', '', $found[0]).' ج*';
         }
         if ($lines === []) return '';
-        return "💰 *".config('chat_menu.message_prices.title')."*\n".config('chat_menu.message_prices.places')."\n\n"
+        return "💰 *".config('chat_menu.message_prices.title')."*\n\n"
             .implode("\n", $lines)."\n\n".config('chat_menu.message_prices.note');
     }
 
