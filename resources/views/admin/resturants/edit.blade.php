@@ -95,7 +95,6 @@
             $(".clone-row").append($clone); // Append the cloned element to .clone-row
             $(".clone-row .clone:last select").removeAttr('disabled'); // Enable the select element in the new row
             $(".clone-row .clone:last label.expected_delivery").text('@lang("main.expected_delivery_km")'); // Update the label text
-            $('.clone-row .areas').select2();
         });
 
         // Handle click event for deleting rows

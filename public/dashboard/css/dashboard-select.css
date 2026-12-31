@@ -1,0 +1,60 @@
+/* The dashboard's drop-down lists (dashboard-select.js). */
+.go-select-list { position: fixed; inset: auto; z-index: 100000; margin: 0; padding: 0; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #d5dce6; border-radius: 12px; background: #fff; color: #17233a; box-shadow: 0 18px 44px rgba(16, 32, 56, .2), 0 3px 10px rgba(16, 32, 56, .1); font-family: 'Almarai', sans-serif; font-size: 14px; line-height: 1.5; text-align: start; animation: go-select-in .12s ease-out; }
+.go-select-list *, .go-select-list { letter-spacing: 0; }
+.go-select-list [hidden] { display: none !important; }
+.go-select-search { position: relative; flex: none; padding: 10px 10px 8px; border-bottom: 1px solid #e9edf3; }
+.go-select-search::before { content: ''; position: absolute; inset-inline-start: 22px; top: 50%; width: 15px; height: 15px; margin-top: -7px; background: #7b899c; pointer-events: none; -webkit-mask: var(--go-select-glass) center / contain no-repeat; mask: var(--go-select-glass) center / contain no-repeat; }
+.go-select-list { --go-select-glass: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m11 11 4 4'/%3E%3C/svg%3E"); --go-select-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 8.5 3.6 3.6 7.4-8'/%3E%3C/svg%3E"); }
+.go-select-list .go-select-search input { box-sizing: border-box; width: 100%; height: 40px; margin: 0; padding: 6px 36px; border: 1px solid #d5dce6; border-radius: 8px; background: #f6f8fb; color: #17233a; font: 400 14px/26px 'Almarai', sans-serif; text-align: start; outline: 0; box-shadow: none; }
+.go-select-list .go-select-search input:focus { border-color: #fd7201; background: #fff; box-shadow: 0 0 0 3px rgba(253, 114, 1, .16); }
+.go-select-list .go-select-search input::placeholder { color: #6d7b8e; opacity: 1; }
+.go-select-list .go-select-clear { position: absolute; inset-inline-end: 14px; top: 50%; width: 32px; height: 32px; margin: -15px 0 0; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #5d6b7f; font: 400 20px/1 sans-serif; cursor: pointer; }
+.go-select-list .go-select-clear:hover { background: #e9edf3; }
+.go-select-shared { flex: none; padding: 8px 16px 0; color: #5d6b7f; font-size: 12.5px; font-weight: 700; }
+.go-select-options { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px; scrollbar-width: thin; scrollbar-color: #c3ccd8 transparent; }
+.go-select-group { padding: 10px 10px 4px; color: #5d6b7f; font-size: 12.5px; font-weight: 700; }
+.go-select-option { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 40px; box-sizing: border-box; padding: 8px 12px; padding-inline-end: 36px; border-radius: 8px; cursor: pointer; user-select: none; }
+.go-select-option + .go-select-option { margin-top: 1px; }
+.go-select-name { overflow-wrap: anywhere; }
+.go-select-option small { flex: none; max-width: 45%; color: #5d6b7f; font-size: 12px; }
+.go-select-option.is-empty { color: #5d6b7f; }
+.go-select-option.is-active { background: #eef2f7; }
+.go-select-option[aria-selected="true"] { background: #fff1e5; color: #9a4300; font-weight: 700; }
+.go-select-option[aria-selected="true"].is-active { background: #ffe5d0; }
+.go-select-option[aria-selected="true"]::after { content: ''; position: absolute; inset-inline-end: 12px; top: 50%; width: 14px; height: 14px; margin-top: -7px; background: #d85f00; -webkit-mask: var(--go-select-check) center / contain no-repeat; mask: var(--go-select-check) center / contain no-repeat; }
+.go-select-option[aria-disabled="true"] { color: #9aa5b4; cursor: not-allowed; }
+.go-select-none { padding: 22px 12px; color: #5d6b7f; text-align: center; }
+select.go-select-open.go-select-open { border-color: #fd7201 !important; outline: 0 !important; box-shadow: 0 0 0 3px rgba(253, 114, 1, .16) !important; }
+
+.go-select-list.is-dark { border-color: #29405f; background: #0c1a2c; color: #eef4fb; box-shadow: 0 18px 44px rgba(0, 0, 0, .55); }
+.is-dark .go-select-search { border-color: #1f334d; }
+.go-select-list.is-dark .go-select-search input { border-color: #29405f; background: #071220; color: #eef4fb; }
+.is-dark .go-select-search::before { background: #9db0c6; }
+.go-select-list.is-dark .go-select-search input::placeholder, .is-dark :is(.go-select-shared, .go-select-group, .go-select-none, .go-select-option small, .go-select-option.is-empty) { color: #9db0c6; }
+.is-dark .go-select-option.is-active, .go-select-list.is-dark .go-select-clear:hover { background: #172b45; }
+.is-dark .go-select-option[aria-selected="true"], .is-dark .go-select-option[aria-selected="true"].is-active { background: #45270d; color: #ffc392; }
+@keyframes go-select-in { from { opacity: 0; transform: translateY(-4px); } }
+.go-select-list.is-above { animation-name: go-select-in-up; }
+@keyframes go-select-in-up { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .go-select-list { animation: none; } }
+@media print { .go-select-list { display: none !important; } }
+
+/* The closed box: one arrow on every page, at the end of the line. */
+select:not([multiple]):not([size]) { -webkit-appearance: none !important; appearance: none !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23718096' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-size: 11px !important; background-position: right 9px center !important; padding-inline-end: 26px !important; text-overflow: ellipsis; cursor: pointer; }
+[dir="rtl"] select:not([multiple]):not([size]) { background-position: left 9px center !important; }
+select:not([multiple]):not([size]):disabled { cursor: not-allowed; }
+
+/* Lists where several items are chosen (select2, selectize): the same list. */
+.dashboard-theme.dashboard-theme .select2-dropdown, .dashboard-theme.dashboard-theme .content-wrapper .selectize-dropdown { border: 1px solid #d5dce6 !important; border-radius: 12px !important; background: #fff; color: #17233a; box-shadow: 0 18px 44px rgba(16, 32, 56, .2), 0 3px 10px rgba(16, 32, 56, .1); overflow: hidden; font-family: 'Almarai', sans-serif; font-size: 14px; }
+.dashboard-theme .select2-dropdown--below { margin-top: 6px; }
+.dashboard-theme .select2-dropdown--above { margin-top: -6px; }
+.dashboard-theme.dashboard-theme .select2-results > .select2-results__options, .dashboard-theme .selectize-dropdown-content { max-height: 340px; padding: 6px; scrollbar-width: thin; scrollbar-color: #c3ccd8 transparent; }
+.dashboard-theme.dashboard-theme .select2-container--default .select2-results__option, .dashboard-theme.dashboard-theme .content-wrapper .selectize-dropdown .option { margin: 0 0 1px; padding: 9px 12px; border-radius: 8px; line-height: 1.5; }
+.dashboard-theme.dashboard-theme .select2-container--default .select2-results__option--highlighted.select2-results__option--selectable, .dashboard-theme.dashboard-theme .content-wrapper .selectize-dropdown .active { background: #eef2f7; color: #17233a; }
+.dashboard-theme.dashboard-theme .select2-container--default .select2-results__option--selected { background: #fff1e5; color: #9a4300; font-weight: 700; }
+
+/* A narrow cell keeps its words; the home's round box draws its own edge. */
+.op-attendance-cell select:not([multiple]):not([size]) { padding-inline: 6px 17px !important; background-size: 9px !important; background-position: right 5px center !important; }
+[dir="rtl"] .op-attendance-cell select:not([multiple]):not([size]) { background-position: left 5px center !important; }
+#go-hud select.go-select-open.go-select-open, #go-hud select:focus { box-shadow: none !important; }
+.dashboard-theme.dashboard-theme .select2-search--inline .select2-search__field { border: 0 !important; background: transparent; box-shadow: none !important; outline: 0 !important; }
