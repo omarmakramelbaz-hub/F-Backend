@@ -303,5 +303,19 @@
         queue.splice(0).forEach(function (job) { job.reject(failure('cancelled')); jobs.delete(job.url.href); });
         if (active && active.cancel) active.cancel();
     });
-    window.DashboardPrint = { print: print };
+    // A paper still on its way to the printer: this page's own, or one the branch printer has claimed.
+    function printing() {
+        return Array.from(jobs.values()).some(function (job) { return !job.settled; }) || !!(window.DashboardBranchPrinter && window.DashboardBranchPrinter.printing);
+    }
+    // For a page about to reload itself: waits for the papers, never longer than the limit.
+    function finished(limit) {
+        var until = Date.now() + (limit || 10000);
+        return new Promise(function (resolve) {
+            (function check() {
+                if (printing() && Date.now() < until) { setTimeout(check, 150); return; }
+                resolve();
+            }());
+        });
+    }
+    window.DashboardPrint = { print: print, printing: printing, finished: finished };
 }());

@@ -4,7 +4,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 
-/** Claims are never automatically recycled: a crashed printer needs explicit review. */
+/** A claim is given back only by the page that made it, before it reached the printer; a crashed one needs explicit review. */
 class PosBranchPrinting
 {
     private TakeawayAccess $access;
@@ -55,10 +55,16 @@ class PosBranchPrinting
     }
     public function complete(array $values,$actor): array
     {
-        $v=Validator::make($values,['branch'=>'required|string|max:32','job_id'=>'required|integer|min:1','claim_token'=>'required|uuid','result'=>'required|in:invoked,failed'])->validate();$this->receiver($v['branch'],$actor);
+        $v=Validator::make($values,['branch'=>'required|string|max:32','job_id'=>'required|integer|min:1','claim_token'=>'required|uuid','result'=>'required|in:invoked,failed,released'])->validate();$this->receiver($v['branch'],$actor);
         return DB::transaction(function()use($v,$actor){
             $row=DB::table('pos_branch_print_jobs')->whereIn('branch',FasakhanstaStoreFulfillment::served([$v['branch']]))->where('id',$v['job_id'])->lockForUpdate()->first();abort_unless($row,404);
             abort_unless((int)$row->claimed_by===(int)$actor->id&&hash_equals($row->claim_token??'',$v['claim_token']),403);
+            // The page closed before the paper reached the printer: its own claim is given back, and it prints later.
+            if($v['result']==='released'){
+                abort_unless($row->status==='claimed',409);
+                DB::table('pos_branch_print_jobs')->where('id',$row->id)->update(['status'=>'pending','claimed_by'=>null,'claim_token'=>null,'claimed_at'=>null,'updated_at'=>now('UTC')]);
+                return ['success'=>true,'status'=>'released'];
+            }
             abort_unless($row->status==='claimed'||$row->status===$v['result'],409);
             if($row->status==='claimed')DB::table('pos_branch_print_jobs')->where('id',$row->id)->update(['status'=>$v['result'],'invoked_at'=>$v['result']==='invoked'?now('UTC'):null,'updated_at'=>now('UTC')]);
             return ['success'=>true,'status'=>$v['result']];

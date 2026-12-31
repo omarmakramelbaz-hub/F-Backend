@@ -148,20 +148,34 @@
         }
         banner.querySelector('[data-print-failed-text]').textContent = (boot.labels.print_failed || 'فيه ورق ما اتطبعش في الفرع') + ' (' + unprinted.length + ')';
     }
+    var holding = null; // the claimed paper, until the server knows what became of it
     async function processJobs(jobs,queue){
             for (var job of jobs) {
                 if (stopped) break;
                 var values = { branch: boot.branch, job_id: job.id, claim_token: crypto.randomUUID() }, claim;
+                holding = { url: queue.complete, values: values, result: 'released' }; state.printing = true;
                 try { claim = await request(queue.claim,values); }
-                catch (error) { if (error.status === 409) continue; throw error; }
+                catch (error) { if (!stopped) { holding = null; state.printing = false; } if (error.status === 409) continue; throw error; }
                 if (stopped) break;
                 var printed = await printClaimed(address(claim.print_url)) ? 'invoked' : 'failed';
                 if (stopped) break;
+                holding.result = printed;
                 if (printed === 'failed') { report(boot.labels.attention); unprinted.push(address(claim.print_url)); showUnprinted(); }
-                await request(queue.complete,Object.assign({},values,{result:printed}));
+                try { await request(queue.complete,Object.assign({},values,{result:printed})); }
+                finally { if (!stopped) { holding = null; state.printing = false; } }
             }
     }
-    window.addEventListener('pagehide', function () { stopped = true; clearTimeout(timer); try { var owner = JSON.parse(localStorage.getItem(leadKey) || 'null'); if (owner && owner.tab === tab) localStorage.removeItem(leadKey); } catch (_) {} document.removeEventListener('dashboard:order-alert-state', engineChanged); });
+    // The page closes with a paper in hand: one that never reached the printer goes back to the queue and prints when the
+    // page opens again; one that did is recorded, so it never prints twice.
+    function letGo() {
+        if (!holding || holding.result === 'released' && window.FasakhanstaDesktop && typeof window.FasakhanstaDesktop.printReceipt === 'function') return;
+        try {
+            fetch(address(holding.url), { method: 'POST', keepalive: true, credentials: 'same-origin',
+                headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+                body: JSON.stringify(Object.assign({}, holding.values, { result: holding.result })) }).catch(function () {});
+        } catch (_) {}
+    }
+    window.addEventListener('pagehide', function () { stopped = true; letGo(); clearTimeout(timer); try { var owner = JSON.parse(localStorage.getItem(leadKey) || 'null'); if (owner && owner.tab === tab) localStorage.removeItem(leadKey); } catch (_) {} document.removeEventListener('dashboard:order-alert-state', engineChanged); });
     if (window.DashboardOrderAlerts) window.DashboardOrderAlerts.state().pending.forEach(function (key) {
         if (!/^phone:[1-9][0-9]*$/.test(key)) return;
         if (receivedIds.has(Number(key.slice(6)))) window.DashboardOrderAlerts.acknowledge(key);

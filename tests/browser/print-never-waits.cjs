@@ -42,6 +42,12 @@ const server = http.createServer((req, res) => {
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     assert.equal(await page.evaluate(() => window.papers.length), 1); await page.locator('[data-print-again]').click();
     await page.waitForFunction(() => window.papers.length === 2 && !document.querySelector('[data-branch-print-failed]')); assert.deepEqual(state.done, ['invoked', 'failed']);
+    // The page reloads itself after an update: it waits for the paper; closed in the middle, the paper goes back to the queue.
+    state.done = []; state.silent = 1; state.jobs = [{ id: 3, ticket_id: 3 }]; await page.reload(); await page.waitForFunction(() => window.DashboardPrint.printing(), null, { timeout: 9000 });
+    const waited = await page.evaluate(async () => { const start = performance.now(); await DashboardPrint.finished(20000); return [performance.now() - start, window.papers.length]; });
+    assert.ok(waited[0] > 5000); assert.equal(waited[1], 1); await page.waitForTimeout(400); assert.deepEqual(state.done, ['invoked']);
+    state.done = []; state.silent = 1; state.jobs = [{ id: 4, ticket_id: 4 }]; await page.reload(); await page.waitForFunction(() => window.DashboardPrint.printing(), null, { timeout: 9000 }); await page.waitForTimeout(500);
+    await page.goto(at + '/'); await page.waitForTimeout(500); assert.deepEqual(state.done, ['released']);
     console.log('PASS an order prints without waiting for its logo, is asked for again, retried once claimed, and shown when it did not print');
   } finally { if (browser) await browser.close(); server.closeAllConnections(); server.close(); }
 })().catch((error) => { console.error(error); process.exitCode = 1; });

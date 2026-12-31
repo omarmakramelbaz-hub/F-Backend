@@ -363,6 +363,17 @@ class DashboardPosServiceTest extends TestCase
         $this->assertSame('invoked',$printing->complete($claim+['result'=>'invoked'],$this->actor())['status']);
         $this->assertSame(0,$printing->listing(['branch'=>'f:100'],$this->actor())['attention']);
     }
+    public function test_a_page_closed_before_the_printer_gives_its_paper_back_to_the_queue(): void
+    {
+        $v=$this->savePayload('phone');$v['send_to_kitchen']=true;$this->tickets()->save('phone',$v,$this->actor(1));$printing=app(\App\Services\Dashboard\PosBranchPrinting::class);
+        $job=$printing->listing(['branch'=>'f:100'],$this->actor())['jobs'][0]['id'];$claim=['branch'=>'f:100','job_id'=>$job,'claim_token'=>$this->key(51)];$printing->claim($claim,$this->actor());
+        $this->denied(fn()=>$printing->complete(array_merge($claim,['claim_token'=>$this->key(52),'result'=>'released']),$this->actor()),403);
+        $this->assertSame('released',$printing->complete($claim+['result'=>'released'],$this->actor())['status']);
+        $this->assertSame($job,$printing->listing(['branch'=>'f:100'],$this->actor())['jobs'][0]['id']);
+        $again=['branch'=>'f:100','job_id'=>$job,'claim_token'=>$this->key(53)];$printing->claim($again,$this->actor());$printing->complete($again+['result'=>'invoked'],$this->actor());
+        // A paper that reached the printer is never given back.
+        $this->denied(fn()=>$printing->complete($again+['result'=>'released'],$this->actor()));$this->assertCount(0,$printing->listing(['branch'=>'f:100'],$this->actor())['jobs']);
+    }
     public function test_cancelled_order_is_not_automatically_printed(): void
     {
         $v=$this->savePayload('phone');$v['send_to_kitchen']=true;$ticket=$this->tickets()->save('phone',$v,$this->actor(1))['ticket'];
