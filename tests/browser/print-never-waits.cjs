@@ -48,6 +48,11 @@ const server = http.createServer((req, res) => {
     assert.ok(waited[0] > 5000); assert.equal(waited[1], 1); await page.waitForTimeout(400); assert.deepEqual(state.done, ['invoked']);
     state.done = []; state.silent = 1; state.jobs = [{ id: 4, ticket_id: 4 }]; await page.reload(); await page.waitForFunction(() => window.DashboardPrint.printing(), null, { timeout: 9000 }); await page.waitForTimeout(500);
     await page.goto(at + '/'); await page.waitForTimeout(500); assert.deepEqual(state.done, ['released']);
+    // Closed while the printer already has it: it is recorded, never printed twice.
+    state.done = []; state.jobs = [{ id: 5, ticket_id: 5 }]; await page.goto(at + '/till');
+    await page.evaluate(() => document.addEventListener('dashboard:print-handed', () => window.dispatchEvent(new Event('pagehide'))));
+    await page.waitForFunction(() => window.papers.length === 1, null, { timeout: 9000 }); await page.waitForTimeout(600);
+    assert.ok(state.done.length && state.done.every((result) => result === 'invoked'), state.done.join());
     console.log('PASS an order prints without waiting for its logo, is asked for again, retried once claimed, and shown when it did not print');
   } finally { if (browser) await browser.close(); server.closeAllConnections(); server.close(); }
 })().catch((error) => { console.error(error); process.exitCode = 1; });

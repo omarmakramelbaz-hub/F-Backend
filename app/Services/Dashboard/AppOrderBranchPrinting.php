@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Validator;
  * A store's app order prints on Shubra's device, whoever sends it to print and from whatever device: the stores are
  * online fronts of Shubra, which prepares and sends out their orders. The print waits in Shubra's queue (kept in
  * branch_operation_commands) until Shubra's receiving device takes it, prints it and reports back, as phone orders
- * and shift receipts do. Claims are never recycled by themselves: a stuck printer is shown for review.
+ * and shift receipts do. A claim is given back only by the page that made it, before it
+ * reached the printer: a stuck printer is shown for review.
  */
 class AppOrderBranchPrinting
 {
@@ -69,11 +70,18 @@ class AppOrderBranchPrinting
     public function complete(array $values, $actor): array
     {
         $v = Validator::make($values, ['branch'=>'required|string|max:32', 'job_id'=>'required|integer|min:1', 'claim_token'=>'required|uuid',
-            'result'=>'required|in:invoked,failed'])->validate();
+            'result'=>'required|in:invoked,failed,released'])->validate();
         $actor = $this->receiver($v['branch'], $actor);
         return DB::transaction(function () use ($v, $actor) {
             [$row, $job] = $this->locked($v['branch'], (int) $v['job_id']);
             $this->claimed($job, $v['claim_token'], $actor);
+            // The page closed before the paper reached the printer: its own claim is given back, and it prints later.
+            if ($v['result'] === 'released') {
+                abort_unless(($job['status'] ?? '') === 'claimed', 409);
+                unset($job['claimed_by'], $job['claim_token'], $job['claimed_at']);
+                $this->save($row, $job, 'pending');
+                return ['success'=>true, 'status'=>'released'];
+            }
             abort_unless(in_array($job['status'] ?? '', ['claimed', $v['result']], true), 409);
             if (($job['status'] ?? '') === 'claimed') $this->save($row, $job + ['done_at'=>now('UTC')->toIso8601String()], $v['result']);
             return ['success'=>true, 'status'=>$v['result']];

@@ -285,6 +285,8 @@
             listen(window, 'focus', function () { if (printed && leftWindow) dialogFinished(); });
             dialogTimer = setTimeout(cleanup, dialogTimeout);
             printed = true;
+            // From here the paper may come out: whoever queued it must not print it again.
+            document.dispatchEvent(new CustomEvent('dashboard:print-handed', { detail: { url: job.url.href } }));
             try { child.print(); } catch (_) { printed = false; throw failure('unavailable'); }
             invocationComplete = true;
             // Resolution means the browser print method was invoked. It cannot

@@ -122,7 +122,12 @@
     async function printClaimed(url) {
         for (var attempt = 1; ; attempt++) {
             try { if (!window.DashboardPrint) throw new Error('Printer unavailable'); await window.DashboardPrint.print(url); return true; }
-            catch (error) { if (stopped || attempt === 3 || error && error.code === 'dashboard-print-cancelled') return false; await rest(3000); if (stopped) return false; }
+            catch (error) {
+                if (error && error.code === 'dashboard-print-cancelled') return null; // the page is closing: letGo decides
+                if (holding && !stopped && holding.print === sameJob(url)) holding.result = 'released'; // the printer refused it
+                if (stopped || attempt === 3) return false;
+                await rest(3000); if (stopped) return false;
+            }
         }
     }
     var unprinted = [];
@@ -149,6 +154,10 @@
         banner.querySelector('[data-print-failed-text]').textContent = (boot.labels.print_failed || 'فيه ورق ما اتطبعش في الفرع') + ' (' + unprinted.length + ')';
     }
     var holding = null; // the claimed paper, until the server knows what became of it
+    function sameJob(value) { var url = new URL(value, location.href); url.searchParams.delete('dashboard_print'); return url.href; }
+    document.addEventListener('dashboard:print-handed', function (event) {
+        if (holding && holding.print && event.detail && sameJob(event.detail.url) === holding.print) holding.result = 'invoked';
+    });
     async function processJobs(jobs,queue){
             for (var job of jobs) {
                 if (stopped) break;
@@ -157,8 +166,9 @@
                 try { claim = await request(queue.claim,values); }
                 catch (error) { if (!stopped) { holding = null; state.printing = false; } if (error.status === 409) continue; throw error; }
                 if (stopped) break;
-                var printed = await printClaimed(address(claim.print_url)) ? 'invoked' : 'failed';
-                if (stopped) break;
+                holding.print = sameJob(claim.print_url);
+                var out = await printClaimed(address(claim.print_url)), printed = out ? 'invoked' : 'failed';
+                if (stopped || out === null) break;
                 holding.result = printed;
                 if (printed === 'failed') { report(boot.labels.attention); unprinted.push(address(claim.print_url)); showUnprinted(); }
                 try { await request(queue.complete,Object.assign({},values,{result:printed})); }
