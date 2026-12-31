@@ -8,7 +8,7 @@
     if (window.GoDashboardSelect || !document.addEventListener) return;
     var SEARCH_FROM = 8, GAP = 6, EDGE = 8, MAX_HEIGHT = 440;
     var ar = document.documentElement.lang !== 'en';
-    var words = ar ? { search: 'ابحث في القائمة…', none: 'مفيش نتيجة بالاسم ده', clear: 'مسح البحث' } : { search: 'Search the list…', none: 'No match', clear: 'Clear the search' };
+    var words = ar ? { search: 'ابحث بالاسم…', none: 'مفيش نتيجة بالاسم ده', empty: 'مفيش اختيارات لسه', clear: 'مسح البحث' } : { search: 'Search the list…', none: 'No match', empty: 'Nothing to choose yet', clear: 'Clear the search' };
     var phone = window.matchMedia ? window.matchMedia('(max-width: 767px) and (pointer: coarse)') : { matches: false };
     // iPhone and iPad open their own picker whatever the page does.
     var apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
@@ -50,7 +50,7 @@
 
     function show(select) {
         close();
-        var data = rows(select); if (!data.list.length) return false;
+        var data = rows(select);
         var id = 'go-select-' + (++count), box = el('div', 'go-select-list' + (dark(select) ? ' is-dark' : '')), list = el('div', 'go-select-options');
         box.dir = getComputedStyle(select).direction; box.lang = document.documentElement.lang; list.id = id; list.setAttribute('role', 'listbox');
         var state = open = { select: select, box: box, list: list, rows: data.list, input: null, active: -1, expanded: select.getAttribute('aria-expanded'), timer: 0 };
@@ -74,7 +74,7 @@
             item.addEventListener('click', function () { choose(index); }); item.addEventListener('pointermove', function () { if (open === state && state.active !== index) mark(index, false); });
             list.appendChild(item); if (chosen) state.active = index;
         });
-        state.none = el('div', 'go-select-none', words.none); state.none.hidden = true; state.none.setAttribute('role', 'status'); list.appendChild(state.none); box.appendChild(list);
+        state.none = el('div', 'go-select-none', data.list.length ? words.none : words.empty); state.none.hidden = data.list.length > 0; state.none.setAttribute('role', 'status'); list.appendChild(state.none); box.appendChild(list);
         // The list never passes its touches on to the page (a click outside closes the page's own windows).
         ['pointerdown', 'mousedown', 'mouseup', 'click', 'touchstart'].forEach(function (name) {
             box.addEventListener(name, function (event) { event.stopPropagation(); if (name === 'mousedown' && event.target !== state.input) event.preventDefault(); });
@@ -84,6 +84,8 @@
         select.classList.add('go-select-open'); select.setAttribute('aria-expanded', 'true');
         if (document.activeElement !== select) select.focus({ preventScroll: true });
         place(); mark(state.active, true);
+        // With a mouse the search box is ready to type in; on a touch screen it waits for a tap, so no keyboard covers the list.
+        if (state.input && !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) state.input.focus({ preventScroll: true });
         state.timer = setInterval(function () { if (!select.isConnected || select.disabled || !select.getClientRects().length) close(); }, 300);
         return true;
     }

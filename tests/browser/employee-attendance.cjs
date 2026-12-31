@@ -52,9 +52,11 @@ function html(owner=true){const boot={module:'employees',branches:data.branches,
   await page.addScriptTag({path:path.join(source,'public/dashboard/dist/js/select2.min.js')});
   await page.addScriptTag({path:path.join(source,'public/dashboard/js/branch-operations.js')});
   await page.addScriptTag({path:path.join(source,'public/dashboard/dist/js/adminlte.js')});
-  // adminlte.js leaves the attendance dropdown native and enhances the filters.
+  // Every one-choice list is an ordinary <select>, opened by dashboard-select.js.
   assert.equal(await arrival().evaluate(el=>el.classList.contains('select2-hidden-accessible')),false);
-  assert.ok(await page.locator('[data-op-filter=job_title]').evaluate(el=>el.classList.contains('select2-hidden-accessible')));
+  assert.equal(await page.locator('[data-op-filter=job_title]').evaluate(el=>el.classList.contains('select2-hidden-accessible')),false);
+  await page.addScriptTag({path:path.join(source,'public/dashboard/js/dashboard-select.js')});
+  await arrival().click();assert.equal(await page.locator('.go-select-option').count(),5);await page.keyboard.press('Escape');assert.equal(await page.locator('.go-select-list').count(),0);assert.equal(posts.length,0);
 
   await page.evaluate(()=>{window.attendanceTableRenders=0;new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)if(node.nodeType===1&&node.matches('.op-table-wrap'))window.attendanceTableRenders++;}).observe(document.querySelector('[data-op-table]'),{childList:true});window.attendanceDialogOpens=0;const dialog=document.querySelector('[data-op-dialog]'),show=dialog.showModal.bind(dialog);dialog.showModal=()=>{window.attendanceDialogOpens++;show();};});
   // The screen records arrival only; departure rules stay covered by desktop_pos_runtime/attendance.php.
