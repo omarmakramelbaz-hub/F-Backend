@@ -12,12 +12,12 @@ use Illuminate\Support\Facades\Cache;
  */
 class ChatMenuPrices
 {
-    private const KEY = 'chat-menu:message-prices:v1';
+    private const KEY = 'chat-menu:message-prices:v2';
 
     private ChatMenu $menu;
     public function __construct(ChatMenu $menu) { $this->menu = $menu; }
 
-    /** The prices block, or '' when there is nothing sure to say. */
+    /** The prices block (*…* = bold in WhatsApp), or '' when there is nothing sure to say. */
     public function text(): string
     {
         if (!Client::isHome() || !config('chat_menu.message_prices.enabled')) return '';
@@ -48,10 +48,11 @@ class ChatMenuPrices
                 if ($price > 0) $found[] = number_format($price, 2, '.', '');
             }
             // Out of the menu in one branch is fine; two different prices are not.
-            if (count(array_unique($found)) === 1) $lines[] = '• '.$label.': '.preg_replace('/\.00\z/', '', $found[0]).' ج';
+            if (count(array_unique($found)) === 1) $lines[] = '• '.$label.': *'.preg_replace('/\.00\z/', '', $found[0]).' ج*';
         }
         if ($lines === []) return '';
-        return "💰 ".config('chat_menu.message_prices.title').":\n".implode("\n", $lines)."\n".config('chat_menu.message_prices.note');
+        return "💰 *".config('chat_menu.message_prices.title')."*\n\n"
+            .implode("\n", $lines)."\n\n".config('chat_menu.message_prices.note');
     }
 
     private function name($value): string { return trim(preg_replace('/\s+/u', ' ', (string) $value)); }
