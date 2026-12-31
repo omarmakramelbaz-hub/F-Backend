@@ -123,14 +123,40 @@ class ChatMenu extends WebStorefront
         [$branch, $actor] = $this->branch($branchId);
         $products = [];
         $catalog = $this->catalogFor($branchId, $actor);
-        foreach ($this->sellable($catalog) as $item) {
+        $items = $this->sellable($catalog);
+        $meals = $this->mealContents($items, $catalog['categories'] ?? []);
+        foreach ($items as $item) {
             $product = array_intersect_key($item, array_flip(['id', 'name', 'price', 'image_url', 'category_id', 'options']));
             $product['mode'] = $this->mode($item);
             // «نصف» and «ربع» are whole portions on the page: their count, never a weight of a half.
             foreach ($product['options'] ?? [] as $index => $option) $product['options'][$index]['portion'] = SoldPortion::kilos($item, $option);
+            if (isset($meals[$product['id']])) $product['contents'] = $meals[$product['id']];
             $products[] = $product;
         }
         return ['products' => $products, 'categories' => $catalog['categories'] ?? [], 'open' => $branch->effective_status === 'opened'];
+    }
+
+    /** What each meal («الوجبات») includes, from the product's own description («وصف الصنف»). */
+    private function mealContents(array $items, $categories): array
+    {
+        $meal = [];
+        foreach ($categories as $category) {
+            $category = (array) $category;
+            if (preg_match('/وجب/u', (string) ($category['name'] ?? ''))) $meal[(string) ($category['id'] ?? '')] = true;
+        }
+        $ids = [];
+        foreach ($items as $item) if (isset($meal[(string) $item['category_id']]) || preg_match('/وجب[ةه]/u', (string) $item['name'])) $ids[] = (int) $item['id'];
+        if ($ids === []) return [];
+        return DB::table('resturant_products')->whereIn('id', $ids)->pluck('product_description', 'id')
+            ->map(fn($text) => self::contents($text))->filter()->all();
+    }
+
+    /** «ربع كيلو فسيخ - 5 عيش بلدي - بطاطس» as a list of its parts. */
+    public static function contents($description): array
+    {
+        $parts = preg_split('/[-–+،,\r\n]+/u', strip_tags((string) $description)) ?: [];
+        $parts = array_map(fn($part) => mb_substr(trim((string) preg_replace('/\s+/u', ' ', $part)), 0, 60), $parts);
+        return array_slice(array_values(array_filter($parts, fn($part) => $part !== '')), 0, 12);
     }
 
     /** Customer confirms: the summary goes into the chat as the employee who sent the link. */

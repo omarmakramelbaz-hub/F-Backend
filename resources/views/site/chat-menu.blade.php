@@ -30,6 +30,7 @@ main{max-width:640px;margin:0 auto;padding:12px 12px 120px}
 .product .info{flex:1;min-width:0}.product h3{font-size:15px;margin:0 0 4px;line-height:1.4}
 .price{color:var(--brand-dark);font-weight:700;font-size:14px}.price small{color:var(--muted);font-weight:400}
 .product select{margin-top:6px;width:100%;border:1px solid var(--line);border-radius:8px;padding:5px;font:inherit;font-size:13px;background:#fff}
+.contents{list-style:none;display:flex;flex-wrap:wrap;gap:4px;padding:0;margin:0 0 6px}.contents li{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:2px 7px;font-size:12px;line-height:1.5;color:var(--muted)}
 .qty{display:flex;align-items:center;gap:6px;margin-top:8px}
 .qty button{width:34px;height:34px;border-radius:50%;border:0;font-size:20px;line-height:1;font-weight:700;display:grid;place-items:center}
 .qty .plus{background:var(--brand);color:#fff}.qty .minus{background:#f1f1f3;color:var(--ink)}
@@ -117,6 +118,8 @@ function renderList(){
   shown.forEach(function(p){
     var card=el('article','product'),pic=el('img');pic.src=img(p.image_url);pic.alt='';pic.loading='lazy';card.appendChild(pic);
     var info=el('div','info');info.appendChild(el('h3','',p.name));
+    // What the meal includes.
+    if(Array.isArray(p.contents)&&p.contents.length){var parts=el('ul','contents');parts.setAttribute('aria-label','مكونات الوجبة');p.contents.forEach(function(c){parts.appendChild(el('li','',c));});info.appendChild(parts);}
     var price=el('div','price');info.appendChild(price);
     var opts=optionsOf(p),sel=null,current=opts[0].id;
     if(opts.length>1){sel=el('select');opts.forEach(function(o){var op=el('option','',o.label+' — '+money(Number(o.price)));op.value=o.id;sel.appendChild(op);});info.appendChild(sel);}
