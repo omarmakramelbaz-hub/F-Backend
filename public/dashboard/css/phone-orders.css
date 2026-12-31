@@ -608,17 +608,3 @@ body[data-dashboard-local="1"] #phone-orders.ph-step-details .ph-customer-scroll
 }
 
 /* Reducing what a delivery order's customer kept. */
-#phone-orders .ph-reduce-form { display: flex; flex-direction: column; gap: 12px; }
-#phone-orders .ph-reduce-quantity { display: flex; gap: 6px; align-items: center; }
-#phone-orders .ph-reduce-quantity input { flex: 0 0 auto; width: 76px; min-height: 40px; padding: 4px 8px; border: 2px solid #aab6c6; border-radius: 7px; text-align: center; font-size: 16px; font-weight: 700; }
-#phone-orders .ph-reduce-quantity input.is-wrong { border-color: #c62828; background: #fff4f4; }
-#phone-orders .ph-reduce-quantity button { flex: 0 0 40px; width: 40px; min-height: 40px; padding: 0; border: 2px solid #aab6c6; border-radius: 7px; background: #fff; color: #14202f; font-size: 20px; font-weight: 700; }
-#phone-orders .ph-reduce-form .ph-field input { margin-top: 8px; }
-#phone-orders .ph-reduce-total { font-size: 16px; }
-#phone-orders .ph-reduce-warning { min-height: 20px; margin: 0; color: #b3261e; font-weight: 700; }
-#phone-orders .ph-reduce-warning:empty { display: none; }
-#phone-orders .ph-reduce-form > button { min-height: 46px; border: 0; border-radius: 7px; background: #ef7725; color: #fff; font-size: 15px; font-weight: 700; }
-#phone-orders .ph-reduce-form .ph-detail-table { table-layout: auto; width: 100%; }
-#phone-orders .ph-reduce-form .ph-detail-table th, #phone-orders .ph-reduce-form .ph-detail-table td { width: auto; padding-inline: 5px; vertical-align: middle; }
-#phone-orders .ph-reduce-form .ph-detail-table :is(th, td):nth-child(3) { width: 136px; }
-#phone-orders .ph-reduce-form .ph-detail-table td { font-size: 14px; }

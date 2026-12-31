@@ -194,13 +194,14 @@
     function post(url, payload, signal) { return fetch(endpoint(url), { method: 'POST', credentials: 'same-origin', signal: signal, headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }, body: JSON.stringify(payload) }); }
     function locked() { return writing || uncertain || locating; }
     function canWrite() { return !!(permissions.can_checkout || permissions.can_operate); }
-    function editableTicket(ticket) { return ticket.payment_status === 'unpaid' && !ticket.bill_locked && !['cancelled', 'finished', 'paid', 'awaiting_bill'].includes(ticket.status); }
+    // Edited in the invoice itself, only while it is being prepared; with the courier it is closed (the server checks it too).
+    function editableTicket(ticket) { return ticket.payment_status === 'unpaid' && ['new', 'preparing'].includes(ticket.status); }
     function closedEditing() { return !!editing && !editableTicket(editing); }
     function clearClosedEditing(ticket) {
         if (!editing || !ticket || Number(editing.id) !== Number(ticket.id) || editing.branch.value !== ticket.branch.value || editableTicket(ticket)) return false;
         editGeneration++; abort('edit'); modalGeneration++; abort('modal'); modal.hidden = true;
         root.querySelector('[data-phone-modal-content]').replaceChildren(); resetDraft();
-        notify(text(ticket.bill_locked ? 'bill_locked' : 'forbidden')); return true;
+        notify(text(ticket.status === 'out_for_delivery' ? 'courier_locked' : 'forbidden')); return true;
     }
     function lock() {
         root.classList.toggle('is-locked', locked());
@@ -496,20 +497,18 @@
     }
     function closeModal() { if (locked()) { notify(text('locked'), false, true); return; } modalGeneration++; abort('modal'); modal.hidden = true; if (modalFocus && modalFocus.isConnected) modalFocus.focus(); }
     async function print(url, closeAfter) { try { if (!window.DashboardPrint) throw new Error('Missing printer'); await window.DashboardPrint.print(endpoint(url)); if(closeAfter&&!modal.hidden&&!locked())closeModal(); } catch (_) { notify(text('print_error'), false); } }
-    function button(label, callback, className) { var control = element('button', className || '', text(label)); control.type = 'button';var icon={details:'far fa-file-alt',view_order:'far fa-file-alt',order_actions:'fas fa-ellipsis-h',kitchen_order:'fas fa-utensils',print_order:'fas fa-print',finish_collect:'fas fa-check-circle',edit_order:'far fa-edit',reduce_quantity:'fas fa-minus-circle',kitchen:'fas fa-utensils',receipt:'fas fa-print',collect:'fas fa-check-circle',edit:'far fa-edit',cancel:'fas fa-times'}[label];if(icon){var glyph=element('i',icon);glyph.setAttribute('aria-hidden','true');control.prepend(glyph);} control.addEventListener('click', callback); return control; }
+    function button(label, callback, className) { var control = element('button', className || '', text(label)); control.type = 'button';var icon={details:'far fa-file-alt',view_order:'far fa-file-alt',order_actions:'fas fa-ellipsis-h',kitchen_order:'fas fa-utensils',print_order:'fas fa-print',finish_collect:'fas fa-check-circle',edit_order:'far fa-edit',kitchen:'fas fa-utensils',receipt:'fas fa-print',collect:'fas fa-check-circle',edit:'far fa-edit',cancel:'fas fa-times'}[label];if(icon){var glyph=element('i',icon);glyph.setAttribute('aria-hidden','true');control.prepend(glyph);} control.addEventListener('click', callback); return control; }
     function ticketStage(ticket) {return ticket.payment_status==='paid'||['finished','cancelled'].includes(ticket.status)?'finished':ticket.status==='out_for_delivery'?'courier':'preparing';}
     function ticketActions(ticket, container) {
         var stage=ticketStage(ticket);
         container.appendChild(button('view_order',function(){detailsModal(ticket.id);},'is-orange'));
         if(!canWrite()||stage==='finished')return;
         if(stage==='preparing'){
-            if(!ticket.bill_locked)container.appendChild(button('edit_order',function(){editTicket(ticket.id);}));
-            else container.appendChild(button('reduce_quantity',function(){reduceModal(ticket.id);}));
+            container.appendChild(button('edit_order',function(){editTicket(ticket.id);}));
             container.appendChild(button('assign_company',function(){dispatchModal(ticket.id);},'is-orange'));
             if(!ticket.bill_locked)container.appendChild(button('cancel',function(){cancelModal(ticket.id);},'is-danger'));
         }else{
             if(ticket.bill_print_url)container.appendChild(button('print_order',function(){if(ticket.bill_locked)print(ticket.receipt_url||ticket.bill_print_url,true);else action(ticket,'request_bill');},'is-bill'));
-            container.appendChild(button('reduce_quantity',function(){reduceModal(ticket.id);}));
             container.appendChild(button('finish_collect',function(){settlement(ticket.id);},'is-warning'));
         }
     }
@@ -536,55 +535,6 @@
         lock();
     }
     function trimmed(value) { return String(value).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''); }
-    // An order out with the courier, or billed: quantities only go down, at the prices on the bill, until it is collected.
-    async function reduceModal(id) {
-        if (locked() || !canWrite()) return;
-        var content = openModal(text('reduce_quantity')), generation = modalGeneration, controller = begin('modal');
-        try {
-            var ticket = await fetchTicket(id, controller.signal); if (disposed || modal.hidden || generation !== modalGeneration) return;
-            if (ticket.payment_status !== 'unpaid' || ticket.status === 'cancelled') { detailContent(ticket, content); notify(text('stale')); return; }
-            var form = element('form', 'ph-reduce-form'); form.noValidate = true; form.appendChild(element('p', 'ph-detail-note', text('reduce_hint')));
-            var table = element('table', 'ph-detail-table'), head = element('thead'), titles = element('tr'), body = element('tbody'), inputs = [];
-            ['item', 'reduce_was', 'reduce_received', 'line_total'].forEach(function (key) { titles.appendChild(element('th', '', text(key))); }); head.appendChild(titles); table.appendChild(head);
-            var sum = element('strong', 'ph-reduce-total'), warning = element('p', 'ph-reduce-warning'); warning.setAttribute('role', 'alert');
-            function amount(index) { var value = scaled(inputs[index].value.trim(), 3); return value === null || value < 0n || ticket.items[index].quantity_mode === 'piece' && value % 1000n !== 0n ? null : value; }
-            function refresh() {
-                var all = 0n, valid = true; warning.textContent = '';
-                ticket.items.forEach(function (item, index) {
-                    var value = amount(index), was = scaled(item.quantity, 3), wrong = value === null || value > was; inputs[index].classList.toggle('is-wrong', wrong);
-                    if (wrong) { valid = false; warning.textContent = text(value === null ? 'invalid_quantity' : 'reduce_only'); }
-                    var line = wrong ? null : value === was ? scaled(item.total, 2) : (scaled(item.unit_price, 2) * value + 500n) / 1000n;
-                    if (line !== null) all += line; inputs[index].lineTotal.textContent = line === null ? '—' : money(decimal(line, 2));
-                });
-                sum.textContent = text('reduce_items_total') + ': ' + (valid ? money(decimal(all, 2)) + ' ' + text('currency') : '—'); return valid;
-            }
-            ticket.items.forEach(function (item, index) {
-                var row = element('tr'), name = element('td', '', item.name); if (item.option_label) name.appendChild(element('small', '', item.option_label)); row.appendChild(name);
-                row.appendChild(element('td', '', trimmed(item.quantity)));
-                var cell = element('td'), box = element('div', 'ph-reduce-quantity'), minus = element('button', '', '−'), input = element('input'); minus.type = 'button'; minus.setAttribute('aria-label', text('reduce_quantity') + ' · ' + item.name);
-                input.value = trimmed(item.quantity); input.inputMode = item.quantity_mode === 'piece' ? 'numeric' : 'decimal'; input.maxLength = 8; input.dataset.phoneReduceLine = String(index); input.setAttribute('aria-label', text('reduce_received') + ' · ' + item.name);
-                minus.addEventListener('click', function () { var value = amount(index); if (value === null) return; input.value = trimmed(decimal(value > 1000n ? value - 1000n : 0n, 3)); refresh(); });
-                input.addEventListener('input', refresh); input.addEventListener('focus', function () { input.select(); }); box.appendChild(input); box.appendChild(minus); cell.appendChild(box); row.appendChild(cell);
-                input.lineTotal = element('td', '', money(item.total)); row.appendChild(input.lineTotal); inputs.push(input); body.appendChild(row);
-            });
-            table.appendChild(body); form.appendChild(table); form.appendChild(sum);
-            var label = element('label', 'ph-field'), select = element('select'), other = element('input'); label.appendChild(element('span', '', text('reduce_reason'))); select.dataset.phoneReduceReason = '';
-            ['returned', 'short', 'mistake', 'other'].forEach(function (key) { var option = element('option', '', text('reduce_reason_' + key)); option.value = key; select.appendChild(option); });
-            other.maxLength = 200; other.hidden = true; other.dataset.phoneReduceOther = ''; other.placeholder = text('reduce_reason'); other.setAttribute('aria-label', text('reduce_reason'));
-            select.addEventListener('change', function () { other.hidden = select.value !== 'other'; if (!other.hidden) other.focus(); }); label.appendChild(select); label.appendChild(other); form.appendChild(label); form.appendChild(warning);
-            var submit = element('button', '', text('reduce_save')); submit.type = 'submit'; submit.dataset.phoneReduceSubmit = ''; form.appendChild(submit);
-            form.addEventListener('submit', function (event) {
-                event.preventDefault(); if (locked() || !refresh()) return;
-                var values = ticket.items.map(function (item, index) { return amount(index); });
-                if (values.every(function (value, index) { return value === scaled(ticket.items[index].quantity, 3); })) { warning.textContent = text('reduce_none'); return; }
-                if (values.every(function (value) { return value === 0n; })) { warning.textContent = text('reduce_empty'); return; }
-                var reason = select.value === 'other' ? other.value.trim() : text('reduce_reason_' + select.value); if (!reason) { warning.textContent = text('reduce_reason'); other.focus(); return; }
-                execute({ type: 'action', url: endpoint(urls.action, null, ticket.id), ticketId: ticket.id, payload: { branch: ticket.branch.value, expected_revision: ticket.revision, idempotency_key: uuid(), action: 'reduce', reason: reason,
-                    lines: ticket.items.map(function (item, index) { return { product_id: item.product_id, quantity: decimal(values[index], 3) }; }) } });
-            });
-            content.replaceChildren(form); refresh(); lock();
-        } catch (error) { if (disposed || generation !== modalGeneration || error.name === 'AbortError') return; content.replaceChildren(element('p', 'ph-empty', error.message || text('list_error'))); }
-    }
     async function detailsModal(id) {
         if (locked()) return; var content = openModal(text('details')), generation = modalGeneration, controller = begin('modal');
         try { var ticket = await fetchTicket(id, controller.signal); if (disposed || modal.hidden || generation !== modalGeneration) return; detailContent(ticket, content); }
@@ -830,14 +780,13 @@
         root.querySelector('[data-phone-modal-content]').replaceChildren();
         // Confirmed actions close the dialog; unrelated drafts remain available.
         if (operation.type === 'save' || editing && Number(editing.id) === Number(result.ticket.id)) resetDraft();
-        var savedLabel = operation.type === 'save' ? operation.ticketId ? 'saved_edit' : 'saved' : operation.type === 'settle' ? 'collected' : operation.payload.action === 'cancel' ? 'cancelled_message' : operation.payload.action === 'reduce' ? 'reduced_message' : 'ticket_updated';
+        var savedLabel = operation.type === 'save' ? operation.ticketId ? 'saved_edit' : 'saved' : operation.type === 'settle' ? 'collected' : operation.payload.action === 'cancel' ? 'cancelled_message' : 'ticket_updated';
         notify(text(savedLabel) + ' #' + (result.ticket.number || result.ticket.id), true); lock();
         loadOrders();
         if (operation.type === 'save' && step === 'number') fields.customer_phone.focus();
         if (branch && (operation.type === 'settle' || !loaded)) loadCatalog(catalogPage);
         else if (cart.length && !quote) calculate();
-        // A bill already printed is printed again with the new amounts.
-        if (operation.type === 'action' && (operation.payload.action === 'request_bill' || operation.payload.action === 'reduce' && result.ticket.bill_locked)) print(result.ticket.receipt_url || result.ticket.bill_print_url);
+        if (operation.type === 'action' && operation.payload.action === 'request_bill') print(result.ticket.receipt_url || result.ticket.bill_print_url);
         else if (operation.printKitchen && !result.print_queued) print(result.kitchen_print_url || result.kitchen && (result.kitchen.print_url || result.kitchen.kitchen_print_url) || result.ticket.kitchen_print_url);
     }
     async function recover(operation) {
@@ -884,13 +833,15 @@
         var controller = begin('edit'), requestedBranch = branch, generation = ++editGeneration;
         try {
             var ticket = await fetchTicket(id, controller.signal); if (disposed || generation !== editGeneration || requestedBranch !== branch || locked()) return;
-            if (!editableTicket(ticket) || !canWrite()) { notify(text('forbidden')); return; }
+            if (!editableTicket(ticket) || !canWrite()) { notify(text(ticket.status === 'out_for_delivery' ? 'courier_locked' : 'forbidden')); return; }
             var origin=ticketDeliveryOrigin(ticket);
             if(ticket.branch.value!==branch){branchSelect.value=ticket.branch.value;if(branchSelect.selectize)branchSelect.selectize.setValue(ticket.branch.value,true);changeBranch(true);}
             resetDraft(false); editing = ticket;if(customerConsent)customerConsent.checked=!!ticket.service_consent;setDeliveryOrigin(origin,ticket.delivery_location); fields.customer_name.value = ticket.customer_name || ''; fields.customer_phone.value = ticket.customer_phone || ''; fields.address.value = ticket.address || ''; fields.area.value = ticket.area || ''; fields.delivery_notes.value = ticket.delivery_notes || ''; fields.notes.value = ticket.notes || ''; fields.delivery_fee.value = ticket.delivery_fee || ticket.delivery || '0.00'; fields.discount.value = ticket.discount || '0.00'; fields.discount_reason.value = ticket.discount_reason || '';
             customerRef=ticket.customer_id&&ticket.customer_revision?{id:ticket.customer_id,revision:ticket.customer_revision}:null;setCustomerLocation(ticket.delivery_location||{});deliveryLocation=ticket.delivery_location||null;manualDeliveryFee=!!(deliveryLocation&&deliveryLocation.fee_mode==='manual');fields.delivery_fee.value=ticket.delivery_fee||ticket.delivery||'0.00';loadDeliveryContext(String(ticket.delivery_company&&ticket.delivery_company.id||''),ticket.delivery_company&&ticket.delivery_company.name);
             var quotedItems = ticket.items; cart = quotedItems.map(function (line) { var product = products.get(String(line.product_id)); if (!product) product = { id: line.product_id, name: line.name, price: line.unit_price, unit_price: line.unit_price, options: [], options_known: false, available: true, quantity_mode: 'select' }; var choice = productChoices(product).find(function (option) { return String(option.id || '') === String(line.option_id || ''); }); if (!choice && (line.option_id || line.option_label)) choice = (product.options || []).find(function (option) { return String(option.id) === String(line.option_id); }) || { id: line.option_id || '', label: line.option_label, price: line.unit_price }; if (!line.option_id && !line.option_label && !Array.isArray(product.preparation_options)) choice = null; return { product: product, option: choice || null, quantity: line.quantity_mode === 'piece' ? String(scaled(line.quantity, 3) / 1000n) : line.quantity, mode: line.quantity_mode }; });
             root.querySelector('[data-phone-edit-number]').textContent = '#' + (ticket.number || ticket.id); root.querySelector('[data-phone-discount-reason-wrap]').hidden = !(policy.can_discount && scaled(ticket.discount, 2) > 0n); modal.hidden = true; modalGeneration++; abort('modal'); switchView('compose'); flow(deliveryLocation?'products':'details', false); dirty = false; quote = ticket; renderLines(); totals(quote); lock(); notify('');
+            // Straight to the first item's quantity box in the invoice, ready to be typed over.
+            var firstQuantity = step === 'products' && root.querySelector('[data-phone-line-quantity="0"]'); if (firstQuantity && !firstQuantity.disabled) { firstQuantity.focus({ preventScroll: true }); firstQuantity.select(); }
         } catch (error) { if (disposed || requestedBranch !== branch || error.name === 'AbortError') return; notify(error.message || text('list_error')); }
     }
     async function settlement(id) {
