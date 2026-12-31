@@ -12,6 +12,18 @@ final class ReceiptBranding
         'f:364' => ['logo' => 'dashboard/branding/toscanini-logo-print.png', 'name' => 'Toscanini'],
     ];
 
+    /**
+     * Branch value => how far its printer needs the receipt moved, in millimetres (minus: to the left). A thermal printer
+     * starts printing a few millimetres inside the paper, and how many differs from one model to another.
+     */
+    private const SHIFTS = ['f:363' => -3.5];
+
+    public static function shift(?array $branch): float
+    {
+        $value = is_array($branch) && is_string($branch['value'] ?? null) ? $branch['value'] : '';
+        return Client::isHome() ? (float) (self::SHIFTS[$value] ?? 0) : 0.0;
+    }
+
     public static function for(?array $branch): array
     {
         $value = is_array($branch) && is_string($branch['value'] ?? null) ? $branch['value'] : '';

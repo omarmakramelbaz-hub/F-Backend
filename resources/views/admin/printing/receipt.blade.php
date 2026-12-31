@@ -25,7 +25,7 @@
 </head>
 <body>
 @if($preview)<h2 class="preview-title">{{ __('pos_service.details') }}</h2>@endif
-<main class="receipt @if($kitchenCopy) ft-kitchen @endif" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
+<main class="receipt @if($kitchenCopy) ft-kitchen @endif" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}" @if($receiptShift = \App\Support\ReceiptBranding::shift($receipt['branch'] ?? null)) style="--ft-shift:{{ $receiptShift }}mm" @endif>
     <header class="ft-brand">
         @php($receiptBrand = \App\Support\ReceiptBranding::for($receipt['branch'] ?? null))
         <img class="ft-logo" src="{{ $receipt['logo_url'] ?? asset($receiptBrand['logo']) }}" alt="{{ $receiptBrand['name'] }}" width="1254" height="1254">

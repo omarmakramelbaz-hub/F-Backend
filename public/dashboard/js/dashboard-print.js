@@ -76,6 +76,11 @@
         return job.promise;
     }
 
+    // Where this device's printer needs the paper's text, in millimetres (print settings page; minus: to the left).
+    function deviceShift() {
+        try { var value = Number(localStorage.getItem('dashboard-print-shift')); return value >= -8 && value <= 8 ? value : 0; } catch (_) { return 0; }
+    }
+
     function within(promise, ms) {
         var timer;
         return Promise.race([promise, new Promise(function (_, reject) { timer = setTimeout(function () { reject(failure('timeout')); }, ms); })])
@@ -254,6 +259,8 @@
                 return image.complete && typeof image.decode === 'function' ? image.decode() : null;
             }).concat(content.fonts ? content.fonts.ready : null);
             await within(Promise.all(ready), settleTimeout).catch(function () {});
+            var shift = deviceShift();
+            if (shift) { content.body.style.position = 'relative'; content.body.style.left = shift + 'mm'; }
             // The program embeds its saved logo as it prints; an ordinary browser leaves the place empty.
             content.querySelectorAll('img[data-print-src]').forEach(function (image) {
                 if (window.__goerpDirectPrint) image.src = image.getAttribute('data-print-src');

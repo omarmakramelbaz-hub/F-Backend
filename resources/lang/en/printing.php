@@ -9,4 +9,13 @@
  'note'=>'Silent printing works in the cashier window opened by this launcher. Ordinary Chrome windows or the old installed-app shortcut may show the print dialog. If the dialog still appears, close the dedicated cashier windows and reopen the shortcut.',
  'devices'=>'Call-center orders go to the selected branch. Sign in to the branch account on the printer computer and enable branch print reception on the delivery orders screen. The call-center computer does not print preparation tickets sent to a branch.',
  'test_paper'=>'If this page printed without a preview dialog, direct printing is ready on this computer.',
+ 'shift_title'=>'Position on the paper',
+ 'shift_hint'=>'If the text is not centred on the paper, move it half a millimetre per press, then press “Test print”. Saved on this device only.',
+ 'shift_right'=>'Right',
+ 'shift_left'=>'Left',
+ 'shift_none'=>'Original position',
+ 'shift_to_left'=>'Moved :mm mm left',
+ 'shift_to_right'=>'Moved :mm mm right',
+ 'test_centre'=>'This box should be centred on the paper',
+ 'test_item'=>'Sample item',
 ];
