@@ -16,6 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ asset('trader-files/trader.css') }}?v={{ filemtime(public_path('trader-files/trader.css')) }}">
+  <link rel="stylesheet" href="{{ asset('dashboard/css/dashboard-select.css') }}?v={{ filemtime(public_path('dashboard/css/dashboard-select.css')) }}">
 </head>
 <body>
 <aside class="side">
@@ -41,5 +42,6 @@
 <nav class="tabs" aria-label="القايمة">@foreach(array_slice($menu, 0, 5) as [$key, $label, $icon, $link])<a href="{{ $link }}" @if($here === $key) aria-current="page" @endif>@include('trader.icon', ['icon' => $icon])<span>{{ $label }}</span></a>@endforeach</nav>
 @unless($viewer)<dialog id="sure"><h2>تأكيد</h2><p></p><div class="foot"><button class="btn danger" type="button" data-yes>إلغاء العملية</button><button class="btn" type="button" data-close>رجوع</button></div></dialog>@endunless
 <script src="{{ asset('trader-files/trader.js') }}?v={{ filemtime(public_path('trader-files/trader.js')) }}" defer></script>
+<script src="{{ asset('dashboard/js/dashboard-select.js') }}?v={{ filemtime(public_path('dashboard/js/dashboard-select.js')) }}" defer></script>
 </body>
 </html>

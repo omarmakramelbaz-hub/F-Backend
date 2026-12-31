@@ -1537,7 +1537,8 @@
   Object.defineProperty(exports, '__esModule', { value: true });
 
 }));
-$('.content-wrapper select').not('select[name="type"], .modal select, [data-op-attendance], [data-op-checkout]').select2();
+// One look everywhere: ordinary lists belong to dashboard-select.js; select2 draws the several-choice ones only.
+$('.content-wrapper select[multiple]').not('.selectize, select[name="type"], .modal select').select2();
 // $('.areas').selectize();
 
 //# sourceMappingURL=adminlte.js.map
