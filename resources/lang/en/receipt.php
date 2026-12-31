@@ -9,7 +9,7 @@ return [
     'floor_no' => 'Floor',
     'apartment_no' => 'Apartment',
     'phone_short' => 'Delivery', 'kitchen_short' => 'Kitchen',
-    'mobile_short' => 'Mobile', 'address_short' => 'Address',
+    'notes_short' => 'Notes', 'mobile_short' => 'Mobile', 'address_short' => 'Address',
     'line_total_short' => 'Total', 'total_short' => 'Total',
     'currency_short' => 'EGP', 'paid_short' => 'Paid',
 ];

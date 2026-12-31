@@ -8,6 +8,6 @@
 @endif
 @if(!empty($context['area']))<div><dt>{{ __('pos_service.area') }}</dt><dd>{{ $context['area'] }}</dd></div>@endif
 @if(!empty($context['address']))<div><dt>{{ __('receipt.address_short') }}</dt><dd>{{ $context['address'] }}</dd></div>@endif
-@if(!empty($context['delivery_notes']))<div><dt>{{ __('pos_service.delivery_notes') }}</dt><dd>{{ $context['delivery_notes'] }}</dd></div>@endif
+@if(!empty($context['delivery_notes']))<div><dt>{{ __('receipt.notes_short') }}</dt><dd>{{ $context['delivery_notes'] }}</dd></div>@endif
 @if(!empty($context['delivery_company']['name']))<div><dt>{{ __('receipt.delivery_company') }}</dt><dd>{{ $context['delivery_company']['name'] }}@if(!empty($context['delivery_company']['phone'])) · <bdi>{{ $context['delivery_company']['phone'] }}</bdi>@endif</dd></div>@endif
 @if(!empty($context['courier']['name']))<div><dt>{{ __('receipt.courier') }}</dt><dd>{{ $context['courier']['name'] }}@if(!empty($context['courier']['phone'])) · <bdi>{{ $context['courier']['phone'] }}</bdi>@endif</dd></div>@endif

@@ -20,8 +20,8 @@
     .receipt .ft-meta { border-top: 1px dashed #888; margin: 0; padding: 2px 0 3px; }
     .ft-meta > div { display: table; table-layout: fixed; width: 100%; margin: 1px 0; break-inside: avoid; page-break-inside: avoid; }
     .ft-meta dt, .ft-meta dd { display: table-cell; vertical-align: top; margin: 0; min-width: 0; overflow-wrap: anywhere; word-wrap: break-word; line-height: 1.35; }
-    .ft-meta dt { width: 20%; padding-inline-end: 4px; font-size: 11px; font-weight: normal; }
-    .ft-meta dd { width: 80%; font-size: 12px; font-weight: bold; }
+    .ft-meta dt { width: 22%; padding-inline-end: 4px; font-size: 11px; font-weight: normal; }
+    .ft-meta dd { width: 78%; font-size: 12px; font-weight: bold; }
     .ft-items { width: 100%; max-width: 100%; table-layout: fixed; border-collapse: collapse; border-spacing: 0; margin: 0; background: transparent; }
     .ft-name-col { width: 56.5%; }.ft-qty-col { width: 19.5%; }.ft-price-col { width: 10%; }.ft-amount-col { width: 14%; }
     .ft-items th, .ft-items td { color: #111; background: transparent; font-size: 11px; line-height: 1.3; text-align: start; vertical-align: middle; }
@@ -65,7 +65,7 @@
         /* Anchor the physical sheet from the left; the receipt keeps its own text direction.
            The inner inset protects Arabic leading glyphs and LTR times from edge clipping. */
         html, body { width: 100%; direction: ltr; background: #fff; color: #000; }
-        .receipt { width: calc(100% - 4mm); max-width: 72mm; margin: 0 0 0 2mm; padding: 1.2mm 2mm; box-shadow: none; border: 0; border-radius: 0; }
+        .receipt { width: calc(100% - 4mm); max-width: 72mm; margin: 0 0 0 calc(2mm + var(--ft-shift, 0mm)); padding: 1.2mm 2mm; box-shadow: none; border: 0; border-radius: 0; }
         .ft-brand, .ft-identity { break-inside: avoid; page-break-inside: avoid; }
         .controls, .preview-title { display: none !important; }
     }

@@ -30,6 +30,13 @@ class ReceiptBrandingTest extends TestCase
         $this->assertSame(ReceiptBranding::DEFAULT, ReceiptBranding::for(null));
     }
 
+    public function test_a_branch_whose_printer_starts_inside_the_paper_has_its_receipt_moved(): void
+    {
+        $this->assertStringContainsString('style="--ft-shift:-3.5mm"', $this->render('f:363'));
+        $this->assertStringNotContainsString('style="--ft-shift', $this->render('f:100'));
+        $this->assertSame(0.0, ReceiptBranding::shift(null));
+    }
+
     public function test_toscanini_items_print_without_a_unit_and_the_technician_label(): void
     {
         $receipt = ['number' => 'TA-1', 'created_at' => '2026-12-10T10:00:00Z', 'channel' => 'takeaway', 'cashier' => ['name' => ''],
