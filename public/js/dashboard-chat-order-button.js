@@ -78,17 +78,30 @@
     // The chat stores the menu message as its text; draw the «اطلب من المنيو» button the customer sees under it.
     var CHIPS = {'منيو فسخانستا 🐟': 'اطلب من المنيو', 'روابط فسخانستا 🐟': 'جميع المعلومات',
         'أهلًا بحضرتك في فسخانستا 🐟': 'جميع المعلومات'}, scheduled = false;
+    // Our own menu message only: *…* on one line is bold to the customer, so the employee reads it the same way.
+    function showBold(text) {
+        var parts = (text.textContent || '').split(/\*([^*\n]+)\*/);
+        if (parts.length < 3) return;
+        text.textContent = '';
+        parts.forEach(function (part, index) {
+            if (!part) return;
+            var piece = index % 2 ? document.createElement('strong') : null;
+            if (piece) piece.textContent = part;
+            text.appendChild(piece || document.createTextNode(part));
+        });
+    }
     function markMenus() {
         scheduled = false;
         document.querySelectorAll('.wa-inbox-message-text').forEach(function (text) {
             if (text.dataset.chatMenuMarked) return;
-            var body = (text.textContent || '').trim(), label = null;
+            // The bold title starts with WhatsApp's star.
+            var body = (text.textContent || '').trim().replace(/^\*/, ''), label = null;
             Object.keys(CHIPS).forEach(function (title) { if (body.indexOf(title) === 0) label = CHIPS[title]; });
             // Another restaurant's own name in the same two messages (App\Services\Site\ChatMenu).
             if (!label && /^منيو [^\n]{1,80} 🍽/.test(body)) label = 'اطلب من المنيو';
             if (!label && /^أهلًا بحضرتك في [^\n]{1,80} 🍽/.test(body)) label = 'افتح الموقع';
             if (!label) return;
-            text.dataset.chatMenuMarked = '1';
+            text.dataset.chatMenuMarked = '1'; showBold(text);
             var chip = document.createElement('span');
             chip.className = 'chat-menu-chip'; chip.textContent = label;
             text.insertAdjacentElement('afterend', chip);

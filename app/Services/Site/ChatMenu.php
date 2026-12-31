@@ -40,8 +40,10 @@ class ChatMenu extends WebStorefront
         // The customer sees a button, not a raw link; it opens the menu over the chat.
         $title = 'منيو فسخانستا 🐟'; $subtitle = 'اختار الأصناف والكميات وأكّد بياناتك، والأوردر هيوصلك خلال 60 : 90 دقيقة.';
         $prices = app(ChatMenuPrices::class)->text();
-        $text = $title.($prices === '' ? '' : "\n\n".$prices)."\n\n🛒 اختار الأصناف والكميات وأكّد بياناتك\n⏱️ الأوردر هيوصلك خلال 60 : 90 دقيقة"
-            ."\n\n🕙 مواعيد العمل: من 10 ص حتى 1 ليلًا\n🛵 مواعيد التوصيل: من 12 ظهرًا حتى 12:30 ليلًا";
+        // *…* is bold in WhatsApp; Messenger and Instagram would show the stars, so their text goes without them.
+        $text = '*'.$title.'*'.($prices === '' ? '' : "\n\n".$prices)
+            ."\n\n🛒 *طريقة الطلب*\nاختار الأصناف والكميات وأكّد بياناتك، والأوردر هيوصلك خلال 60 : 90 دقيقة"
+            ."\n\n🕙 *المواعيد*\nالعمل: من 10 ص حتى 1 ليلًا\nالتوصيل: من 12 ظهرًا حتى 12:30 ليلًا";
         // Another restaurant promises no hours or delivery time that it did not set itself.
         if (!Client::isHome()) {
             $title = 'منيو '.Client::name('ar').' 🍽️'; $subtitle = 'اختار الأصناف والكميات وأكّد بياناتك.';
@@ -55,7 +57,7 @@ class ChatMenu extends WebStorefront
             abort_unless(($sent['success'] ?? false) === true, 502, 'واتساب مقبلش رسالة المنيو، جرّب تاني.');
         } else {
             app(MetaReplyService::class)->sendMenuCard($actor, $conversation, ['title' => $title, 'subtitle' => $subtitle,
-                'text' => $text,
+                'text' => Client::isHome() ? str_replace('*', '', $text) : $text,
                 'button' => $button, 'url' => $url, 'image' => url('/'.Client::logo())]);
         }
         return ['success' => true, 'message' => 'اتبعت المنيو للعميل ✓'];
