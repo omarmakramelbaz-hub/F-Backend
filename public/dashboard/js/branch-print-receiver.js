@@ -117,6 +117,37 @@
         } catch (_) { if (!stopped) report(boot.labels.offline); }
         finally { polling = false; if (!stopped) timer = setTimeout(poll, goPace(8000, 30000)); } // server load: 8 s, 30 s on an untouched device
     }
+    function rest(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+    // A failed preparation never reached the printer, so it is tried again: no order can come out twice.
+    async function printClaimed(url) {
+        for (var attempt = 1; ; attempt++) {
+            try { if (!window.DashboardPrint) throw new Error('Printer unavailable'); await window.DashboardPrint.print(url); return true; }
+            catch (error) { if (stopped || attempt === 3 || error && error.code === 'dashboard-print-cancelled') return false; await rest(3000); if (stopped) return false; }
+        }
+    }
+    var unprinted = [];
+    // The branch sees at once that a paper did not come out, and prints it from the same place.
+    function showUnprinted() {
+        var banner = document.querySelector('[data-branch-print-failed]');
+        if (!unprinted.length) { if (banner) banner.remove(); return; }
+        if (!banner) {
+            banner = document.createElement('div'); banner.dataset.branchPrintFailed = ''; banner.setAttribute('role', 'alert');
+            banner.style.cssText = 'position:fixed;top:150px;left:20px;z-index:1081;max-width:calc(100vw - 40px);display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 18px;background:#b3261e;color:#fff;border-radius:10px;box-shadow:0 4px 20px #0005;font-weight:bold';
+            var label = document.createElement('span'); label.dataset.printFailedText = '';
+            var again = document.createElement('button'); again.type = 'button'; again.textContent = boot.labels.print_again || 'اطبع تاني'; again.dataset.printAgain = '';
+            var hide = document.createElement('button'); hide.type = 'button'; hide.textContent = boot.labels.print_hide || 'إخفاء';
+            again.style.cssText = 'min-height:40px;border:0;border-radius:7px;background:#fff;color:#b3261e;font-weight:bold;padding:6px 16px';
+            hide.style.cssText = 'min-height:40px;border:1px solid #fff;border-radius:7px;background:transparent;color:#fff;padding:6px 12px';
+            again.addEventListener('click', async function () {
+                again.disabled = true;
+                for (var url of unprinted.slice()) if (await printClaimed(url)) unprinted.splice(unprinted.indexOf(url), 1);
+                again.disabled = false; showUnprinted();
+            });
+            hide.addEventListener('click', function () { unprinted = []; showUnprinted(); });
+            banner.append(label, again, hide); document.body.appendChild(banner);
+        }
+        banner.querySelector('[data-print-failed-text]').textContent = (boot.labels.print_failed || 'فيه ورق ما اتطبعش في الفرع') + ' (' + unprinted.length + ')';
+    }
     async function processJobs(jobs,queue){
             for (var job of jobs) {
                 if (stopped) break;
@@ -124,10 +155,9 @@
                 try { claim = await request(queue.claim,values); }
                 catch (error) { if (error.status === 409) continue; throw error; }
                 if (stopped) break;
-                var printed = 'failed';
-                try { if (!window.DashboardPrint) throw new Error('Printer unavailable'); await window.DashboardPrint.print(address(claim.print_url)); printed = 'invoked'; }
-                catch (_) { report(boot.labels.attention); }
+                var printed = await printClaimed(address(claim.print_url)) ? 'invoked' : 'failed';
                 if (stopped) break;
+                if (printed === 'failed') { report(boot.labels.attention); unprinted.push(address(claim.print_url)); showUnprinted(); }
                 await request(queue.complete,Object.assign({},values,{result:printed}));
             }
     }

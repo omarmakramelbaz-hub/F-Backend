@@ -91,7 +91,7 @@ class PosServiceTicket
                 if(!empty($v['customer_id']))abort_unless(DB::table('branch_customers')->where('branch',$v['branch'])->where('id',$v['customer_id'])->where('phone_key',$phoneKey)->exists(),422,'اختر بيانات العميل من الفرع الحالي.');
             }
             $existing=!empty($v['ticket_id']);$row=$existing?$this->locked($channel,(int)$v['ticket_id'],$v['branch']):null;$table=null;
-            if($row){$this->mutable($row);abort_unless(isset($v['expected_revision'])&&(int)$v['expected_revision']===(int)$row->revision,409,'تغيرت الفاتورة.');}
+            if($row){$channel==='phone'?$this->preparing($row):$this->mutable($row);abort_unless(isset($v['expected_revision'])&&(int)$v['expected_revision']===(int)$row->revision,409,'تغيرت الفاتورة.');}
             if($row&&$row->last_kitchen_id)abort_unless(count($v['items'])>0,409,'لا يمكن تفريغ فاتورة أُرسلت للمطبخ.');
             if($channel==='dine'){
                 $tableId=$row?(int)$row->table_id:(int)($v['table_id']??0);$table=DB::table('pos_service_tables')->where('branch',$v['branch'])->where('id',$tableId)->lockForUpdate()->first();
@@ -120,6 +120,8 @@ class PosServiceTicket
                 'customer_phone'=>$v['customer_phone']??null,'phone_key'=>$phoneKey,'address'=>$v['address']??null,'area'=>$v['area']??null,'delivery_notes'=>$v['delivery_notes']??null,
                 'delivery_cents'=>$delivery,'notes'=>$v['notes']??null,'cart_snapshot'=>json_encode($cart,JSON_UNESCAPED_UNICODE),'quote_snapshot'=>json_encode($q,JSON_UNESCAPED_UNICODE),
                 'revision'=>$row?(int)$row->revision+1:1,'updated_at'=>$when];
+            // A bill printed before this change no longer holds: it is issued again with the new amounts.
+            if($channel==='phone'&&$row&&$this->billLocked($row))$data+=['bill_issued_at'=>null,'bill_issued_by'=>null,'bill_issued_revision'=>null];
             if($channel==='phone')$data+=['customer_id'=>$v['customer_id']??null,'delivery_company_id'=>$company['id']??null,'delivery_company_snapshot'=>$company?json_encode($company,JSON_UNESCAPED_UNICODE):null,'delivery_snapshot'=>json_encode($deliveryData['snapshot'])];
             if($row){$id=(int)$row->id;DB::table('pos_service_tickets')->where('id',$id)->update($data);}
             else{$data+=app(BranchOrderSequence::class)->next($v['branch'],$channel);$id=DB::table('pos_service_tickets')->insertGetId($data+['actor_id'=>$actor->id,'status'=>$channel==='dine'?'open':'new','payment_status'=>'unpaid','business_date'=>OperatingDay::date($when),'created_at'=>$when]);}
@@ -191,14 +193,13 @@ class PosServiceTicket
         },3);
     }
     /**
-     * A delivery order the customer kept only part of, before its money is collected: quantities go down (or an item
-     * goes away), never up, at the prices already on the bill. It works with the courier and after the bill is printed,
-     * where every other edit stays locked, and it records who did it, why, and the bill before and after. The stock is
+     * A delivery order still being prepared: quantities go down (or an item goes away), never up, at the prices already
+     * on the bill. It works after the bill is printed, and it records who did it, why, and the bill before and after. The stock is
      * taken when the money is collected, so what came back is never taken from it.
      */
     private function reduce(object $row,array $v,$actor,string $hash): array
     {
-        $this->collectible($row);abort_unless((int)$v['expected_revision']===(int)$row->revision,409,'تغيرت الفاتورة.');
+        $this->preparing($row);abort_unless((int)$v['expected_revision']===(int)$row->revision,409,'تغيرت الفاتورة.');
         $q=json_decode($row->quote_snapshot,true);$cart=json_decode($row->cart_snapshot,true);$old=$q['items']??[];
         abort_unless($old&&count($v['lines'])===count($old),409,'تغيرت الفاتورة.');
         $lines=[];$changes=[];$subtotal=0;
@@ -428,6 +429,8 @@ class PosServiceTicket
     }
     private function billLocked(object $row): bool {return !empty($row->bill_issued_at)||$row->status==='awaiting_bill';}
     private function mutable(object $row): void {$this->collectible($row);abort_unless(!$this->billLocked($row),409,'صدرت فاتورة الدفع؛ المتاح فقط إنهاء الفاتورة وتحصيل قيمتها.');}
+    /** A delivery order is edited only while it is being prepared: once with the courier it is as the courier took it. */
+    private function preparing(object $row): void {$this->collectible($row);abort_unless(in_array($row->status,['new','preparing'],true),409,'الأوردر مع المندوب؛ التعديل متاح في مرحلة التجهيز فقط.');}
     private function collectible(object $row): void {abort_unless($row->payment_status==='unpaid'&&$row->status!=='cancelled',409,'الفاتورة أُغلقت.');}
     private function release(object $row,$when): void {if($row->table_id)DB::table('pos_service_tables')->where('branch',$row->branch)->where('id',$row->table_id)->where('active_ticket_id',$row->id)->update(['active_ticket_id'=>null,'revision'=>DB::raw('revision + 1'),'updated_at'=>$when]);}
     private function command(string $branch,int $actor,string $key): ?object {return DB::table('pos_service_commands')->where('branch',$branch)->where('actor_id',$actor)->where('request_key',$key)->first();}

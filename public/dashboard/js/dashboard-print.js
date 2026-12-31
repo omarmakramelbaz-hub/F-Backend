@@ -6,8 +6,13 @@
     var queue = [];
     var running = false;
     var active = null;
-    var readyTimeout = 25000;
+    var readyTimeout = 35000;
     var dialogTimeout = 120000;
+    // A receipt never waits for good: its page is asked for twice, and its logo and fonts get a few seconds only.
+    var pageTimeout = 9000;
+    var pictureTimeout = 4000;
+    var settleTimeout = 3000;
+    var pictures = new Map();
     var messages = {
         ar: {
             invalid: 'تعذّرت الطباعة: رابط الفاتورة غير صالح.',
@@ -71,6 +76,38 @@
         return job.promise;
     }
 
+    function within(promise, ms) {
+        var timer;
+        return Promise.race([promise, new Promise(function (_, reject) { timer = setTimeout(function () { reject(failure('timeout')); }, ms); })])
+            .finally(function () { clearTimeout(timer); });
+    }
+
+    // The logo as data inside the receipt, so the receipt asks the network for nothing while it is being prepared.
+    // Kept on the device: the next receipts print it even when the line is down.
+    function picture(address) {
+        if (pictures.has(address)) return Promise.resolve(pictures.get(address));
+        var key = 'dashboard-print-picture:' + address, controller = new AbortController();
+        return within((async function () {
+            var response = await fetch(address, { credentials: 'same-origin', signal: controller.signal });
+            if (!response.ok || !/^image\//i.test(response.headers.get('Content-Type') || '')) throw failure('resources');
+            var blob = await response.blob();
+            if (!blob.size || blob.size > 1024 * 1024) throw failure('resources');
+            return await new Promise(function (resolve, reject) {
+                var reader = new FileReader();
+                reader.onload = function () { resolve(String(reader.result)); };
+                reader.onerror = function () { reject(failure('resources')); };
+                reader.readAsDataURL(blob);
+            });
+        }()), pictureTimeout).then(function (data) {
+            pictures.set(address, data);
+            try { localStorage.setItem(key, data); } catch (_) {}
+            return data;
+        }, function () {
+            controller.abort();
+            try { return localStorage.getItem(key); } catch (_) { return null; }
+        });
+    }
+
     async function pump() {
         if (running) return;
         running = true;
@@ -130,11 +167,27 @@
             focusTimer = setTimeout(cleanup, 250);
         }
 
+        // Reading a receipt changes nothing on the server, so one that got no answer is simply asked for again.
+        async function receiptPage() {
+            for (var attempt = 1; ; attempt++) {
+                var asking = new AbortController();
+                try {
+                    return await within((async function () {
+                        var response = await fetch(job.url.href, {
+                            method: 'GET', credentials: 'same-origin', cache: 'no-store',
+                            signal: asking.signal, headers: { Accept: 'text/html' }
+                        });
+                        return { response: response, source: await response.text() };
+                    }()), pageTimeout);
+                } catch (error) {
+                    asking.abort();
+                    if (disposed || attempt === 2) throw error;
+                }
+            }
+        }
+
         async function prepare() {
-            var response = await fetch(job.url.href, {
-                method: 'GET', credentials: 'same-origin', cache: 'no-store',
-                signal: controller.signal, headers: { Accept: 'text/html' }
-            });
+            var loadedPage = await receiptPage(), response = loadedPage.response, source = loadedPage.source;
             ensureActive();
             if (response.status === 401 || response.status === 419) throw failure('session');
             if (response.status === 403) throw failure('forbidden');
@@ -145,8 +198,6 @@
             if (!response.ok || !/^(?:text\/html|application\/xhtml\+xml)(?:\s*;|$)/i.test(response.headers.get('Content-Type') || '')) {
                 throw failure('receipt');
             }
-            var source = await response.text();
-            ensureActive();
             if (source.length > 3 * 1024 * 1024) throw failure('receipt');
             var receipt = new DOMParser().parseFromString(source, 'text/html');
             if (!(receipt.documentElement.getAttribute('data-dashboard-receipt') || '').trim()) throw failure('receipt');
@@ -161,7 +212,19 @@
                     }
                 });
             });
-            receipt.querySelectorAll('img').forEach(function (image) { image.loading = 'eager'; });
+            await Promise.all(Array.from(receipt.querySelectorAll('img')).map(async function (image) {
+                image.loading = 'eager';
+                var address;
+                try { address = new URL(image.getAttribute('src') || '', finalURL.href); } catch (_) { image.remove(); return; }
+                if (address.protocol === 'data:') return;
+                var data = address.origin === location.origin ? await picture(address.href) : null;
+                if (data) { image.removeAttribute('srcset'); image.src = data; return; }
+                // An order prints without its logo rather than not at all; the PC program puts its own copy back.
+                image.removeAttribute('srcset');
+                image.setAttribute('data-print-src', address.href);
+                image.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+            }));
+            ensureActive();
             var base = receipt.createElement('base');
             base.href = finalURL.href;
             receipt.head.prepend(base);
@@ -187,24 +250,16 @@
             if (!content || !(content.documentElement.getAttribute('data-dashboard-receipt') || '').trim()) throw failure('receipt');
             // Force layout before reading fonts.ready so used web fonts load.
             void content.body.offsetWidth;
-            var imagesReady = Array.from(content.images).map(function (image) {
-                return new Promise(function (resolve, reject) {
-                    function ready() {
-                        if (!image.naturalWidth || !image.naturalHeight) { reject(failure('resources')); return; }
-                        if (typeof image.decode === 'function') image.decode().then(resolve, function () { reject(failure('resources')); });
-                        else resolve();
-                    }
-                    if (image.complete) ready();
-                    else {
-                        listen(image, 'load', ready);
-                        listen(image, 'error', function () { reject(failure('resources')); });
-                    }
-                });
+            var ready = Array.from(content.images).map(function (image) {
+                return image.complete && typeof image.decode === 'function' ? image.decode() : null;
+            }).concat(content.fonts ? content.fonts.ready : null);
+            await within(Promise.all(ready), settleTimeout).catch(function () {});
+            // The program embeds its saved logo as it prints; an ordinary browser leaves the place empty.
+            content.querySelectorAll('img[data-print-src]').forEach(function (image) {
+                if (window.__goerpDirectPrint) image.src = image.getAttribute('data-print-src');
+                else image.style.visibility = 'hidden';
+                image.removeAttribute('data-print-src');
             });
-            var fontsReady = content.fonts ? content.fonts.ready.then(function () {
-                if (Array.from(content.fonts).some(function (font) { return font.status === 'error'; })) throw failure('resources');
-            }, function () { throw failure('resources'); }) : Promise.resolve();
-            await Promise.all(imagesReady.concat(fontsReady));
             ensureActive();
         }
 
