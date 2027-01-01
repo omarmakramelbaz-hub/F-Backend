@@ -363,6 +363,40 @@ class DashboardPosServiceTest extends TestCase
         $this->assertSame('invoked',$printing->complete($claim+['result'=>'invoked'],$this->actor())['status']);
         $this->assertSame(0,$printing->listing(['branch'=>'f:100'],$this->actor())['attention']);
     }
+    public function test_a_page_closed_before_the_printer_gives_its_paper_back_to_the_queue(): void
+    {
+        $v=$this->savePayload('phone');$v['send_to_kitchen']=true;$this->tickets()->save('phone',$v,$this->actor(1));$printing=app(\App\Services\Dashboard\PosBranchPrinting::class);
+        $job=$printing->listing(['branch'=>'f:100'],$this->actor())['jobs'][0]['id'];$claim=['branch'=>'f:100','job_id'=>$job,'claim_token'=>$this->key(51)];$printing->claim($claim,$this->actor());
+        $this->denied(fn()=>$printing->complete(array_merge($claim,['claim_token'=>$this->key(52),'result'=>'released']),$this->actor()),403);
+        $this->assertSame('released',$printing->complete($claim+['result'=>'released'],$this->actor())['status']);
+        $this->assertSame($job,$printing->listing(['branch'=>'f:100'],$this->actor())['jobs'][0]['id']);
+        $again=['branch'=>'f:100','job_id'=>$job,'claim_token'=>$this->key(53)];$printing->claim($again,$this->actor());$printing->complete($again+['result'=>'invoked'],$this->actor());
+        // A paper that reached the printer is never given back.
+        $this->denied(fn()=>$printing->complete($again+['result'=>'released'],$this->actor()));$this->assertCount(0,$printing->listing(['branch'=>'f:100'],$this->actor())['jobs']);
+    }
+    public function test_shift_closings_and_app_orders_are_given_back_the_same_way(): void
+    {
+        $made=[];
+        if(!Schema::hasTable('branch_operation_commands')){$made[]='branch_operation_commands';Schema::create('branch_operation_commands',function(Blueprint $t){$t->id();$t->string('branch');$t->unsignedBigInteger('actor_id');$t->uuid('request_key');$t->string('request_hash');$t->string('kind');$t->text('result');$t->timestamps();});}
+        if(!Schema::hasTable('branch_shift_print_jobs')){$made[]='branch_shift_print_jobs';Schema::create('branch_shift_print_jobs',function(Blueprint $t){$t->id();$t->string('branch');$t->unsignedBigInteger('closing_id')->nullable();$t->string('status');$t->uuid('claim_token')->nullable();$t->unsignedBigInteger('claimed_by')->nullable();$t->timestamp('claimed_at')->nullable();$t->timestamp('invoked_at')->nullable();$t->timestamps();});}
+        try{
+            $shift=['branch'=>'f:100','status'=>'pending'];if(!in_array('branch_shift_print_jobs',$made,true)){Schema::disableForeignKeyConstraints();$shift+=['closing_id'=>1,'actor_id'=>1];}$real=isset($shift['actor_id']);
+            // Other papers may wait in the same queue: each step follows one paper, not the count.
+            for($n=0;$n<3;$n++)DB::table('branch_shift_print_jobs')->insert($shift+($real?['request_key'=>(string)\Illuminate\Support\Str::uuid()]:[])+['created_at'=>now('UTC'),'updated_at'=>now('UTC')]);
+            app(\App\Services\Dashboard\AppOrderBranchPrinting::class)->enqueue('f:100',5,1);app(\App\Services\Dashboard\AppOrderBranchPrinting::class)->enqueue('f:100',6,1);
+            foreach([\App\Services\Dashboard\BranchShiftPrinting::class,\App\Services\Dashboard\AppOrderBranchPrinting::class] as $class){
+                $printing=app($class);$job=$printing->listing(['branch'=>'f:100'],$this->actor())['jobs'][0]['id'];
+                $claim=['branch'=>'f:100','job_id'=>$job,'claim_token'=>$this->key(61)];$printing->claim($claim,$this->actor());
+                $this->assertNotContains($job,array_column($printing->listing(['branch'=>'f:100'],$this->actor())['jobs'],'id'));
+                $printing->complete($claim+['result'=>'released'],$this->actor());
+                $this->assertSame($job,$printing->listing(['branch'=>'f:100'],$this->actor())['jobs'][0]['id']);
+                $again=array_merge($claim,['claim_token'=>$this->key(62)]);$printing->claim($again,$this->actor());
+                $this->denied(fn()=>$printing->complete($claim+['result'=>'released'],$this->actor()),403);
+                $this->assertSame('invoked',$printing->complete($again+['result'=>'invoked'],$this->actor())['status']);
+                $this->denied(fn()=>$printing->complete($again+['result'=>'released'],$this->actor()));
+            }
+        }finally{foreach($made as $table)Schema::dropIfExists($table);Schema::enableForeignKeyConstraints();}
+    }
     public function test_cancelled_order_is_not_automatically_printed(): void
     {
         $v=$this->savePayload('phone');$v['send_to_kitchen']=true;$ticket=$this->tickets()->save('phone',$v,$this->actor(1))['ticket'];

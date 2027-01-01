@@ -48,9 +48,15 @@ class BranchShiftPrinting
     }
     public function complete(array $values,$actor): array
     {
-        $v=Validator::make($values,['branch'=>'required|string|max:40','job_id'=>'required|integer|min:1','claim_token'=>'required|uuid','result'=>'required|in:invoked,failed'])->validate();$actor=$this->receiver($v['branch'],$actor);
+        $v=Validator::make($values,['branch'=>'required|string|max:40','job_id'=>'required|integer|min:1','claim_token'=>'required|uuid','result'=>'required|in:invoked,failed,released'])->validate();$actor=$this->receiver($v['branch'],$actor);
         return DB::transaction(function()use($v,$actor){
             $row=DB::table('branch_shift_print_jobs')->where('branch',$v['branch'])->where('id',$v['job_id'])->lockForUpdate()->first();abort_unless($row,404);$this->claimed($row,$v['claim_token'],$actor);
+            // The page closed before the paper reached the printer: its own claim is given back, and it prints later.
+            if($v['result']==='released'){
+                abort_unless($row->status==='claimed',409);
+                DB::table('branch_shift_print_jobs')->where('id',$row->id)->update(['status'=>'pending','claimed_by'=>null,'claim_token'=>null,'claimed_at'=>null,'updated_at'=>now('UTC')]);
+                return ['success'=>true,'status'=>'released'];
+            }
             abort_unless($row->status==='claimed'||$row->status===$v['result'],409);
             if($row->status==='claimed')DB::table('branch_shift_print_jobs')->where('id',$row->id)->update(['status'=>$v['result'],'invoked_at'=>$v['result']==='invoked'?now('UTC'):null,'updated_at'=>now('UTC')]);
             return ['success'=>true,'status'=>$v['result']];

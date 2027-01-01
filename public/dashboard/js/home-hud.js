@@ -97,6 +97,7 @@
     function renewShell(version) {
         var mine = window.GoDashboardShell, idle = window.GODashboardIdle;
         if (!version || !mine || version === mine || !idle || !idle.idleFor || idle.idleFor() < 120000) return;
+        if (window.DashboardPrint && window.DashboardPrint.printing && window.DashboardPrint.printing()) return; // at the next round
         try { var key = 'go-shell-renew:' + version; if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (_) { return; }
         location.reload();
     }

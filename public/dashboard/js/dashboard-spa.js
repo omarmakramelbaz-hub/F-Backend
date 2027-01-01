@@ -872,7 +872,11 @@
             if (actor && doc.body.getAttribute('data-dashboard-actor') !== actor) { window.location.assign(destination); return; }
             // Shell scripts (header/footer) load once. After a server update adds or changes one, open the
             // page whole once, so a window left open all day gets the new features.
-            if (shellOutdated(doc, destination)) { window.location.assign(destination); return; }
+            if (shellOutdated(doc, destination)) {
+                if (window.DashboardPrint && window.DashboardPrint.finished) await window.DashboardPrint.finished(10000);
+                if (current !== sequence) return;
+                window.location.assign(destination); return;
+            }
             // render commits the URL together with its staged styles and DOM.
             await render(doc, destination, options, current);
         } catch (error) {
