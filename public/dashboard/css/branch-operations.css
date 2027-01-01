@@ -213,3 +213,10 @@
  #branch-operations.op-employees .op-daily-table .op-row-action{padding:0 2px}
 }
 @media(min-width:1200px) and (max-width:1400px){#branch-operations.op-employees .op-daily-table .op-row-action{font-size:9.5px;padding:0 1px}}
+
+/* The month's salary sheet: the net (number to send to) and, beside it, the month's statement. */
+#branch-operations .op-net-cell{display:inline-flex;align-items:center;gap:8px}
+#branch-operations .op-net-cell .op-row-net{width:auto;min-width:84px;padding:7px 10px;white-space:nowrap}
+#branch-operations .op-row-sheet{min-height:36px;padding:7px 12px;border:1px solid #c9d6e6;border-radius:7px;background:#fff;color:#175abb;font-weight:700;white-space:nowrap}
+#branch-operations .op-row-sheet:hover{background:#f1f6ff}
+@media(max-width:650px){#branch-operations .op-net-cell .op-row-net,#branch-operations .op-net-cell .op-row-sheet{min-height:44px}}
