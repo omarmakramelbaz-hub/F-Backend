@@ -128,8 +128,9 @@ class Resturant extends Model implements HasMedia
             ->orderBy('distance')
             ->get();
     }
+    /** The menu by section. The dashboard's very first section («عروض») opens it, as at the cashier and in the chat menu. */
     public function resturant_category_products() {
-       return ResturantProduct::where('resturant_id',$this->id)
+       $sections = ResturantProduct::where('resturant_id',$this->id)
                 ->whereHas('product',function($m){
                     $m->when(request()->has('category_id'),function($q){
                         $q->where('category_id',request()->category_id);
@@ -141,6 +142,8 @@ class Resturant extends Model implements HasMedia
                 ->with(ResturantProduct::RESOURCE_RELATIONS)
                 ->get()
                 ->groupBy('category_id');
+       $first = $sections->count() > 1 ? Category::withoutGlobalScopes()->orderBy('order')->orderBy('id')->value('id') : null;
+       return $first !== null && $sections->has($first) ? collect([$first => $sections[$first]])->union($sections) : $sections;
     }
     
     
