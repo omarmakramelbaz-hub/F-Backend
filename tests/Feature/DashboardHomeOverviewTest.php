@@ -41,7 +41,7 @@ class DashboardHomeOverviewTest extends TestCase
     protected function tearDown(): void {Carbon::setTestNow();if($this->connection==='mysql'){$this->dropFixtures();DB::disconnect('mysql');}parent::tearDown();}
     private function dropFixtures(): void
     {
-        Schema::disableForeignKeyConstraints();foreach(['branch_recipe_sales','branch_stock_recipes','branch_inventory_movements','branch_inventory','stock_ingredients','branch_shift_sources','branch_shift_closings','branch_expense_commands','branch_expenses','pos_branch_print_jobs','pos_service_kitchen_tickets','pos_service_commands','pos_service_tickets','pos_service_tables','pos_service_settings','takeaway_till_entries','takeaway_order_items','takeaway_orders','takeaway_tills','model_has_roles','model_has_permissions','role_has_permissions','permissions','roles','go_stores','order_board_clocks','carts','orders','wallets','settings','pending_vendors','resturant_products','resturants','users'] as $t)Schema::dropIfExists($t);Schema::enableForeignKeyConstraints();
+        Schema::disableForeignKeyConstraints();foreach(['owner_profit_settings','branch_fixed_costs','branch_recipe_sales','branch_stock_recipes','branch_inventory_movements','branch_inventory','stock_ingredients','branch_shift_sources','branch_shift_closings','branch_expense_commands','branch_expenses','pos_branch_print_jobs','pos_service_kitchen_tickets','pos_service_commands','pos_service_tickets','pos_service_tables','pos_service_settings','takeaway_till_entries','takeaway_order_items','takeaway_orders','takeaway_tills','model_has_roles','model_has_permissions','role_has_permissions','permissions','roles','go_stores','order_board_clocks','carts','orders','wallets','settings','pending_vendors','resturant_products','resturants','users'] as $t)Schema::dropIfExists($t);Schema::enableForeignKeyConstraints();
     }
     private function actor(int $id=1): User {return User::withoutGlobalScopes()->findOrFail($id);}
     private function overview(array $filters=[],int $actor=1): array {return app(HomeOverview::class)->data($filters,$this->actor($actor));}
@@ -54,6 +54,53 @@ class DashboardHomeOverviewTest extends TestCase
     }
     private function order(int $id,array $values=[]): void {DB::table('orders')->insert($values+['id'=>$id,'resturant_id'=>100,'user_id'=>20,'status'=>'completed','type'=>'current','total_price'=>'100','delivery_price'=>'20','user_tax'=>'5','created_at'=>'2026-10-05 09:00:00','updated_at'=>'2026-10-05 10:00:00']);}
     private function expense(int $id,array $values=[]): void {DB::table('branch_expenses')->insert($values+['id'=>$id,'branch'=>'f:100','actor_id'=>10,'occurred_on'=>'2026-10-05','category'=>'purchases','description'=>'Goods','amount_cents'=>3000,'payment_method'=>'card','status'=>'approved']);}
+    private function profitTables(array $rents=[]): void
+    {
+        require_once database_path('migrations/2026_11_25_150000_create_owner_profit_costs.php');(new \CreateOwnerProfitCosts)->up();
+        foreach($rents as $branch=>$cents)DB::table('branch_fixed_costs')->insert(['branch'=>$branch,'rent_monthly_cents'=>$cents]);
+    }
+    private function october(): array {return $this->overview(['period'=>'custom','from'=>'2026-10-01','to'=>'2026-10-05'])['profit'];}
+    public function test_rent_filed_under_another_item_is_not_taken_off_the_profit_twice(): void
+    {
+        $this->profitTables(['f:100'=>3100000]);$this->sale(1,'f:100','takeaway',2000000);
+        $this->expense(1,['category'=>'electricity','description'=>'ايجار','amount_cents'=>1100000]);
+        $this->expense(2,['category'=>'electricity','description'=>'إيجار شهر 10','amount_cents'=>200000]);
+        $this->expense(3,['category'=>'electricity','description'=>'ايجار عربية نقل','amount_cents'=>40000]);
+        $this->expense(4,['category'=>'electricity','description'=>'كهرباء','amount_cents'=>10000]);
+        // No rent is set for this branch, so what it paid is its only rent.
+        $this->expense(5,['branch'=>'f:102','category'=>'electricity','description'=>'ايجار','amount_cents'=>70000]);
+        $rows=$this->october()['branches'];
+        $this->assertSame(500000,$rows['f:100']['rent_cents']);$this->assertSame(50000,$rows['f:100']['expenses_cents']);
+        $this->assertSame(1450000,$rows['f:100']['net_cents']);$this->assertSame(70000,$rows['f:102']['expenses_cents']);
+    }
+    public function test_only_the_branchs_own_rent_is_recognised_by_its_description(): void
+    {
+        foreach(['ايجار','إيجار','الايجار',' ايجار 12/2026','ايجار شهر ديسمبر','ايجار ديسمبر','دفعة من ايجار الفرع','باقي ايجار شبرا','ايجار ١٢'] as $text)$this->assertTrue(\App\Services\Dashboard\OwnerProfit::rentDescription($text),$text);
+        foreach([null,'','كهرباء','ايجار عربية','ايجار موتوسيكل','ايجار كراسي 50','توصيل ايجار'] as $text)$this->assertFalse(\App\Services\Dashboard\OwnerProfit::rentDescription($text),(string)$text);
+    }
+    public function test_barber_shop_keeps_its_own_profit_outside_the_restaurant_total(): void
+    {
+        $this->profitTables();DB::table('resturants')->insert(['id'=>364,'user_id'=>11,'name'=>'Barber','parent_id'=>null]);
+        $this->sale(1,'f:100','takeaway',500000);$this->sale(2,'f:364','takeaway',90000);
+        $profit=$this->october();
+        $this->assertSame(['f:364'],$profit['separate']);$this->assertSame(500000,$profit['total']['gross_cents']);$this->assertSame(500000,$profit['total']['net_cents']);
+        $this->assertSame(90000,$profit['branches']['f:364']['net_cents']);
+        $own=$this->overview(['period'=>'custom','from'=>'2026-10-01','to'=>'2026-10-05','branch'=>'f:364'])['profit'];
+        $this->assertSame([],$own['separate']);$this->assertSame(90000,$own['total']['net_cents']);
+    }
+    public function test_ads_are_saved_by_month_and_spread_over_its_days(): void
+    {
+        $this->profitTables();$this->sale(1,'f:100','takeaway',500000);$service=app(\App\Services\Dashboard\OwnerProfit::class);
+        $service->save(['ads'=>['2026-10'=>['f:100'=>'3100'],'2026-09'=>['f:100'=>'900','f:102'=>'٣٠٠']]],$this->actor());
+        $saved=$service->save(['ads'=>['2026-09'=>['f:102'=>'']]],$this->actor());
+        $this->assertSame(['2026-10','2026-09','2026-08','2026-07','2026-06','2026-05'],array_column($saved['ads'],'month'));
+        $this->assertSame('900.00',$saved['ads'][1]['branches']['f:100']);$this->assertSame('',$saved['ads'][1]['branches']['f:102']);
+        $this->assertSame(50000,$this->october()['branches']['f:100']['ads_cents']);$this->assertSame(450000,$this->october()['total']['net_cents']);
+        $september=$this->overview(['period'=>'custom','from'=>'2026-09-01','to'=>'2026-09-30'])['profit'];
+        $this->assertSame(90000,$september['total']['ads_cents']);
+        foreach([['2025-01'=>['f:100'=>'5']],['2026-10'=>['f:999'=>'5']]] as $bad)$this->denied(fn()=>$service->save(['ads'=>$bad],$this->actor()),422);
+        $this->denied(fn()=>$service->save(['ads'=>[]],$this->actor(30)),403);
+    }
     public function test_branch_home_has_only_stock_and_todays_approved_expenses(): void
     {
         $this->expense(1,['amount_cents'=>1250]);$this->expense(2,['amount_cents'=>250]);

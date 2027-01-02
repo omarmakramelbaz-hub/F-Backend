@@ -61,7 +61,7 @@
         if (profit && profit.total) {
             var net = profit.total.net_cents;
             // Today in the big figure, the month so far on its own row underneath.
-            var note = [el('span', L('النهارده', 'Today') + (s.gross_cents > 0 ? ' · ' + Math.round(net / s.gross_cents * 100) + L('% من المبيعات', '% of sales') : ''), 'hv2-today ' + (net >= 0 ? 'up' : 'down'))];
+            var note = [el('span', L('النهارده', 'Today') + (profit.total.gross_cents > 0 ? ' · ' + Math.round(net / profit.total.gross_cents * 100) + L('% من المبيعات', '% of sales') : ''), 'hv2-today ' + (net >= 0 ? 'up' : 'down'))];
             var mp = monthProfit();
             if (mp) note.push(monthRow(mp.net, mp.pct, mp.net < 0));
             kpi('profit', pounds(net), note, net < 0 ? 'negative' : '');
@@ -80,7 +80,8 @@
     }
     function monthProfit() {
         if (!month || !month.profit || !month.profit.total || !month.sales) return null;
-        var net = month.profit.total.net_cents, gross = month.sales.gross_cents;
+        // The profit's own sales: a service branch is left out of both, so the share is of the same branches.
+        var net = month.profit.total.net_cents, gross = month.profit.total.gross_cents;
         return {net: net, pct: gross > 0 ? Math.round(net / gross * 100) : null};
     }
     function renderSummary() {
@@ -88,7 +89,7 @@
         var s = today.sales, rows = [[number.format(s.count) + L(' طلبًا حتى الآن', ' orders so far')], [L('مبيعات ', 'Sales ') + pounds(s.gross_cents)]];
         if (today.profit && today.profit.total) {
             var dayNet = today.profit.total.net_cents, mp = monthProfit();
-            rows.push([L('صافي ربح النهارده ', 'Net profit today ') + pounds(dayNet) + (s.gross_cents > 0 ? ' (' + Math.round(dayNet / s.gross_cents * 100) + '%)' : '')]);
+            rows.push([L('صافي ربح النهارده ', 'Net profit today ') + pounds(dayNet) + (today.profit.total.gross_cents > 0 ? ' (' + Math.round(dayNet / today.profit.total.gross_cents * 100) + '%)' : '')]);
             if (mp) rows.push([L('صافي ربح الشهر ', 'Net profit this month ') + pounds(mp.net) + (mp.pct === null ? '' : ' (' + mp.pct + '%)')]);
         }
         else rows.push([L('مصروفات ', 'Expenses ') + pounds(s.expenses_cents)]);
