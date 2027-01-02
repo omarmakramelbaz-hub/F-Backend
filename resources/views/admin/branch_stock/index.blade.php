@@ -40,7 +40,7 @@
 @if(!empty($boot['can_profit']))
 <section data-inventory-panel="profit" data-profit-panel hidden>
 <section class="bs-panel bs-branch-net" data-branch-net hidden><header><h2>صافي الربح لكل فرع</h2><small data-branch-net-day></small></header><div class="bs-branch-net-list" data-branch-net-list></div></section>
-<header class="bs-recipe-heading"><div><h2>حساب صافي الربح</h2><p>صافي الربح = المبيعات (بعد خدمة التوصيل) − تكلفة البضاعة المباعة − الرواتب − الإيجار − المصروفات − التغليف. تكلفة البضاعة = مقادير وصفة كل صنف اتباع × سعر تكلفة مكوناته، فبنود المشتريات مش بتتخصم تاني. الضرايب مش بتتخصم.</p></div></header>
+<header class="bs-recipe-heading"><div><h2>حساب صافي الربح</h2><p>صافي الربح = المبيعات (بعد خدمة التوصيل) − تكلفة البضاعة المباعة − الرواتب − الإيجار − الإعلانات − المصروفات − التغليف. تكلفة البضاعة = مقادير وصفة كل صنف اتباع × سعر تكلفة مكوناته، فبنود المشتريات مش بتتخصم تاني. الضرايب مش بتتخصم.</p></div></header>
 <div class="bs-message" data-profit-message role="status" hidden></div>
 <form data-profit-form data-own-busy class="bs-profit-layout">
 <section class="bs-panel"><header><h2>التغليف</h2></header>
@@ -49,6 +49,10 @@
 <section class="bs-panel"><header><h2>الإيجار والرواتب لكل فرع</h2></header>
 <div class="bs-table-wrap"><table><thead><tr><th>الفرع</th><th>الإيجار الشهري (جنيه)</th><th>إيجار اليوم</th><th>رواتب الشهر لحد النهارده</th></tr></thead><tbody data-profit-branches></tbody></table></div>
 <p class="bs-note">الإيجار بيتحسب يومي: الإيجار الشهري ÷ أيام الشهر، لكل يوم في الفترة. الرواتب يومية من كشف رواتب الموظفين: أجر كل يوم شغل + مكافآته − خصوماته.</p></section>
+<section class="bs-panel"><header><h2>الإعلانات لكل فرع</h2></header>
+<label class="bs-profit-packaging">الشهر<select data-profit-ads-month></select></label>
+<div class="bs-table-wrap"><table><thead><tr><th>الفرع</th><th>إعلانات الشهر كله (جنيه)</th></tr></thead><tbody data-profit-ads></tbody></table></div>
+<p class="bs-note">اكتب المصروف على إعلانات فيسبوك وإنستجرام بالضريبة. بيتقسم على أيام الشهر، فللشهر الحالي اكتب المتوقع للشهر كله. لو إعلان متسجل في المصروفات، ماتكتبوش هنا تاني.</p></section>
 <section class="bs-panel bs-profit-expenses"><header><h2>بنود المصروفات</h2><span>آخر 30 يوم</span></header>
 <div class="bs-table-wrap"><table><thead><tr><th>يدخل في الربح</th><th>البند</th><th>آخر 30 يوم (جنيه)</th></tr></thead><tbody data-profit-expenses></tbody></table></div>
 <p class="bs-note">البنود اللي مش متعلّمة مش بتتخصم من الربح عشان ما تتحسبش مرتين: الرواتب والسلف (محسوبة من الرواتب)، الإيجار والتغليف (قيم ثابتة)، والفلوس اللي الفرع بيحصّلها بس زي أوردرات التطبيقات المدفوعة. تقدر تغيّر أي بند.</p></section>

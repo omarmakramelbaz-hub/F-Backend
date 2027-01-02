@@ -2,19 +2,22 @@
 namespace App\Services\Dashboard;
 
 use App\Services\GoServices\Money;
+use App\Support\ServiceBranches;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\{DB, Schema};
 use Illuminate\Validation\ValidationException;
 
 /**
  * Net profit for the primary owner, as he set it: sales (less the delivery service, which is the courier's) less the
- * cost of the goods sold (recipes × cost prices) and the branches' salaries, rent, expenses and packaging per order.
+ * cost of the goods sold (recipes × cost prices) and the branches' salaries, rent, ads, expenses and packaging per order.
  * Taxes are not deducted: the restaurants are exempt. The figures are kept on the goods page.
  */
 class OwnerProfit
 {
     private const PACKAGING = 'packaging_order_cents';
     private const EXPENSE_RULES = 'expense_included';
+    private const ADS = 'ads_monthly';
+    private const ADS_MONTHS = 6;
     private TakeawayAccess $access;
     private ?bool $ready = null;
     private ?array $costed = null;
@@ -82,6 +85,33 @@ class OwnerProfit
     }
 
     /**
+     * Rent written under another item («ايجار» in the miscellaneous expenses). Only the branch's own rent is meant: hiring
+     * a car or a machine is an ordinary expense, so nothing but the month, the place or a number may follow the word.
+     */
+    public static function rentDescription(?string $description): bool
+    {
+        return (bool) preg_match('/^\s*(?:(?:دفع[ةه]?|باقي|باقى|جزء|نص|نصف)\s+(?:من\s+)?)?(?:ال)?[اإأ]يجار(?:\s+(?:(?:ال)?(?:فرع|محل|شهر|مكان)|يناير|فبراير|مارس|[اأإ]بريل|مايو|يوني[وه]|يولي[وه]|[اأإ]غسطس|سبتمبر|[اأإ]كتوبر|نوفمبر|ديسمبر|شبرا|المنصور[ةه]|المحل[ةه]|نبرو[هة])(?:\s.*)?)?[\s\d٠-٩.\/\\-]*$/u', (string) $description);
+    }
+
+    /**
+     * Those entries between two days, as branch => category => cents, for the branches whose monthly rent is charged from
+     * the setting: the same rent would otherwise come off the profit twice. A branch with no rent set keeps them.
+     */
+    private function rentUnderOtherItems(array $branches, string $fromDate, string $toDate): array
+    {
+        $out = [];
+        foreach (DB::table('branch_expenses')->whereIn('branch', $branches)->where('status', 'approved')->whereBetween('occurred_on', [$fromDate, $toDate])
+            ->where('description', 'like', '%يجار%')->where('description', 'not like', '%تحصيل%')->get(['branch', 'category', 'description', 'amount_cents']) as $x)
+            if (self::rentDescription($x->description)) $out[$x->branch][(string) $x->category] = ($out[$x->branch][(string) $x->category] ?? 0) + (int) $x->amount_cents;
+        return $out;
+    }
+
+    private function rentedBranches(): array
+    {
+        return DB::table('branch_fixed_costs')->where('rent_monthly_cents', '>', 0)->pluck('branch')->all();
+    }
+
+    /**
      * Buying goods the recipes already charge: a stock purchase item whose ingredient has a cost price is costed when
      * the dish is sold (cost of goods sold), so it is never an expense too. Items no recipe costs (oil, vinegar and
      * tahini for frying, garnish and keeping the goods) are ordinary expenses the owner ticks like any other.
@@ -123,9 +153,13 @@ class OwnerProfit
         $totals = self::withoutCollections(DB::table('branch_expenses'))->where('status', 'approved')->where('occurred_on', '>=', $today->copy()->subDays(89)->toDateString())
             ->select('category')->selectRaw('SUM(CASE WHEN occurred_on >= ? THEN amount_cents ELSE 0 END) AS month_cents', [$today->copy()->subDays(29)->toDateString()])
             ->groupBy('category')->get();
+        $rent = [];
+        foreach ($this->rentUnderOtherItems($this->rentedBranches(), $today->copy()->subDays(29)->toDateString(), $today->toDateString()) as $byCategory)
+            foreach ($byCategory as $key => $cents) $rent[$key] = ($rent[$key] ?? 0) + $cents;
         $items = [];
         foreach ($totals as $row) {
             $key = (string) $row->category; $name = $names[$key] ?? $key; $default = !self::excludedByDefault($key, $name); $transfer = self::salesTransfer($name); $goods = !$transfer && $this->goodsPurchase($key); $rentPaid = !$transfer && !$goods && self::rentPaid($name);
+            if (!$rentPaid) $row->month_cents = max(0, (int) $row->month_cents - ($rent[$key] ?? 0));
             $items[] = ['key'=>$key, 'name'=>$name, 'month'=>Money::decimal((int) $row->month_cents), 'month_cents'=>(int) $row->month_cents,
                 'default_included'=>$default, 'sales_transfer'=>$transfer, 'goods_purchase'=>$goods, 'rent_paid'=>$rentPaid, 'included'=>!$transfer && !$goods && !$rentPaid && (array_key_exists($key, $rules) ? (bool) $rules[$key] : $default)];
         }
@@ -150,7 +184,26 @@ class OwnerProfit
         $packaging = $this->setting(self::PACKAGING, null);
         return ['success'=>true, 'branches'=>$branches, 'month_days'=>Carbon::parse(OperatingDay::date(), 'Africa/Cairo')->daysInMonth,
             'packaging'=>$packaging === null ? '' : Money::decimal((int) $packaging),
+            'ads'=>$this->adsForm(array_column($branches, 'value')),
             'expenses'=>$this->expenseItems((array) $this->setting(self::EXPENSE_RULES, []))];
+    }
+
+    /** The months an ad spend can be entered for, newest first, with what is saved for each branch. */
+    private function adsForm(array $branches): array
+    {
+        $saved = (array) $this->setting(self::ADS, []); $out = [];
+        foreach ($this->adsMonths() as $month) {
+            $values = [];
+            foreach ($branches as $branch) $values[$branch] = (int) ($saved[$month][$branch] ?? 0) > 0 ? Money::decimal((int) $saved[$month][$branch]) : '';
+            $out[] = ['month'=>$month, 'branches'=>$values];
+        }
+        return $out;
+    }
+
+    private function adsMonths(): array
+    {
+        $first = Carbon::parse(substr(OperatingDay::date(), 0, 7).'-01', 'Africa/Cairo');
+        return array_map(fn ($back) => $first->copy()->subMonths($back)->format('Y-m'), range(0, self::ADS_MONTHS - 1));
     }
 
     private function amount($value, string $field): ?int
@@ -183,7 +236,15 @@ class OwnerProfit
                 $rules[$key] = filter_var($included, FILTER_VALIDATE_BOOLEAN);
             }
         }
-        DB::transaction(function () use ($rents, $packaging, $rules, $actorId) {
+        $ads = [];
+        foreach ((array) ($values['ads'] ?? []) as $month => $amounts) {
+            abort_unless(in_array($month, $this->adsMonths(), true) && is_array($amounts), 422, 'شهر إعلانات غير صالح.');
+            foreach ($amounts as $branch => $value) {
+                abort_unless(in_array($branch, $branches, true), 422, 'فرع غير معروف.');
+                $ads[$month][$branch] = $this->amount($value, 'ads.'.$month.'.'.$branch) ?? 0;
+            }
+        }
+        DB::transaction(function () use ($rents, $packaging, $rules, $ads, $actorId) {
             $now = now('UTC');
             foreach ($rents as $branch => $cents) DB::table('branch_fixed_costs')->updateOrInsert(['branch'=>$branch], ['rent_monthly_cents'=>$cents ?? 0, 'actor_id'=>$actorId, 'updated_at'=>$now, 'created_at'=>$now]);
             if ($packaging !== false) {
@@ -191,6 +252,11 @@ class OwnerProfit
                 else $this->putSetting(self::PACKAGING, $packaging, $actorId);
             }
             if ($rules !== null) $this->putSetting(self::EXPENSE_RULES, $rules, $actorId);
+            if ($ads) {
+                $saved = (array) $this->setting(self::ADS, []);
+                foreach ($ads as $month => $amounts) $saved[$month] = array_filter(array_merge($saved[$month] ?? [], $amounts));
+                $this->putSetting(self::ADS, array_filter($saved), $actorId);
+            }
         });
         return $this->settings($actor);
     }
@@ -198,23 +264,29 @@ class OwnerProfit
     /**
      * Profit for the given branches and operating days. $sales holds, per branch key, the period's gross, delivery and
      * order count exactly as the home overview counted them, so profit and the sales figure always agree.
+     * The total is the food branches'. A service branch (the barber shop) has its own business and its own costs: it
+     * keeps its row and comes back in «separate», outside the total, unless only service branches were asked for.
      */
     public function compute(array $sales, string $fromDate, string $toDate): ?array
     {
         if (!$this->ready()) return null;
         $keys = array_keys($sales);
         $empty = ['gross_cents'=>0, 'delivery_cents'=>0, 'orders'=>0, 'goods_cents'=>0, 'salaries_cents'=>0, 'rent_cents'=>0,
-            'packaging_cents'=>0, 'expenses_cents'=>0, 'net_cents'=>0];
+            'packaging_cents'=>0, 'ads_cents'=>0, 'expenses_cents'=>0, 'net_cents'=>0];
         $rows = [];
         foreach ($sales as $key => $s) $rows[$key] = ['gross_cents'=>(int) $s['gross_cents'], 'delivery_cents'=>(int) $s['delivery_cents'], 'orders'=>(int) $s['count']] + $empty;
 
-        // Rent: each month's amount spread over its days.
+        // Rent and ads: each month's amount spread over its days.
+        $ads = (array) $this->setting(self::ADS, []);
         $months = [];
         for ($day = Carbon::parse($fromDate, 'Africa/Cairo'); $day->toDateString() <= $toDate; $day->addDay()) $months[$day->format('Y-m')][] = $day->toDateString();
         $rents = DB::table('branch_fixed_costs')->whereIn('branch', $keys)->pluck('rent_monthly_cents', 'branch');
         foreach ($months as $month => $days) {
             $length = Carbon::parse($month.'-01', 'Africa/Cairo')->daysInMonth;
-            foreach ($keys as $key) $rows[$key]['rent_cents'] += intdiv((int) ($rents[$key] ?? 0) * count($days), $length);
+            foreach ($keys as $key) {
+                $rows[$key]['rent_cents'] += intdiv((int) ($rents[$key] ?? 0) * count($days), $length);
+                $rows[$key]['ads_cents'] += intdiv((int) ($ads[$month][$key] ?? 0) * count($days), $length);
+            }
         }
         foreach ($this->payrollCosts($keys, $fromDate, $toDate) as $key => $cents) $rows[$key]['salaries_cents'] += $cents;
         $goods = $this->goodsSold($keys, $fromDate, $toDate);
@@ -226,19 +298,22 @@ class OwnerProfit
         $names = $this->names();
         $expenses = self::withoutCollections(DB::table('branch_expenses'))->whereIn('branch', $keys)->where('status', 'approved')
             ->whereBetween('occurred_on', [$fromDate, $toDate])->select('branch', 'category')->selectRaw('SUM(amount_cents) AS amount')->groupBy('branch', 'category')->get();
+        $rentTwice = $this->rentUnderOtherItems($rents->filter(fn ($v) => (int) $v > 0)->keys()->all(), $fromDate, $toDate);
         foreach ($expenses as $x) {
             $key = (string) $x->category;
             $counts = !self::salesTransfer($names[$key] ?? '') && !$this->goodsPurchase($key) && !self::rentPaid($names[$key] ?? '') && (array_key_exists($key, $rules) ? (bool) $rules[$key] : !self::excludedByDefault($key, $names[$key] ?? ''));
-            if ($counts) $rows[$x->branch]['expenses_cents'] += (int) $x->amount;
+            if ($counts) $rows[$x->branch]['expenses_cents'] += (int) $x->amount - ($rentTwice[$x->branch][$key] ?? 0);
         }
         $total = $empty;
-        foreach ($rows as &$r) {
+        $separate = array_values(array_filter($keys, fn ($key) => ServiceBranches::is($key)));
+        if (count($separate) === count($keys)) $separate = [];
+        foreach ($rows as $key => &$r) {
             $r['packaging_cents'] = $r['orders'] * $packaging;
-            $r['net_cents'] = $r['gross_cents'] - $r['delivery_cents'] - $r['goods_cents'] - $r['salaries_cents'] - $r['rent_cents'] - $r['packaging_cents'] - $r['expenses_cents'];
-            foreach ($empty as $field => $_) $total[$field] += $r[$field];
+            $r['net_cents'] = $r['gross_cents'] - $r['delivery_cents'] - $r['goods_cents'] - $r['salaries_cents'] - $r['rent_cents'] - $r['packaging_cents'] - $r['ads_cents'] - $r['expenses_cents'];
+            if (!in_array($key, $separate, true)) foreach ($empty as $field => $_) $total[$field] += $r[$field];
         }
         unset($r);
-        return ['ready'=>true, 'total'=>$total, 'branches'=>$rows, 'packaging_set'=>$packaging > 0,
+        return ['ready'=>true, 'total'=>$total, 'branches'=>$rows, 'separate'=>$separate, 'packaging_set'=>$packaging > 0,
             'goods_lines'=>$goods['lines'], 'goods_coverage'=>$goods['lines'] ? round($goods['covered'] * 100 / $goods['lines'], 1) : null,
             'rent_set'=>$rents->filter(fn ($v) => (int) $v > 0)->count() > 0];
     }
